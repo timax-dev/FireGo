@@ -7163,3 +7163,536 @@ COMMENT ON TABLE hg_sys_queue_message IS '数据库队列消息';
 COMMENT ON COLUMN hg_sys_queue_message.status IS '0待执行 1死信，成功后删除';
 COMMENT ON COLUMN hg_sys_queue_message.execute_at IS '可执行时间，Unix秒';
 COMMENT ON COLUMN hg_sys_queue_message.retry IS '已重试次数';
+
+
+-- >>> BEGIN MULTI-TENANT SEGMENT (generated from storage/data/migrate, do not edit by hand)
+-- 多租户结构段：由以下迁移脚本按序合并生成。
+-- 全新环境导入本种子后即具备完整多租户结构；存量库升级由启动时的迁移执行器处理。
+-- 重新生成方式见 docs/多租户升级/README.md。
+-- 来源（6 份）：p1_multi_tenant_pgsql.sql, p1_tenant_menu_pgsql.sql, p2_tenant_columns_pgsql.sql, p3_tenant_columns_pgsql.sql, p3_tenant_open_menu_pgsql.sql, p4_serve_log_tenant_pgsql.sql
+
+-- ---------- p1_multi_tenant_pgsql.sql ----------
+-- =============================================================
+-- 多租户升级 P1 迁移脚本（PostgreSQL）
+-- 配套：docs/多租户升级/实施清单.md §1.1 §1.2 §1.6
+-- 特性：可重复执行（IF NOT EXISTS / ON CONFLICT / WHERE tenant_id=0 守卫）
+-- 顺序：建表 -> 加列 -> 回填租户主数据 -> 回填部门 -> 回填成员 -> 索引 -> 序列
+-- 兼容策略：首个租户主数据沿用旧租户ID（= 租户根部门负责人的 member.id），
+--           使存量业务数据（如 hg_addon_hgexample_tenant_order.tenant_id=8）无需改动，
+--           且与旧 GetTenantRelation / SaveTenant 行为在 P1->P2 过渡期保持一致。
+-- =============================================================
+
+-- 1. 租户主数据表
+--    时间列统一使用 timestamptz，与项目其余 37 张表保持一致。
+--    不可使用 timestamp（without time zone）：lib/pq 对该类型固定按 UTC 解析，
+--    而 gf ORM 写入的是本地墙钟字面量，会使 expire_at 与 gtime.Now() 的比较偏差 +8 小时。
+CREATE TABLE IF NOT EXISTS hg_sys_tenant (
+  id          bigserial    PRIMARY KEY,
+  name        varchar(64)  NOT NULL,
+  code        varchar(64)  NOT NULL,
+  status      smallint     NOT NULL DEFAULT 1,
+  expire_at   timestamptz  DEFAULT NULL,
+  package_id  bigint       NOT NULL DEFAULT 0,
+  domain      varchar(128) DEFAULT '',
+  config      json         DEFAULT NULL,
+  remark      varchar(255) DEFAULT '',
+  created_at  timestamptz  DEFAULT NULL,
+  updated_at  timestamptz  DEFAULT NULL
+);
+COMMENT ON TABLE  hg_sys_tenant IS '租户';
+COMMENT ON COLUMN hg_sys_tenant.id IS '租户ID';
+COMMENT ON COLUMN hg_sys_tenant.name IS '租户名称';
+COMMENT ON COLUMN hg_sys_tenant.code IS '租户编码';
+COMMENT ON COLUMN hg_sys_tenant.status IS '状态：1启用 2停用';
+COMMENT ON COLUMN hg_sys_tenant.expire_at IS '到期时间，NULL 表示不限';
+COMMENT ON COLUMN hg_sys_tenant.package_id IS '套餐ID';
+COMMENT ON COLUMN hg_sys_tenant.domain IS '独立域名';
+COMMENT ON COLUMN hg_sys_tenant.config IS '租户扩展配置';
+COMMENT ON COLUMN hg_sys_tenant.remark IS '备注';
+COMMENT ON COLUMN hg_sys_tenant.created_at IS '创建时间';
+COMMENT ON COLUMN hg_sys_tenant.updated_at IS '更新时间';
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sys_tenant_code   ON hg_sys_tenant (code);
+CREATE INDEX IF NOT EXISTS idx_sys_tenant_domain       ON hg_sys_tenant (domain);
+CREATE INDEX IF NOT EXISTS idx_sys_tenant_status       ON hg_sys_tenant (status);
+
+-- 1.1 存量库时间列类型对齐（幂等：仅当仍为 timestamp without time zone 时执行）
+--     适用于已按本脚本初版（timestamp）建库的环境。
+--     存量值按写入来源分别解释，避免整体平移 8 小时：
+--       created_at            <- 第3节 now() 写入，会话时区为 UTC，故按 UTC 解释
+--       updated_at / expire_at <- gf ORM 写入的本地墙钟字面量，故按 Asia/Shanghai 解释
+--     注意：若在执行本转换前已通过租户管理接口新建过租户，那些行的 created_at
+--           同样来自 ORM（本地墙钟），需改用下面注释中的 Asia/Shanghai 分支。
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name   = 'hg_sys_tenant'
+      AND column_name  = 'created_at'
+      AND data_type    = 'timestamp without time zone'
+  ) THEN
+    ALTER TABLE hg_sys_tenant
+      ALTER COLUMN created_at TYPE timestamptz USING created_at AT TIME ZONE 'UTC',
+      ALTER COLUMN updated_at TYPE timestamptz USING updated_at AT TIME ZONE 'Asia/Shanghai',
+      ALTER COLUMN expire_at  TYPE timestamptz USING expire_at  AT TIME ZONE 'Asia/Shanghai';
+    -- 若存量行全部由 ORM 写入（无 now() 种子行），改用：
+    -- ALTER TABLE hg_sys_tenant
+    --   ALTER COLUMN created_at TYPE timestamptz USING created_at AT TIME ZONE 'Asia/Shanghai',
+    --   ALTER COLUMN updated_at TYPE timestamptz USING updated_at AT TIME ZONE 'Asia/Shanghai',
+    --   ALTER COLUMN expire_at  TYPE timestamptz USING expire_at  AT TIME ZONE 'Asia/Shanghai';
+  END IF;
+END $$;
+
+-- 2. 组织与身份表加列
+ALTER TABLE hg_admin_dept   ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_admin_member ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+COMMENT ON COLUMN hg_admin_dept.tenant_id   IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_admin_member.tenant_id IS '租户ID，0为平台';
+
+-- 3. 回填租户主数据：每个 tenant 类型部门 -> 一条租户记录
+--    兼容ID = 该部门下最小 member.id（即旧租户负责人）；编码 tenant_<deptId> 作为部门映射键
+INSERT INTO hg_sys_tenant (id, name, code, status, created_at, updated_at)
+SELECT d.leader_id, d.name, 'tenant_' || d.id, 1, now(), now()
+FROM (
+  SELECT dept.id, dept.name, MIN(m.id) AS leader_id
+  FROM hg_admin_dept dept
+  JOIN hg_admin_member m ON m.dept_id = dept.id
+  WHERE dept.type = 'tenant'
+  GROUP BY dept.id, dept.name
+) d
+WHERE d.leader_id IS NOT NULL
+ON CONFLICT (id) DO NOTHING;
+
+-- 4. 回填部门 tenant_id
+-- 4.1 租户根部门本身
+UPDATE hg_admin_dept d SET tenant_id = t.id
+FROM hg_sys_tenant t
+WHERE d.tenant_id = 0 AND d.type = 'tenant' AND t.code = 'tenant_' || d.id;
+
+-- 4.2 租户根部门的子树（tree 形如 "tr_100 tr_102"，用空格包裹做整词匹配，避免 tr_102 误配 tr_1020）
+UPDATE hg_admin_dept d SET tenant_id = t.id
+FROM hg_sys_tenant t
+JOIN hg_admin_dept root ON t.code = 'tenant_' || root.id
+WHERE d.tenant_id = 0
+  AND (' ' || d.tree || ' ') LIKE '% tr_' || root.id || ' %';
+
+-- 5. 回填成员 tenant_id（按所属部门归属，修正旧 member.tree 回填的遗漏）
+UPDATE hg_admin_member m SET tenant_id = d.tenant_id
+FROM hg_admin_dept d
+WHERE m.dept_id = d.id AND m.tenant_id = 0 AND d.tenant_id > 0;
+
+-- 6. 复合索引（普通索引；唯一性升级待存量核对后另行处理）
+CREATE INDEX IF NOT EXISTS idx_admin_dept_tenant_pid        ON hg_admin_dept   (tenant_id, pid);
+CREATE INDEX IF NOT EXISTS idx_admin_member_tenant_dept     ON hg_admin_member (tenant_id, dept_id);
+CREATE INDEX IF NOT EXISTS idx_admin_member_tenant_username ON hg_admin_member (tenant_id, username);
+CREATE INDEX IF NOT EXISTS idx_admin_member_tenant_mobile   ON hg_admin_member (tenant_id, mobile);
+
+-- 7. 重置自增序列，确保新租户ID不与兼容ID冲突
+SELECT setval(pg_get_serial_sequence('hg_sys_tenant', 'id'),
+              (SELECT COALESCE(MAX(id), 0) + 1 FROM hg_sys_tenant), false);
+
+-- 8. 核对（执行后人工确认）
+-- SELECT id, name, code, status FROM hg_sys_tenant;
+-- SELECT tenant_id, count(*) FROM hg_admin_dept   GROUP BY tenant_id ORDER BY tenant_id;
+-- SELECT tenant_id, count(*) FROM hg_admin_member GROUP BY tenant_id ORDER BY tenant_id;
+
+-- ---------- p1_tenant_menu_pgsql.sql ----------
+-- =============================================================
+-- 多租户升级 P1 · 租户管理菜单（PostgreSQL）
+-- 位置：系统设置(2068) -> 租户管理 -> 列表/详情/编辑/删除/状态/导出 按钮
+-- 幂等：按 name='system_tenant' 判断，已存在则跳过。
+-- 说明：超管(VerifySuperId)自动可见全部菜单与权限；非超管平台角色需在"角色管理"中勾选授权。
+--       租户角色不授权本菜单，即天然隐藏（BACK 菜单模式）。
+-- =============================================================
+DO $$
+DECLARE
+  page_id bigint;
+  now_ts  timestamp := now();
+BEGIN
+  IF EXISTS (SELECT 1 FROM hg_admin_menu WHERE name = 'system_tenant') THEN
+    RAISE NOTICE '租户管理菜单已存在，跳过';
+    RETURN;
+  END IF;
+
+  -- 菜单页面（type=2）
+  INSERT INTO hg_admin_menu
+    (pid, level, tree, title, name, path, icon, type, redirect, permissions, permission_name,
+     component, always_show, active_menu, is_root, is_frame, frame_src, keep_alive, hidden, affix,
+     sort, remark, status, created_at, updated_at)
+  VALUES
+    (2068, 2, 'tr_2068 ', '租户管理', 'system_tenant', 'tenant', '', 2, '', '', '',
+     '/system/tenant/index', 1, '', 0, 0, '', 0, 0, 0,
+     50, '', 1, now_ts, now_ts)
+  RETURNING id INTO page_id;
+
+  -- 菜单按钮（type=3）
+  INSERT INTO hg_admin_menu
+    (pid, level, tree, title, name, path, icon, type, redirect, permissions, permission_name,
+     component, always_show, active_menu, is_root, is_frame, frame_src, keep_alive, hidden, affix,
+     sort, remark, status, created_at, updated_at)
+  VALUES
+    (page_id, 3, 'tr_2068 tr_' || page_id || ' ', '租户列表', '/tenant/list',   '', '', 3, '', '/tenant/list',   '', '', 1, '', 0, 0, '', 0, 0, 0, 10, '', 1, now_ts, now_ts),
+    (page_id, 3, 'tr_2068 tr_' || page_id || ' ', '租户详情', '/tenant/view',   '', '', 3, '', '/tenant/view',   '', '', 1, '', 0, 0, '', 0, 0, 0, 20, '', 1, now_ts, now_ts),
+    (page_id, 3, 'tr_2068 tr_' || page_id || ' ', '编辑租户', '/tenant/edit',   '', '', 3, '', '/tenant/edit',   '', '', 1, '', 0, 0, '', 0, 0, 0, 30, '', 1, now_ts, now_ts),
+    (page_id, 3, 'tr_2068 tr_' || page_id || ' ', '删除租户', '/tenant/delete', '', '', 3, '', '/tenant/delete', '', '', 1, '', 0, 0, '', 0, 0, 0, 40, '', 1, now_ts, now_ts),
+    (page_id, 3, 'tr_2068 tr_' || page_id || ' ', '修改状态', '/tenant/status', '', '', 3, '', '/tenant/status', '', '', 1, '', 0, 0, '', 0, 0, 0, 50, '', 1, now_ts, now_ts),
+    (page_id, 3, 'tr_2068 tr_' || page_id || ' ', '导出租户', '/tenant/export', '', '', 3, '', '/tenant/export', '', '', 1, '', 0, 0, '', 0, 0, 0, 60, '', 1, now_ts, now_ts);
+END $$;
+
+-- ---------- p2_tenant_columns_pgsql.sql ----------
+-- =============================================================
+-- 多租户升级 P2 迁移脚本（PostgreSQL）
+-- 配套：docs/多租户升级/实施清单.md §1.3 附录B（P2 必改表）
+-- 特性：可重复执行（ADD COLUMN IF NOT EXISTS / CREATE INDEX IF NOT EXISTS / WHERE tenant_id=0 守卫）
+-- 顺序：加列 -> 回填 -> 复合索引
+--
+-- 范围说明：
+--   本脚本只负责“表具备租户归属能力”（加列 + 索引 + 存量回填）。
+--   写入路径自动填充 tenant_id 属 P3（日志表写入 tenant_id），
+--   在此之前由系统上下文（无身份）写入的记录 tenant_id 保持 0，即平台归属。
+--
+-- 回填口径：
+--   1) 含 member_id 的表：按 hg_admin_member.tenant_id 回填（P1 已回填成员归属）。
+--   2) 短信/邮件日志无成员锚点，按 mobile/email 反查成员；
+--      仅当该号码/邮箱唯一对应一个租户时才回填，存在跨租户歧义则保持 0（平台），
+--      避免把验证码记录错误划归某一租户。
+--   3) 成员本身属平台（tenant_id=0）或成员不存在的记录，保持 0。
+-- =============================================================
+
+-- 1. 加列（统一 bigint NOT NULL DEFAULT 0，与 P1 的 member/dept 一致）
+ALTER TABLE hg_admin_order       ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_admin_cash        ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_admin_credits_log ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_pay_log           ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_pay_refund        ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_sys_attachment    ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_sys_log           ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_sys_login_log     ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_sys_sms_log       ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_sys_ems_log       ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+
+COMMENT ON COLUMN hg_admin_order.tenant_id       IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_admin_cash.tenant_id        IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_admin_credits_log.tenant_id IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_pay_log.tenant_id           IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_pay_refund.tenant_id        IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_sys_attachment.tenant_id    IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_sys_log.tenant_id           IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_sys_login_log.tenant_id     IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_sys_sms_log.tenant_id       IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_sys_ems_log.tenant_id       IS '租户ID，0为平台';
+
+-- 2. 回填：含 member_id 的表按成员归属
+UPDATE hg_admin_order t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.member_id = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_admin_cash t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.member_id = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_admin_credits_log t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.member_id = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_pay_log t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.member_id = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_pay_refund t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.member_id = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_sys_attachment t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.member_id = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_sys_log t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.member_id = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_sys_login_log t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.member_id = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+-- 3. 回填：短信/邮件日志按 mobile/email 反查，跨租户歧义时保持平台归属
+UPDATE hg_sys_sms_log s SET tenant_id = x.tenant_id
+FROM (
+  SELECT mobile, MIN(tenant_id) AS tenant_id
+  FROM hg_admin_member
+  WHERE tenant_id > 0 AND mobile IS NOT NULL AND mobile <> ''
+  GROUP BY mobile
+  HAVING COUNT(DISTINCT tenant_id) = 1
+) x
+WHERE s.tenant_id = 0 AND s.mobile = x.mobile;
+
+UPDATE hg_sys_ems_log e SET tenant_id = x.tenant_id
+FROM (
+  SELECT email, MIN(tenant_id) AS tenant_id
+  FROM hg_admin_member
+  WHERE tenant_id > 0 AND email IS NOT NULL AND email <> ''
+  GROUP BY email
+  HAVING COUNT(DISTINCT tenant_id) = 1
+) x
+WHERE e.tenant_id = 0 AND e.email = x.email;
+
+-- 4. 复合索引（tenant_id 前导，覆盖各表主要查询路径）
+CREATE INDEX IF NOT EXISTS idx_admin_order_tenant_member       ON hg_admin_order       (tenant_id, member_id);
+CREATE INDEX IF NOT EXISTS idx_admin_order_tenant_sn           ON hg_admin_order       (tenant_id, order_sn);
+CREATE INDEX IF NOT EXISTS idx_admin_cash_tenant_member        ON hg_admin_cash        (tenant_id, member_id);
+CREATE INDEX IF NOT EXISTS idx_admin_cash_tenant_status        ON hg_admin_cash        (tenant_id, status);
+CREATE INDEX IF NOT EXISTS idx_admin_credits_tenant_member     ON hg_admin_credits_log (tenant_id, member_id);
+CREATE INDEX IF NOT EXISTS idx_admin_credits_tenant_group      ON hg_admin_credits_log (tenant_id, credit_group);
+CREATE INDEX IF NOT EXISTS idx_pay_log_tenant_member           ON hg_pay_log           (tenant_id, member_id);
+CREATE INDEX IF NOT EXISTS idx_pay_log_tenant_sn               ON hg_pay_log           (tenant_id, order_sn);
+CREATE INDEX IF NOT EXISTS idx_pay_refund_tenant_member        ON hg_pay_refund        (tenant_id, member_id);
+CREATE INDEX IF NOT EXISTS idx_pay_refund_tenant_sn            ON hg_pay_refund        (tenant_id, order_sn);
+CREATE INDEX IF NOT EXISTS idx_sys_attachment_tenant_member    ON hg_sys_attachment    (tenant_id, member_id);
+CREATE INDEX IF NOT EXISTS idx_sys_attachment_tenant_cate      ON hg_sys_attachment    (tenant_id, cate_id);
+CREATE INDEX IF NOT EXISTS idx_sys_log_tenant_member           ON hg_sys_log           (tenant_id, member_id);
+CREATE INDEX IF NOT EXISTS idx_sys_log_tenant_merchant         ON hg_sys_log           (tenant_id, merchant_id);
+CREATE INDEX IF NOT EXISTS idx_sys_login_log_tenant_member     ON hg_sys_login_log     (tenant_id, member_id);
+CREATE INDEX IF NOT EXISTS idx_sys_login_log_tenant_username   ON hg_sys_login_log     (tenant_id, username);
+CREATE INDEX IF NOT EXISTS idx_sys_sms_log_tenant_mobile       ON hg_sys_sms_log       (tenant_id, mobile);
+CREATE INDEX IF NOT EXISTS idx_sys_sms_log_tenant_event        ON hg_sys_sms_log       (tenant_id, event);
+CREATE INDEX IF NOT EXISTS idx_sys_ems_log_tenant_email        ON hg_sys_ems_log       (tenant_id, email);
+CREATE INDEX IF NOT EXISTS idx_sys_ems_log_tenant_event        ON hg_sys_ems_log       (tenant_id, event);
+
+-- 5. 核对（执行后人工确认）
+-- SELECT 'order' t, tenant_id, count(*) FROM hg_admin_order GROUP BY tenant_id
+-- UNION ALL SELECT 'cash', tenant_id, count(*) FROM hg_admin_cash GROUP BY tenant_id
+-- UNION ALL SELECT 'credits', tenant_id, count(*) FROM hg_admin_credits_log GROUP BY tenant_id
+-- UNION ALL SELECT 'sys_log', tenant_id, count(*) FROM hg_sys_log GROUP BY tenant_id
+-- UNION ALL SELECT 'login_log', tenant_id, count(*) FROM hg_sys_login_log GROUP BY tenant_id
+-- UNION ALL SELECT 'sms_log', tenant_id, count(*) FROM hg_sys_sms_log GROUP BY tenant_id
+-- UNION ALL SELECT 'ems_log', tenant_id, count(*) FROM hg_sys_ems_log GROUP BY tenant_id;
+
+-- ---------- p3_tenant_columns_pgsql.sql ----------
+-- =============================================================
+-- 多租户升级 P3 迁移脚本（PostgreSQL）
+-- 配套：docs/多租户升级/实施清单.md 附录B（P3 表）/ 附录C（平台默认+租户覆盖）/ 附录D（角色）
+-- 特性：可重复执行（ADD COLUMN IF NOT EXISTS / CREATE INDEX IF NOT EXISTS / DROP INDEX IF EXISTS
+--       / WHERE tenant_id=0 守卫）
+-- 顺序：加列 -> 回填 -> 唯一键改造 -> 复合索引
+--
+-- 范围说明：
+--   附录B P3 表（岗位/成员岗位/成员角色/第三方绑定/公告/公告已读/演示业务表）：行级隔离。
+--   附录C 表（sys_config / sys_dict_type / sys_dict_data）：tenant_id=0 为平台默认行，
+--     租户可建同 key 覆盖行；读取先查租户行、未命中回退平台行（由 P3 租户配置服务实现）。
+--   附录D hg_admin_role：加 tenant_id，0 为平台角色。
+--     hg_admin_role_menu / hg_admin_role_casbin 不加列，随 role 关联隔离。
+--
+-- 回填口径（与 P2 一致：歧义保持平台 0）：
+--   1) 含 member_id 的关联表：按 hg_admin_member.tenant_id 回填；成员不存在则保持 0。
+--   2) 含 created_by 的表：按创建人归属回填；创建人属平台或不存在则保持 0。
+--   3) 岗位/角色：按成员实际使用关系反推，仅当使用者唯一对应一个非平台租户时才回填；
+--      被平台与租户成员共用、或无人使用的，保持 0（平台共享）。
+--   4) 配置/字典：存量全部为平台默认行，保持 0，不做归属推断。
+--   5) hg_test_category 无成员锚点，保持 0。
+--
+-- 唯一键改造（README §7.4/§7.5）：
+--   dict_type: UNIQUE(type) -> UNIQUE(tenant_id, type)
+--   dict_data: 新增 UNIQUE(tenant_id, type, value)
+--   config:    新增 UNIQUE(tenant_id, key)
+--   role:      新增 UNIQUE(tenant_id, key)
+--   注：member 的 (tenant_id, username/mobile) 保持 P1 建立的普通索引，不升级为唯一索引——
+--       存量存在大量空手机号，加唯一约束会直接失败；唯一性继续由应用层 hgorm.IsUnique 保证。
+-- =============================================================
+
+-- 1. 加列（统一 bigint NOT NULL DEFAULT 0，与 P1/P2 一致）
+ALTER TABLE hg_admin_post            ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_admin_member_post     ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_admin_member_role     ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_admin_oauth           ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_admin_notice          ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_admin_notice_read     ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_addon_hgexample_table ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_sys_gen_curd_demo     ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_sys_gen_tree_demo     ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_test_category         ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_sys_config            ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_sys_dict_type         ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_sys_dict_data         ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+ALTER TABLE hg_admin_role            ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+
+COMMENT ON COLUMN hg_admin_post.tenant_id            IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_admin_member_post.tenant_id     IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_admin_member_role.tenant_id     IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_admin_oauth.tenant_id           IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_admin_notice.tenant_id          IS '租户ID，0为平台公告';
+COMMENT ON COLUMN hg_admin_notice_read.tenant_id     IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_addon_hgexample_table.tenant_id IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_sys_gen_curd_demo.tenant_id     IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_sys_gen_tree_demo.tenant_id     IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_test_category.tenant_id         IS '租户ID，0为平台';
+COMMENT ON COLUMN hg_sys_config.tenant_id            IS '租户ID，0为平台默认配置，租户可建同key覆盖行';
+COMMENT ON COLUMN hg_sys_dict_type.tenant_id         IS '租户ID，0为平台默认字典，租户可建同type覆盖行';
+COMMENT ON COLUMN hg_sys_dict_data.tenant_id         IS '租户ID，0为平台默认字典数据';
+COMMENT ON COLUMN hg_admin_role.tenant_id            IS '租户ID，0为平台角色';
+
+-- 2. 回填：含 member_id 的关联表按成员归属
+UPDATE hg_admin_member_post t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.member_id = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_admin_member_role t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.member_id = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_admin_oauth t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.member_id = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_admin_notice_read t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.member_id = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+-- 3. 回填：含 created_by 的表按创建人归属
+UPDATE hg_admin_notice t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.created_by = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_sys_gen_curd_demo t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.created_by = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_sys_gen_tree_demo t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.created_by = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_addon_hgexample_table t SET tenant_id = m.tenant_id
+FROM hg_admin_member m WHERE t.created_by = m.id AND t.tenant_id = 0 AND m.tenant_id > 0;
+
+-- 4. 回填：岗位按使用关系反推，仅当使用者唯一对应一个非平台租户
+--    HAVING 同时约束「只有一个不同租户」与「该租户非平台」，
+--    因此被平台成员与租户成员共用的岗位不会被错误划归某一租户。
+UPDATE hg_admin_post p SET tenant_id = x.tenant_id
+FROM (
+  SELECT mp.post_id, MIN(m.tenant_id) AS tenant_id
+  FROM hg_admin_member_post mp
+  JOIN hg_admin_member m ON m.id = mp.member_id
+  WHERE mp.post_id > 0
+  GROUP BY mp.post_id
+  HAVING COUNT(DISTINCT m.tenant_id) = 1 AND MIN(m.tenant_id) > 0
+) x
+WHERE p.id = x.post_id AND p.tenant_id = 0;
+
+-- 5. 回填：角色按成员实际使用反推，口径同岗位
+UPDATE hg_admin_role r SET tenant_id = x.tenant_id
+FROM (
+  SELECT m.role_id, MIN(m.tenant_id) AS tenant_id
+  FROM hg_admin_member m
+  WHERE m.role_id > 0
+  GROUP BY m.role_id
+  HAVING COUNT(DISTINCT m.tenant_id) = 1 AND MIN(m.tenant_id) > 0
+) x
+WHERE r.id = x.role_id AND r.tenant_id = 0;
+
+-- 6. 唯一键改造：租户内唯一，跨租户可复用同名 key/type
+--    角色 key 改为租户内唯一后，casbin 鉴权主体必须带租户维度（见 P3 代码改造），
+--    否则不同租户的同名 key 会合并权限造成越权。
+DROP INDEX IF EXISTS dict_type_idx;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sys_dict_type_tenant_type      ON hg_sys_dict_type (tenant_id, type);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sys_dict_data_tenant_type_value ON hg_sys_dict_data (tenant_id, type, value);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sys_config_tenant_key          ON hg_sys_config    (tenant_id, key);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_admin_role_tenant_key          ON hg_admin_role    (tenant_id, key);
+
+-- 7. 复合索引（tenant_id 前导，覆盖各表主要查询路径）
+CREATE INDEX IF NOT EXISTS idx_admin_post_tenant_code        ON hg_admin_post            (tenant_id, code);
+CREATE INDEX IF NOT EXISTS idx_admin_post_tenant_status      ON hg_admin_post            (tenant_id, status);
+CREATE INDEX IF NOT EXISTS idx_admin_member_post_tenant_member ON hg_admin_member_post   (tenant_id, member_id);
+CREATE INDEX IF NOT EXISTS idx_admin_member_post_tenant_post ON hg_admin_member_post     (tenant_id, post_id);
+CREATE INDEX IF NOT EXISTS idx_admin_member_role_tenant_member ON hg_admin_member_role   (tenant_id, member_id);
+CREATE INDEX IF NOT EXISTS idx_admin_member_role_tenant_role ON hg_admin_member_role     (tenant_id, role_id);
+CREATE INDEX IF NOT EXISTS idx_admin_oauth_tenant_member     ON hg_admin_oauth           (tenant_id, member_id);
+CREATE INDEX IF NOT EXISTS idx_admin_notice_tenant_status    ON hg_admin_notice          (tenant_id, status);
+CREATE INDEX IF NOT EXISTS idx_admin_notice_tenant_creator   ON hg_admin_notice          (tenant_id, created_by);
+CREATE INDEX IF NOT EXISTS idx_admin_notice_read_tenant_member ON hg_admin_notice_read   (tenant_id, member_id);
+CREATE INDEX IF NOT EXISTS idx_admin_notice_read_tenant_notice ON hg_admin_notice_read   (tenant_id, notice_id);
+CREATE INDEX IF NOT EXISTS idx_hgexample_table_tenant_cate   ON hg_addon_hgexample_table (tenant_id, category_id);
+CREATE INDEX IF NOT EXISTS idx_gen_curd_demo_tenant_cate     ON hg_sys_gen_curd_demo     (tenant_id, category_id);
+CREATE INDEX IF NOT EXISTS idx_gen_tree_demo_tenant_cate     ON hg_sys_gen_tree_demo     (tenant_id, category_id);
+CREATE INDEX IF NOT EXISTS idx_test_category_tenant_status   ON hg_test_category         (tenant_id, status);
+CREATE INDEX IF NOT EXISTS idx_sys_config_tenant_group       ON hg_sys_config            (tenant_id, "group");
+CREATE INDEX IF NOT EXISTS idx_sys_dict_data_tenant_type     ON hg_sys_dict_data         (tenant_id, type);
+CREATE INDEX IF NOT EXISTS idx_admin_role_tenant_status      ON hg_admin_role            (tenant_id, status);
+CREATE INDEX IF NOT EXISTS idx_admin_role_tenant_pid         ON hg_admin_role            (tenant_id, pid);
+
+-- 8. 核对（执行后人工确认）
+-- SELECT 'role' t, tenant_id, count(*) FROM hg_admin_role GROUP BY tenant_id
+-- UNION ALL SELECT 'post', tenant_id, count(*) FROM hg_admin_post GROUP BY tenant_id
+-- UNION ALL SELECT 'member_post', tenant_id, count(*) FROM hg_admin_member_post GROUP BY tenant_id
+-- UNION ALL SELECT 'member_role', tenant_id, count(*) FROM hg_admin_member_role GROUP BY tenant_id
+-- UNION ALL SELECT 'notice', tenant_id, count(*) FROM hg_admin_notice GROUP BY tenant_id
+-- UNION ALL SELECT 'config', tenant_id, count(*) FROM hg_sys_config GROUP BY tenant_id
+-- UNION ALL SELECT 'dict_type', tenant_id, count(*) FROM hg_sys_dict_type GROUP BY tenant_id
+-- UNION ALL SELECT 'dict_data', tenant_id, count(*) FROM hg_sys_dict_data GROUP BY tenant_id;
+
+-- ---------- p3_tenant_open_menu_pgsql.sql ----------
+-- =============================================================
+-- 多租户升级 P3 收尾 · 租户开通/续期菜单按钮（PostgreSQL）
+-- 配套：docs/多租户升级/实施清单.md §P3-7 与 api/admin/tenant/tenant.go
+-- 位置：系统设置(2068) -> 租户管理(system_tenant) -> 开通租户 / 租户续期 按钮
+--
+-- 前置：须先执行 p1_tenant_menu_pgsql.sql 建立 system_tenant 页面。
+--
+-- 幂等：**逐条按 name 判存在**，可重复执行。
+--   ⚠️ 刻意不复用 p1 的「IF EXISTS(name='system_tenant') THEN RETURN」整体守卫：
+--      p1 执行后页面已存在，若照抄该守卫，本增量将永远跳过、按钮补不进去。
+--
+-- 说明：/tenant/open 与 /tenant/renew 在 AdminAuth 中走 casbin 权限校验（非 exceptAuth），
+--       故必须有对应菜单按钮，非超管平台角色才能在「角色管理」中勾选授权。
+--       /tenant/info 属租户端只读接口且已加入 exceptAuth（登录即可用），**不建按钮**。
+--       超管(VerifySuperId)自动可见全部菜单；租户角色不授权本菜单即天然隐藏。
+--       hg_admin_menu.name 无唯一约束，重复执行的去重完全依赖本脚本的判存在逻辑。
+-- =============================================================
+DO $$
+DECLARE
+  page_id    bigint;
+  page_tree  varchar;
+  page_level int;
+  btn_tree   varchar;
+  now_ts     timestamp := now();
+BEGIN
+  SELECT id, tree, level INTO page_id, page_tree, page_level
+    FROM hg_admin_menu WHERE name = 'system_tenant' LIMIT 1;
+
+  IF page_id IS NULL THEN
+    RAISE EXCEPTION '未找到租户管理菜单 system_tenant，请先执行 p1_tenant_menu_pgsql.sql';
+  END IF;
+
+  -- 由页面自身的 tree/level 推导按钮层级，避免硬编码 2068 在菜单被移动后失效
+  btn_tree := page_tree || 'tr_' || page_id || ' ';
+
+  IF NOT EXISTS (SELECT 1 FROM hg_admin_menu WHERE name = '/tenant/open') THEN
+    INSERT INTO hg_admin_menu
+      (pid, level, tree, title, name, path, icon, type, redirect, permissions, permission_name,
+       component, always_show, active_menu, is_root, is_frame, frame_src, keep_alive, hidden, affix,
+       sort, remark, status, created_at, updated_at)
+    VALUES
+      (page_id, page_level + 1, btn_tree, '开通租户', '/tenant/open', '', '', 3, '', '/tenant/open', '',
+       '', 1, '', 0, 0, '', 0, 0, 0,
+       70, '单事务交付租户+根部门+管理员角色+菜单+负责人', 1, now_ts, now_ts);
+    RAISE NOTICE '已新增菜单按钮 /tenant/open';
+  ELSE
+    RAISE NOTICE '菜单按钮 /tenant/open 已存在，跳过';
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM hg_admin_menu WHERE name = '/tenant/renew') THEN
+    INSERT INTO hg_admin_menu
+      (pid, level, tree, title, name, path, icon, type, redirect, permissions, permission_name,
+       component, always_show, active_menu, is_root, is_frame, frame_src, keep_alive, hidden, affix,
+       sort, remark, status, created_at, updated_at)
+    VALUES
+      (page_id, page_level + 1, btn_tree, '租户续期', '/tenant/renew', '', '', 3, '', '/tenant/renew', '',
+       '', 1, '', 0, 0, '', 0, 0, 0,
+       80, '改写到期时间，留空为不限期', 1, now_ts, now_ts);
+    RAISE NOTICE '已新增菜单按钮 /tenant/renew';
+  ELSE
+    RAISE NOTICE '菜单按钮 /tenant/renew 已存在，跳过';
+  END IF;
+END $$;
+
+-- ---------- p4_serve_log_tenant_pgsql.sql ----------
+-- =============================================================
+-- 多租户升级 P4 迁移脚本（PostgreSQL）
+-- 配套：docs/多租户升级/实施清单.md §P4 可观测与运维「日志 Handler 附加 tenant_id」
+-- 范围：hg_sys_serve_log（服务日志/异常日志）加 tenant_id，实现租户归属与读隔离。
+-- 特性：可重复执行（ADD COLUMN IF NOT EXISTS / COMMENT / CREATE INDEX IF NOT EXISTS）。
+-- 回填口径：服务日志无成员锚点，存量保持平台 0；新日志由 global.LoggingServeLogHandler
+--   在入队/写库前以 contexts.GetTenantId(ctx) 固化归属（与 P3-6 访问/登录/短信/邮件日志一致）。
+-- =============================================================
+
+-- 1. 加列（统一 bigint NOT NULL DEFAULT 0，与 P1/P2/P3 一致）
+ALTER TABLE hg_sys_serve_log ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 0;
+COMMENT ON COLUMN hg_sys_serve_log.tenant_id IS '租户ID，0为平台';
+
+-- 2. 复合索引（租户维度检索）
+CREATE INDEX IF NOT EXISTS idx_sys_serve_log_tenant_id ON hg_sys_serve_log (tenant_id, id);
+
+-- <<< END MULTI-TENANT SEGMENT

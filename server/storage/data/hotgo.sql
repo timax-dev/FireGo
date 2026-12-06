@@ -5828,3 +5828,565 @@ INSERT IGNORE INTO `hg_test_category` (`id`, `name`, `short_name`, `description`
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 
+
+-- >>> BEGIN MULTI-TENANT SEGMENT (generated from storage/data/migrate, do not edit by hand)
+-- 多租户结构段：由以下迁移脚本按序合并生成。
+-- 全新环境导入本种子后即具备完整多租户结构；存量库升级由启动时的迁移执行器处理。
+-- 重新生成方式见 docs/多租户升级/README.md。
+-- 来源（6 份）：p1_multi_tenant_mysql.sql, p1_tenant_menu_mysql.sql, p2_tenant_columns_mysql.sql, p3_tenant_columns_mysql.sql, p3_tenant_open_menu_mysql.sql, p4_serve_log_tenant_mysql.sql
+
+-- ---------- p1_multi_tenant_mysql.sql ----------
+-- =============================================================
+-- 多租户升级 P1 迁移脚本（MySQL 8.x）
+-- 配套：docs/多租户升级/实施清单.md §1.1 §1.2 §1.6
+-- 特性：可重复执行（CREATE TABLE IF NOT EXISTS + 守卫式加列/加索引 + INSERT IGNORE + WHERE tenant_id=0）
+-- 兼容策略：与 PgSQL 版一致，首个租户沿用旧租户ID（租户根部门负责人 member.id）。
+-- 注意：MySQL 不支持 ADD COLUMN IF NOT EXISTS，这里用存储过程查 information_schema 实现幂等。
+-- =============================================================
+
+-- 1. 租户主数据表
+CREATE TABLE IF NOT EXISTS `hg_sys_tenant` (
+  `id`         bigint(20)   NOT NULL AUTO_INCREMENT COMMENT '租户ID',
+  `name`       varchar(64)  NOT NULL COMMENT '租户名称',
+  `code`       varchar(64)  NOT NULL COMMENT '租户编码',
+  `status`     tinyint(1)   NOT NULL DEFAULT '1' COMMENT '状态：1启用 2停用',
+  `expire_at`  datetime     DEFAULT NULL COMMENT '到期时间，NULL 表示不限',
+  `package_id` bigint(20)   NOT NULL DEFAULT '0' COMMENT '套餐ID',
+  `domain`     varchar(128) DEFAULT '' COMMENT '独立域名',
+  `config`     json         DEFAULT NULL COMMENT '租户扩展配置',
+  `remark`     varchar(255) DEFAULT '' COMMENT '备注',
+  `created_at` datetime     DEFAULT NULL COMMENT '创建时间',
+  `updated_at` datetime     DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sys_tenant_code` (`code`),
+  KEY `idx_sys_tenant_domain` (`domain`),
+  KEY `idx_sys_tenant_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='租户';
+
+-- 2. 幂等加列 / 加索引 守卫过程
+DROP PROCEDURE IF EXISTS hg_p1_add_col;
+DROP PROCEDURE IF EXISTS hg_p1_add_idx;
+DELIMITER $$
+CREATE PROCEDURE hg_p1_add_col(IN tbl VARCHAR(64), IN col VARCHAR(64), IN ddl VARCHAR(512))
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_schema = DATABASE() AND table_name = tbl AND column_name = col) THEN
+    SET @s = CONCAT('ALTER TABLE `', tbl, '` ADD COLUMN ', ddl);
+    PREPARE stmt FROM @s; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+  END IF;
+END$$
+CREATE PROCEDURE hg_p1_add_idx(IN tbl VARCHAR(64), IN idx VARCHAR(64), IN cols VARCHAR(255))
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.statistics
+                 WHERE table_schema = DATABASE() AND table_name = tbl AND index_name = idx) THEN
+    SET @s = CONCAT('ALTER TABLE `', tbl, '` ADD INDEX `', idx, '` (', cols, ')');
+    PREPARE stmt FROM @s; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+  END IF;
+END$$
+DELIMITER ;
+
+CALL hg_p1_add_col('hg_admin_dept',   'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p1_add_col('hg_admin_member', 'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+
+-- 3. 回填租户主数据（兼容ID = 租户根部门下最小 member.id；编码 tenant_<deptId>）
+INSERT IGNORE INTO `hg_sys_tenant` (`id`, `name`, `code`, `status`, `created_at`, `updated_at`)
+SELECT d.leader_id, d.name, CONCAT('tenant_', d.id), 1, NOW(), NOW()
+FROM (
+  SELECT dept.id, dept.name, MIN(m.id) AS leader_id
+  FROM hg_admin_dept dept
+  JOIN hg_admin_member m ON m.dept_id = dept.id
+  WHERE dept.type = 'tenant'
+  GROUP BY dept.id, dept.name
+) d
+WHERE d.leader_id IS NOT NULL;
+
+-- 4. 回填部门 tenant_id
+-- 4.1 租户根部门本身
+UPDATE hg_admin_dept d
+JOIN hg_sys_tenant t ON t.code = CONCAT('tenant_', d.id)
+SET d.tenant_id = t.id
+WHERE d.tenant_id = 0 AND d.type = 'tenant';
+
+-- 4.2 租户根部门子树（整词匹配 tr_<id>，避免 tr_102 误配 tr_1020）
+UPDATE hg_admin_dept d
+JOIN hg_admin_dept root ON CONCAT(' ', d.tree, ' ') LIKE CONCAT('% tr_', root.id, ' %')
+JOIN hg_sys_tenant t ON t.code = CONCAT('tenant_', root.id)
+SET d.tenant_id = t.id
+WHERE d.tenant_id = 0;
+
+-- 5. 回填成员 tenant_id（按所属部门归属）
+UPDATE hg_admin_member m
+JOIN hg_admin_dept d ON m.dept_id = d.id
+SET m.tenant_id = d.tenant_id
+WHERE m.tenant_id = 0 AND d.tenant_id > 0;
+
+-- 6. 复合索引（普通索引；唯一性升级待存量核对后另行处理）
+CALL hg_p1_add_idx('hg_admin_dept',   'idx_admin_dept_tenant_pid',        '`tenant_id`, `pid`');
+CALL hg_p1_add_idx('hg_admin_member', 'idx_admin_member_tenant_dept',     '`tenant_id`, `dept_id`');
+CALL hg_p1_add_idx('hg_admin_member', 'idx_admin_member_tenant_username', '`tenant_id`, `username`');
+CALL hg_p1_add_idx('hg_admin_member', 'idx_admin_member_tenant_mobile',   '`tenant_id`, `mobile`');
+
+-- 7. 清理守卫过程
+DROP PROCEDURE IF EXISTS hg_p1_add_col;
+DROP PROCEDURE IF EXISTS hg_p1_add_idx;
+
+-- 8. 核对（执行后人工确认）
+-- SELECT id, name, code, status FROM hg_sys_tenant;
+-- SELECT tenant_id, count(*) FROM hg_admin_dept   GROUP BY tenant_id ORDER BY tenant_id;
+-- SELECT tenant_id, count(*) FROM hg_admin_member GROUP BY tenant_id ORDER BY tenant_id;
+
+-- ---------- p1_tenant_menu_mysql.sql ----------
+-- =============================================================
+-- 多租户升级 P1 · 租户管理菜单（MySQL 8.x）
+-- 位置：系统设置(2068) -> 租户管理 -> 列表/详情/编辑/删除/状态/导出 按钮
+-- 幂等：每行 INSERT ... SELECT ... WHERE NOT EXISTS，可重复执行。
+-- 说明：超管自动可见全部菜单；非超管平台角色需在"角色管理"勾选授权；租户角色不授权即隐藏。
+-- =============================================================
+SET @now := NOW();
+
+-- 菜单页面（type=2）
+INSERT INTO `hg_admin_menu`
+  (`pid`,`level`,`tree`,`title`,`name`,`path`,`icon`,`type`,`redirect`,`permissions`,`permission_name`,
+   `component`,`always_show`,`active_menu`,`is_root`,`is_frame`,`frame_src`,`keep_alive`,`hidden`,`affix`,
+   `sort`,`remark`,`status`,`created_at`,`updated_at`)
+SELECT 2068,2,'tr_2068 ','租户管理','system_tenant','tenant','',2,'','','',
+       '/system/tenant/index',1,'',0,0,'',0,0,0,50,'',1,@now,@now
+FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `hg_admin_menu` WHERE `name`='system_tenant');
+
+SET @pageId := (SELECT `id` FROM `hg_admin_menu` WHERE `name`='system_tenant' LIMIT 1);
+SET @tree := CONCAT('tr_2068 tr_', @pageId, ' ');
+
+-- 菜单按钮（type=3）
+INSERT INTO `hg_admin_menu`
+  (`pid`,`level`,`tree`,`title`,`name`,`path`,`icon`,`type`,`redirect`,`permissions`,`permission_name`,
+   `component`,`always_show`,`active_menu`,`is_root`,`is_frame`,`frame_src`,`keep_alive`,`hidden`,`affix`,
+   `sort`,`remark`,`status`,`created_at`,`updated_at`)
+SELECT @pageId,3,@tree,'租户列表','/tenant/list','','',3,'','/tenant/list','','',1,'',0,0,'',0,0,0,10,'',1,@now,@now
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `hg_admin_menu` WHERE `permissions`='/tenant/list');
+
+INSERT INTO `hg_admin_menu`
+  (`pid`,`level`,`tree`,`title`,`name`,`path`,`icon`,`type`,`redirect`,`permissions`,`permission_name`,
+   `component`,`always_show`,`active_menu`,`is_root`,`is_frame`,`frame_src`,`keep_alive`,`hidden`,`affix`,
+   `sort`,`remark`,`status`,`created_at`,`updated_at`)
+SELECT @pageId,3,@tree,'租户详情','/tenant/view','','',3,'','/tenant/view','','',1,'',0,0,'',0,0,0,20,'',1,@now,@now
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `hg_admin_menu` WHERE `permissions`='/tenant/view');
+
+INSERT INTO `hg_admin_menu`
+  (`pid`,`level`,`tree`,`title`,`name`,`path`,`icon`,`type`,`redirect`,`permissions`,`permission_name`,
+   `component`,`always_show`,`active_menu`,`is_root`,`is_frame`,`frame_src`,`keep_alive`,`hidden`,`affix`,
+   `sort`,`remark`,`status`,`created_at`,`updated_at`)
+SELECT @pageId,3,@tree,'编辑租户','/tenant/edit','','',3,'','/tenant/edit','','',1,'',0,0,'',0,0,0,30,'',1,@now,@now
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `hg_admin_menu` WHERE `permissions`='/tenant/edit');
+
+INSERT INTO `hg_admin_menu`
+  (`pid`,`level`,`tree`,`title`,`name`,`path`,`icon`,`type`,`redirect`,`permissions`,`permission_name`,
+   `component`,`always_show`,`active_menu`,`is_root`,`is_frame`,`frame_src`,`keep_alive`,`hidden`,`affix`,
+   `sort`,`remark`,`status`,`created_at`,`updated_at`)
+SELECT @pageId,3,@tree,'删除租户','/tenant/delete','','',3,'','/tenant/delete','','',1,'',0,0,'',0,0,0,40,'',1,@now,@now
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `hg_admin_menu` WHERE `permissions`='/tenant/delete');
+
+INSERT INTO `hg_admin_menu`
+  (`pid`,`level`,`tree`,`title`,`name`,`path`,`icon`,`type`,`redirect`,`permissions`,`permission_name`,
+   `component`,`always_show`,`active_menu`,`is_root`,`is_frame`,`frame_src`,`keep_alive`,`hidden`,`affix`,
+   `sort`,`remark`,`status`,`created_at`,`updated_at`)
+SELECT @pageId,3,@tree,'修改状态','/tenant/status','','',3,'','/tenant/status','','',1,'',0,0,'',0,0,0,50,'',1,@now,@now
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `hg_admin_menu` WHERE `permissions`='/tenant/status');
+
+INSERT INTO `hg_admin_menu`
+  (`pid`,`level`,`tree`,`title`,`name`,`path`,`icon`,`type`,`redirect`,`permissions`,`permission_name`,
+   `component`,`always_show`,`active_menu`,`is_root`,`is_frame`,`frame_src`,`keep_alive`,`hidden`,`affix`,
+   `sort`,`remark`,`status`,`created_at`,`updated_at`)
+SELECT @pageId,3,@tree,'导出租户','/tenant/export','','',3,'','/tenant/export','','',1,'',0,0,'',0,0,0,60,'',1,@now,@now
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `hg_admin_menu` WHERE `permissions`='/tenant/export');
+
+-- ---------- p2_tenant_columns_mysql.sql ----------
+-- =============================================================
+-- 多租户升级 P2 迁移脚本（MySQL 8.x）
+-- 配套：docs/多租户升级/实施清单.md §1.3 附录B（P2 必改表）
+-- 特性：可重复执行（守卫式加列/加索引 + WHERE tenant_id=0 守卫）
+-- 顺序：加列 -> 回填 -> 复合索引
+-- 口径与 PgSQL 版完全一致：
+--   含 member_id 的表按成员归属回填；短信/邮件日志按 mobile/email 反查，
+--   跨租户歧义时保持 0（平台）；写入路径自动填充属 P3。
+-- 注意：MySQL 不支持 ADD COLUMN IF NOT EXISTS，用存储过程查 information_schema 实现幂等。
+-- =============================================================
+
+-- 1. 幂等加列 / 加索引 守卫过程
+DROP PROCEDURE IF EXISTS hg_p2_add_col;
+DROP PROCEDURE IF EXISTS hg_p2_add_idx;
+DELIMITER $$
+CREATE PROCEDURE hg_p2_add_col(IN tbl VARCHAR(64), IN col VARCHAR(64), IN ddl VARCHAR(512))
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_schema = DATABASE() AND table_name = tbl AND column_name = col) THEN
+    SET @s = CONCAT('ALTER TABLE `', tbl, '` ADD COLUMN ', ddl);
+    PREPARE stmt FROM @s; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+  END IF;
+END$$
+CREATE PROCEDURE hg_p2_add_idx(IN tbl VARCHAR(64), IN idx VARCHAR(64), IN cols VARCHAR(255))
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.statistics
+                 WHERE table_schema = DATABASE() AND table_name = tbl AND index_name = idx) THEN
+    SET @s = CONCAT('ALTER TABLE `', tbl, '` ADD INDEX `', idx, '` (', cols, ')');
+    PREPARE stmt FROM @s; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+  END IF;
+END$$
+DELIMITER ;
+
+-- 2. 加列
+CALL hg_p2_add_col('hg_admin_order',       'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p2_add_col('hg_admin_cash',        'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p2_add_col('hg_admin_credits_log', 'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p2_add_col('hg_pay_log',           'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p2_add_col('hg_pay_refund',        'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p2_add_col('hg_sys_attachment',    'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p2_add_col('hg_sys_log',           'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p2_add_col('hg_sys_login_log',     'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p2_add_col('hg_sys_sms_log',       'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p2_add_col('hg_sys_ems_log',       'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+
+-- 3. 回填：含 member_id 的表按成员归属
+UPDATE hg_admin_order t JOIN hg_admin_member m ON t.member_id = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_admin_cash t JOIN hg_admin_member m ON t.member_id = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_admin_credits_log t JOIN hg_admin_member m ON t.member_id = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_pay_log t JOIN hg_admin_member m ON t.member_id = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_pay_refund t JOIN hg_admin_member m ON t.member_id = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_sys_attachment t JOIN hg_admin_member m ON t.member_id = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_sys_log t JOIN hg_admin_member m ON t.member_id = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_sys_login_log t JOIN hg_admin_member m ON t.member_id = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+-- 4. 回填：短信/邮件日志按 mobile/email 反查，跨租户歧义时保持平台归属
+UPDATE hg_sys_sms_log s
+JOIN (
+  SELECT mobile, MIN(tenant_id) AS tenant_id
+  FROM hg_admin_member
+  WHERE tenant_id > 0 AND mobile IS NOT NULL AND mobile <> ''
+  GROUP BY mobile
+  HAVING COUNT(DISTINCT tenant_id) = 1
+) x ON s.mobile = x.mobile
+SET s.tenant_id = x.tenant_id
+WHERE s.tenant_id = 0;
+
+UPDATE hg_sys_ems_log e
+JOIN (
+  SELECT email, MIN(tenant_id) AS tenant_id
+  FROM hg_admin_member
+  WHERE tenant_id > 0 AND email IS NOT NULL AND email <> ''
+  GROUP BY email
+  HAVING COUNT(DISTINCT tenant_id) = 1
+) x ON e.email = x.email
+SET e.tenant_id = x.tenant_id
+WHERE e.tenant_id = 0;
+
+-- 5. 复合索引（tenant_id 前导）
+CALL hg_p2_add_idx('hg_admin_order',       'idx_admin_order_tenant_member',     '`tenant_id`, `member_id`');
+CALL hg_p2_add_idx('hg_admin_order',       'idx_admin_order_tenant_sn',         '`tenant_id`, `order_sn`');
+CALL hg_p2_add_idx('hg_admin_cash',        'idx_admin_cash_tenant_member',      '`tenant_id`, `member_id`');
+CALL hg_p2_add_idx('hg_admin_cash',        'idx_admin_cash_tenant_status',      '`tenant_id`, `status`');
+CALL hg_p2_add_idx('hg_admin_credits_log', 'idx_admin_credits_tenant_member',   '`tenant_id`, `member_id`');
+CALL hg_p2_add_idx('hg_admin_credits_log', 'idx_admin_credits_tenant_group',    '`tenant_id`, `credit_group`');
+CALL hg_p2_add_idx('hg_pay_log',           'idx_pay_log_tenant_member',         '`tenant_id`, `member_id`');
+CALL hg_p2_add_idx('hg_pay_log',           'idx_pay_log_tenant_sn',             '`tenant_id`, `order_sn`');
+CALL hg_p2_add_idx('hg_pay_refund',        'idx_pay_refund_tenant_member',      '`tenant_id`, `member_id`');
+CALL hg_p2_add_idx('hg_pay_refund',        'idx_pay_refund_tenant_sn',          '`tenant_id`, `order_sn`');
+CALL hg_p2_add_idx('hg_sys_attachment',    'idx_sys_attachment_tenant_member',  '`tenant_id`, `member_id`');
+CALL hg_p2_add_idx('hg_sys_attachment',    'idx_sys_attachment_tenant_cate',    '`tenant_id`, `cate_id`');
+CALL hg_p2_add_idx('hg_sys_log',           'idx_sys_log_tenant_member',         '`tenant_id`, `member_id`');
+CALL hg_p2_add_idx('hg_sys_log',           'idx_sys_log_tenant_merchant',       '`tenant_id`, `merchant_id`');
+CALL hg_p2_add_idx('hg_sys_login_log',     'idx_sys_login_log_tenant_member',   '`tenant_id`, `member_id`');
+CALL hg_p2_add_idx('hg_sys_login_log',     'idx_sys_login_log_tenant_username', '`tenant_id`, `username`');
+CALL hg_p2_add_idx('hg_sys_sms_log',       'idx_sys_sms_log_tenant_mobile',     '`tenant_id`, `mobile`');
+CALL hg_p2_add_idx('hg_sys_sms_log',       'idx_sys_sms_log_tenant_event',      '`tenant_id`, `event`');
+CALL hg_p2_add_idx('hg_sys_ems_log',       'idx_sys_ems_log_tenant_email',      '`tenant_id`, `email`');
+CALL hg_p2_add_idx('hg_sys_ems_log',       'idx_sys_ems_log_tenant_event',      '`tenant_id`, `event`');
+
+-- 6. 清理守卫过程
+DROP PROCEDURE IF EXISTS hg_p2_add_col;
+DROP PROCEDURE IF EXISTS hg_p2_add_idx;
+
+-- 7. 核对（执行后人工确认）
+-- SELECT 'order' t, tenant_id, count(*) FROM hg_admin_order GROUP BY tenant_id
+-- UNION ALL SELECT 'cash', tenant_id, count(*) FROM hg_admin_cash GROUP BY tenant_id
+-- UNION ALL SELECT 'credits', tenant_id, count(*) FROM hg_admin_credits_log GROUP BY tenant_id
+-- UNION ALL SELECT 'sys_log', tenant_id, count(*) FROM hg_sys_log GROUP BY tenant_id
+-- UNION ALL SELECT 'login_log', tenant_id, count(*) FROM hg_sys_login_log GROUP BY tenant_id
+-- UNION ALL SELECT 'sms_log', tenant_id, count(*) FROM hg_sys_sms_log GROUP BY tenant_id
+-- UNION ALL SELECT 'ems_log', tenant_id, count(*) FROM hg_sys_ems_log GROUP BY tenant_id;
+
+-- ---------- p3_tenant_columns_mysql.sql ----------
+-- =============================================================
+-- 多租户升级 P3 迁移脚本（MySQL 8.x）
+-- 配套：docs/多租户升级/实施清单.md 附录B（P3 表）/ 附录C（平台默认+租户覆盖）/ 附录D（角色）
+-- 特性：可重复执行（守卫式加列/加索引/删索引 + WHERE tenant_id=0 守卫）
+-- 顺序：加列 -> 回填 -> 唯一键改造 -> 复合索引
+-- 口径与 PgSQL 版完全一致：
+--   关联表按 member_id 归属、含 created_by 的表按创建人归属；
+--   岗位/角色按使用关系反推，仅当使用者唯一对应一个非平台租户时才回填，共用或无人使用保持 0；
+--   配置/字典存量全部为平台默认行保持 0；hg_test_category 无成员锚点保持 0。
+-- 注意：MySQL 不支持 ADD COLUMN IF NOT EXISTS，用存储过程查 information_schema 实现幂等。
+--   hg_admin_member_post / hg_admin_member_role 无 id 列，加列位置用 AFTER member_id。
+-- =============================================================
+
+-- 1. 幂等加列 / 加索引 / 加唯一索引 / 删索引 守卫过程
+DROP PROCEDURE IF EXISTS hg_p3_add_col;
+DROP PROCEDURE IF EXISTS hg_p3_add_idx;
+DROP PROCEDURE IF EXISTS hg_p3_add_uniq;
+DROP PROCEDURE IF EXISTS hg_p3_drop_idx;
+DELIMITER $$
+CREATE PROCEDURE hg_p3_add_col(IN tbl VARCHAR(64), IN col VARCHAR(64), IN ddl VARCHAR(512))
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_schema = DATABASE() AND table_name = tbl AND column_name = col) THEN
+    SET @s = CONCAT('ALTER TABLE `', tbl, '` ADD COLUMN ', ddl);
+    PREPARE stmt FROM @s; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+  END IF;
+END$$
+CREATE PROCEDURE hg_p3_add_idx(IN tbl VARCHAR(64), IN idx VARCHAR(64), IN cols VARCHAR(255))
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.statistics
+                 WHERE table_schema = DATABASE() AND table_name = tbl AND index_name = idx) THEN
+    SET @s = CONCAT('ALTER TABLE `', tbl, '` ADD INDEX `', idx, '` (', cols, ')');
+    PREPARE stmt FROM @s; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+  END IF;
+END$$
+CREATE PROCEDURE hg_p3_add_uniq(IN tbl VARCHAR(64), IN idx VARCHAR(64), IN cols VARCHAR(255))
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.statistics
+                 WHERE table_schema = DATABASE() AND table_name = tbl AND index_name = idx) THEN
+    SET @s = CONCAT('ALTER TABLE `', tbl, '` ADD UNIQUE INDEX `', idx, '` (', cols, ')');
+    PREPARE stmt FROM @s; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+  END IF;
+END$$
+CREATE PROCEDURE hg_p3_drop_idx(IN tbl VARCHAR(64), IN idx VARCHAR(64))
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.statistics
+             WHERE table_schema = DATABASE() AND table_name = tbl AND index_name = idx) THEN
+    SET @s = CONCAT('ALTER TABLE `', tbl, '` DROP INDEX `', idx, '`');
+    PREPARE stmt FROM @s; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+  END IF;
+END$$
+DELIMITER ;
+
+-- 2. 加列
+CALL hg_p3_add_col('hg_admin_post',            'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p3_add_col('hg_admin_member_post',     'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `member_id`');
+CALL hg_p3_add_col('hg_admin_member_role',     'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `member_id`');
+CALL hg_p3_add_col('hg_admin_oauth',           'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p3_add_col('hg_admin_notice',          'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台公告'' AFTER `id`');
+CALL hg_p3_add_col('hg_admin_notice_read',     'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p3_add_col('hg_addon_hgexample_table', 'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p3_add_col('hg_sys_gen_curd_demo',     'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p3_add_col('hg_sys_gen_tree_demo',     'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p3_add_col('hg_test_category',         'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p3_add_col('hg_sys_config',            'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台默认配置'' AFTER `id`');
+CALL hg_p3_add_col('hg_sys_dict_type',         'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台默认字典'' AFTER `id`');
+CALL hg_p3_add_col('hg_sys_dict_data',         'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台默认字典数据'' AFTER `id`');
+CALL hg_p3_add_col('hg_admin_role',            'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台角色'' AFTER `id`');
+
+-- 3. 回填：含 member_id 的关联表按成员归属
+UPDATE hg_admin_member_post t JOIN hg_admin_member m ON t.member_id = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_admin_member_role t JOIN hg_admin_member m ON t.member_id = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_admin_oauth t JOIN hg_admin_member m ON t.member_id = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_admin_notice_read t JOIN hg_admin_member m ON t.member_id = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+-- 4. 回填：含 created_by 的表按创建人归属
+UPDATE hg_admin_notice t JOIN hg_admin_member m ON t.created_by = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_sys_gen_curd_demo t JOIN hg_admin_member m ON t.created_by = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_sys_gen_tree_demo t JOIN hg_admin_member m ON t.created_by = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+UPDATE hg_addon_hgexample_table t JOIN hg_admin_member m ON t.created_by = m.id
+SET t.tenant_id = m.tenant_id WHERE t.tenant_id = 0 AND m.tenant_id > 0;
+
+-- 5. 回填：岗位按使用关系反推，仅当使用者唯一对应一个非平台租户
+UPDATE hg_admin_post p JOIN (
+  SELECT mp.post_id, MIN(m.tenant_id) AS tenant_id
+  FROM hg_admin_member_post mp
+  JOIN hg_admin_member m ON m.id = mp.member_id
+  WHERE mp.post_id > 0
+  GROUP BY mp.post_id
+  HAVING COUNT(DISTINCT m.tenant_id) = 1 AND MIN(m.tenant_id) > 0
+) x ON p.id = x.post_id
+SET p.tenant_id = x.tenant_id WHERE p.tenant_id = 0;
+
+-- 6. 回填：角色按成员实际使用反推，口径同岗位
+UPDATE hg_admin_role r JOIN (
+  SELECT m.role_id, MIN(m.tenant_id) AS tenant_id
+  FROM hg_admin_member m
+  WHERE m.role_id > 0
+  GROUP BY m.role_id
+  HAVING COUNT(DISTINCT m.tenant_id) = 1 AND MIN(m.tenant_id) > 0
+) x ON r.id = x.role_id
+SET r.tenant_id = x.tenant_id WHERE r.tenant_id = 0;
+
+-- 7. 唯一键改造：租户内唯一，跨租户可复用同名 key/type
+--    角色 key 改为租户内唯一后，casbin 鉴权主体必须带租户维度（见 P3 代码改造）。
+CALL hg_p3_drop_idx('hg_sys_dict_type', 'dict_type_idx');
+CALL hg_p3_add_uniq('hg_sys_dict_type', 'uk_sys_dict_type_tenant_type',       '`tenant_id`, `type`');
+CALL hg_p3_add_uniq('hg_sys_dict_data', 'uk_sys_dict_data_tenant_type_value', '`tenant_id`, `type`, `value`');
+CALL hg_p3_add_uniq('hg_sys_config',    'uk_sys_config_tenant_key',           '`tenant_id`, `key`');
+CALL hg_p3_add_uniq('hg_admin_role',    'uk_admin_role_tenant_key',           '`tenant_id`, `key`');
+
+-- 8. 复合索引（tenant_id 前导）
+CALL hg_p3_add_idx('hg_admin_post',            'idx_admin_post_tenant_code',          '`tenant_id`, `code`');
+CALL hg_p3_add_idx('hg_admin_post',            'idx_admin_post_tenant_status',        '`tenant_id`, `status`');
+CALL hg_p3_add_idx('hg_admin_member_post',     'idx_admin_member_post_tenant_member', '`tenant_id`, `member_id`');
+CALL hg_p3_add_idx('hg_admin_member_post',     'idx_admin_member_post_tenant_post',   '`tenant_id`, `post_id`');
+CALL hg_p3_add_idx('hg_admin_member_role',     'idx_admin_member_role_tenant_member', '`tenant_id`, `member_id`');
+CALL hg_p3_add_idx('hg_admin_member_role',     'idx_admin_member_role_tenant_role',   '`tenant_id`, `role_id`');
+CALL hg_p3_add_idx('hg_admin_oauth',           'idx_admin_oauth_tenant_member',       '`tenant_id`, `member_id`');
+CALL hg_p3_add_idx('hg_admin_notice',          'idx_admin_notice_tenant_status',      '`tenant_id`, `status`');
+CALL hg_p3_add_idx('hg_admin_notice',          'idx_admin_notice_tenant_creator',     '`tenant_id`, `created_by`');
+CALL hg_p3_add_idx('hg_admin_notice_read',     'idx_admin_notice_read_tenant_member', '`tenant_id`, `member_id`');
+CALL hg_p3_add_idx('hg_admin_notice_read',     'idx_admin_notice_read_tenant_notice', '`tenant_id`, `notice_id`');
+CALL hg_p3_add_idx('hg_addon_hgexample_table', 'idx_hgexample_table_tenant_cate',     '`tenant_id`, `category_id`');
+CALL hg_p3_add_idx('hg_sys_gen_curd_demo',     'idx_gen_curd_demo_tenant_cate',       '`tenant_id`, `category_id`');
+CALL hg_p3_add_idx('hg_sys_gen_tree_demo',     'idx_gen_tree_demo_tenant_cate',       '`tenant_id`, `category_id`');
+CALL hg_p3_add_idx('hg_test_category',         'idx_test_category_tenant_status',     '`tenant_id`, `status`');
+CALL hg_p3_add_idx('hg_sys_config',            'idx_sys_config_tenant_group',         '`tenant_id`, `group`');
+CALL hg_p3_add_idx('hg_sys_dict_data',         'idx_sys_dict_data_tenant_type',       '`tenant_id`, `type`');
+CALL hg_p3_add_idx('hg_admin_role',            'idx_admin_role_tenant_status',        '`tenant_id`, `status`');
+CALL hg_p3_add_idx('hg_admin_role',            'idx_admin_role_tenant_pid',           '`tenant_id`, `pid`');
+
+-- 9. 清理守卫过程
+DROP PROCEDURE IF EXISTS hg_p3_add_col;
+DROP PROCEDURE IF EXISTS hg_p3_add_idx;
+DROP PROCEDURE IF EXISTS hg_p3_add_uniq;
+DROP PROCEDURE IF EXISTS hg_p3_drop_idx;
+
+-- ---------- p3_tenant_open_menu_mysql.sql ----------
+-- =============================================================
+-- 多租户升级 P3 收尾 · 租户开通/续期菜单按钮（MySQL 8.x）
+-- 配套：docs/多租户升级/实施清单.md §P3-7 与 api/admin/tenant/tenant.go
+-- 位置：系统设置(2068) -> 租户管理(system_tenant) -> 开通租户 / 租户续期 按钮
+-- 口径与 PgSQL 版完全一致。
+--
+-- 前置：须先执行 p1_tenant_menu_mysql.sql 建立 system_tenant 页面。
+--
+-- 幂等：**逐条按 name 判存在**，可重复执行。
+--   ⚠️ 刻意不复用 p1 的「页面已存在就整体跳过」守卫：p1 执行后页面已存在，
+--      若照抄该守卫，本增量将永远跳过、按钮补不进去。
+--   MySQL 无 DO 块，用存储过程承载判存在与前置校验（与 p4 迁移同风格）。
+--
+-- 说明：/tenant/open 与 /tenant/renew 走 casbin 权限校验（非 exceptAuth），必须有对应按钮，
+--       非超管平台角色才能在「角色管理」中勾选授权。
+--       /tenant/info 属租户端只读接口且已加入 exceptAuth（登录即可用），**不建按钮**。
+--       hg_admin_menu.name 无唯一约束，去重完全依赖本脚本的判存在逻辑。
+-- =============================================================
+
+DROP PROCEDURE IF EXISTS hg_p3_tenant_open_menu;
+DELIMITER $$
+CREATE PROCEDURE hg_p3_tenant_open_menu()
+BEGIN
+  DECLARE v_page_id BIGINT DEFAULT NULL;
+  DECLARE v_tree    VARCHAR(500) DEFAULT NULL;
+  DECLARE v_level   INT DEFAULT NULL;
+  DECLARE v_now     DATETIME;
+
+  SELECT `id`, `tree`, `level` INTO v_page_id, v_tree, v_level
+    FROM `hg_admin_menu` WHERE `name` = 'system_tenant' LIMIT 1;
+
+  IF v_page_id IS NULL THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = '未找到租户管理菜单 system_tenant，请先执行 p1_tenant_menu_mysql.sql';
+  END IF;
+
+  -- 由页面自身的 tree/level 推导按钮层级，避免硬编码 2068 在菜单被移动后失效
+  SET v_tree  = CONCAT(v_tree, 'tr_', v_page_id, ' ');
+  SET v_now   = NOW();
+
+  IF NOT EXISTS (SELECT 1 FROM `hg_admin_menu` WHERE `name` = '/tenant/open') THEN
+    INSERT INTO `hg_admin_menu`
+      (`pid`,`level`,`tree`,`title`,`name`,`path`,`icon`,`type`,`redirect`,`permissions`,`permission_name`,
+       `component`,`always_show`,`active_menu`,`is_root`,`is_frame`,`frame_src`,`keep_alive`,`hidden`,`affix`,
+       `sort`,`remark`,`status`,`created_at`,`updated_at`)
+    VALUES
+      (v_page_id, v_level + 1, v_tree, '开通租户', '/tenant/open', '', '', 3, '', '/tenant/open', '',
+       '', 1, '', 0, 0, '', 0, 0, 0,
+       70, '单事务交付租户+根部门+管理员角色+菜单+负责人', 1, v_now, v_now);
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM `hg_admin_menu` WHERE `name` = '/tenant/renew') THEN
+    INSERT INTO `hg_admin_menu`
+      (`pid`,`level`,`tree`,`title`,`name`,`path`,`icon`,`type`,`redirect`,`permissions`,`permission_name`,
+       `component`,`always_show`,`active_menu`,`is_root`,`is_frame`,`frame_src`,`keep_alive`,`hidden`,`affix`,
+       `sort`,`remark`,`status`,`created_at`,`updated_at`)
+    VALUES
+      (v_page_id, v_level + 1, v_tree, '租户续期', '/tenant/renew', '', '', 3, '', '/tenant/renew', '',
+       '', 1, '', 0, 0, '', 0, 0, 0,
+       80, '改写到期时间，留空为不限期', 1, v_now, v_now);
+  END IF;
+END$$
+DELIMITER ;
+
+CALL hg_p3_tenant_open_menu();
+
+DROP PROCEDURE IF EXISTS hg_p3_tenant_open_menu;
+
+-- ---------- p4_serve_log_tenant_mysql.sql ----------
+-- =============================================================
+-- 多租户升级 P4 迁移脚本（MySQL 8.x）
+-- 配套：docs/多租户升级/实施清单.md §P4「日志 Handler 附加 tenant_id」
+-- 范围：hg_sys_serve_log 加 tenant_id。口径与 PgSQL 版完全一致：
+--   服务日志无成员锚点，存量保持平台 0；新日志由 LoggingServeLogHandler 固化归属。
+-- 注意：MySQL 不支持 ADD COLUMN IF NOT EXISTS，用存储过程查 information_schema 实现幂等。
+-- =============================================================
+
+-- 1. 幂等加列 / 加索引 守卫过程
+DROP PROCEDURE IF EXISTS hg_p4_add_col;
+DROP PROCEDURE IF EXISTS hg_p4_add_idx;
+DELIMITER $$
+CREATE PROCEDURE hg_p4_add_col(IN tbl VARCHAR(64), IN col VARCHAR(64), IN ddl VARCHAR(512))
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_schema = DATABASE() AND table_name = tbl AND column_name = col) THEN
+    SET @s = CONCAT('ALTER TABLE `', tbl, '` ADD COLUMN ', ddl);
+    PREPARE stmt FROM @s; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+  END IF;
+END$$
+CREATE PROCEDURE hg_p4_add_idx(IN tbl VARCHAR(64), IN idx VARCHAR(64), IN cols VARCHAR(255))
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.statistics
+                 WHERE table_schema = DATABASE() AND table_name = tbl AND index_name = idx) THEN
+    SET @s = CONCAT('ALTER TABLE `', tbl, '` ADD INDEX `', idx, '` (', cols, ')');
+    PREPARE stmt FROM @s; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+  END IF;
+END$$
+DELIMITER ;
+
+-- 2. 加列 + 复合索引
+CALL hg_p4_add_col('hg_sys_serve_log', 'tenant_id', '`tenant_id` bigint(20) NOT NULL DEFAULT 0 COMMENT ''租户ID，0为平台'' AFTER `id`');
+CALL hg_p4_add_idx('hg_sys_serve_log', 'idx_sys_serve_log_tenant_id', '`tenant_id`, `id`');
+
+-- 3. 清理守卫过程
+DROP PROCEDURE IF EXISTS hg_p4_add_col;
+DROP PROCEDURE IF EXISTS hg_p4_add_idx;
+
+-- <<< END MULTI-TENANT SEGMENT
