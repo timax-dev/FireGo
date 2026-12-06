@@ -1,0 +1,19 @@
+# G-01a 后端重新编译证据
+日期: 2026-12-06 23:20:06
+任务: G-01（重新编译并重启后端，运行态验证租户主链路）— 编译部分
+
+## 编译
+命令: go build -o .temp/g01/hotgo-new main.go
+退出码: 0
+产物: .temp/g01/hotgo-new (77193664 字节)
+Go: go version go1.27.4 linux/amd64
+
+## 运行态现场（未改动）
+旧实例: /tmp/hotgo pid=748753，启动 2026-12-06 12:27:29，已运行约 10h51m
+占用端口: 8000(HTTP) / 8099(WebSocket)
+说明: 该进程为用户运行中的实例，本次编译未覆盖 /tmp/hotgo，未终止任何进程
+
+## 并行实例风险（供决策）
+queue.driver=disk，path=./storage/diskqueue（共享磁盘队列，双实例会争抢）
+cron 随进程启动 gcron.Start（双实例会并发执行同一批定时任务）
+两实例共用同一 PostgreSQL/Redis

@@ -1,0 +1,64 @@
+# G-01 独立复核证据（第二轮核验）
+日期: 2026-12-06 23:58:25
+复核人: 本轮会话（独立于首次 G-01 执行）
+目的: 确认 G-01 结论成立，且运行态证据覆盖最新代码（含到期区间修复）
+
+## 1. 运行二进制与源码时序核对（关键）
+编译产物: .temp/g01/hotgo-new  2026-12-06 23:19:40
+本轮改动最晚文件:
+  server/internal/library/tenantconf/tenant_list_test.go  22:43:13
+  server/internal/logic/sys/tenant.go                     22:42:00
+  server/internal/model/input/sysin/tenant.go             22:41:49
+  web/src/views/system/tenant/open.vue                    22:39:45
+  web/src/store/modules/user.ts                           22:38:12
+
+命令: find server -name '*.go' ! -name '*_test.go' -newer .temp/g01/hotgo-new
+结果: 空
+
+结论: 二进制晚于全部源码改动，**运行态 R01～R20 确实覆盖最新代码**，
+      包括本轮新增的租户列表「到期区间」筛选与 3 项前端缺陷修复。
+
+## 2. 实例健康
+进程: pid 2781199  ../.temp/g01/hotgo-new  运行 9m31s
+端口: 8000(HTTP) / 8099(WebSocket) 均 LISTEN，归属该 pid
+HTTP: curl http://127.0.0.1:8000/ → 200
+日志: .temp/g01/runtime.log 中 panic|fatal 匹配数 = 0
+
+## 3. 全量自动化回归（本轮重跑）
+go test ./internal/library/hgorm/... ./internal/library/casbin/... \
+        ./internal/library/tenantconf/... ./internal/library/hggen/views/ -v
+  → exit 0
+go test ./internal/library/storager/ -run TestTenantAttachmentPath -v
+  → exit 0
+
+断言总数: 219
+失败数:   0   （统计已排除含 "fail-closed" 字样的 PASS 行误命中）
+
+新增到期区间用例全部通过:
+  L01 无筛选时三个夹具租户均可见
+  L02 name 模糊筛选只命中甲
+  L03 code 模糊筛选只命中丙
+  L04 status=停用 只命中乙
+  L05 到期区间[2030全年] 只命中未来到期的甲
+  L06 到期区间[过去] 筛出已到期的丙
+  L07 超宽到期区间仍排除不限期租户(夹具乙与种子8)
+  L08 到期入参长度非2时不追加条件
+  L09 到期区间与status联合筛选(AND)只命中甲
+
+## 4. 数据基线（与既有基线逐项一致）
+member=7  tenant=1  casbin=344  config=109  dict_data=86  order=1
+夹具残留: p3list_=0  p3info_=0  p3mem_=0
+
+## 5. 复核结论
+G-01 达成 DoD-2 相关部分，证据充分，状态 DONE 成立。
+计划文档第 10 节「唯一下一步」原滞后指向 G-01，本轮已更正为 G-02。
+
+## 6. 下一步阻塞项（需用户决策）
+G-02「按逻辑拆分提交代码，补 .gitignore」要求执行 git commit，
+与用户既有长期指示「不主动 git commit」直接冲突。
+按 Goal 模式与用户「不确定则暂停确认」的要求，本轮不擅自提交，
+已就提交范围与拆分方式向用户发起确认。
+
+当前待提交规模: 149 个已修改文件 + 24 个未跟踪文件（含本轮前端 9 个新文件）。
+注意: 根目录 sidebar.md、web/pnpm-lock.yaml、web/pnpm-workspace.yaml
+      为用户既有未提交改动，不属于本次多租户工作，提交时须排除。

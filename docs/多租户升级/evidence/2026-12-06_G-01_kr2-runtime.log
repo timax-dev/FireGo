@@ -1,0 +1,46 @@
+# G-01 运行态验证证据（租户主链路）
+日期: 2026-12-06 23:28:17
+实例: 新编译二进制 .temp/g01/hotgo-new，pid 2781199，监听 8000/8099
+旧实例 /tmp/hotgo pid 748753 已按用户授权 SIGTERM 优雅停止（二进制保留，可回退）
+token: 由真实登录逻辑 service.AdminSite().AccountLogin 签发（AesECB+base64 口令，与前端一致）
+       未改动验证码等任何安全配置；multiLogin=true 未影响用户浏览器会话
+
+=== G-01 运行态租户主链路 smoke ===
+实例: 2781199 (新编译二进制)
+
+  [PASS] R01 平台身份 tenantId=0                        tenantId=0 code=0
+  [PASS] R02 租户身份 tenantId=8 且带租户编码     tenantId=8 tenantCode=tenant_102
+  [PASS] R03 租户 /tenant/info 只读本租户(id=8)      isPlatform=False name=租户
+  [PASS] R04 平台 /tenant/info 返回 isPlatform=True     id=0
+  [PASS] R05 平台 /tenant/list 成功且含租户8        totalCount=1
+  [PASS] R06 租户调用 /tenant/list 被拒               code=62 msg=你没有访问权限！
+  [PASS] R07 租户调用 /tenant/open 被拒               code=62 msg=你没有访问权限！
+  [PASS] R08 租户调用 /tenant/renew 被拒              code=62 msg=你没有访问权限！
+  [PASS] R09 租户成员列表不含他租户/平台成员 越界行数=0 总行数=0
+  [PASS] R10 平台成员列表跨租户可见(>1个租户) 不同租户数=2
+  [PASS] R11 租户动态菜单不含租户管理           命中=False
+
+=== 合计：通过 11，失败 0 ===
+
+=== G-01 补充：跨租户越权与非空隔离对照 ===
+  [PASS] R12 租户读平台成员详情(id=1) 被拒         code=62 msg=你没有访问权限！
+  [PASS] R13 租户编辑平台成员(id=1) 被拒(非校验错) code=62 msg=你没有访问权限！
+  [PASS] R14 租户删除平台成员(id=1) 被拒            code=62 msg=你没有访问权限！
+  [PASS] R15 租户停用平台成员(id=1) 被拒            code=62 msg=你没有访问权限！
+  [PASS] R16 平台读同一成员详情 成功(对照)       username=admin
+  [PASS] R17 租户日志列表非空且全属本租户       行数=23 越界=0
+  [PASS] R18 平台日志列表行数 > 租户行数(跨租户可见) 平台=200 租户=23
+  [PASS] R19 租户读平台日志详情(id=371) 未泄漏任何行 返回data={}
+  [PASS] R20 租户读本租户日志详情(id=372) 成功(对照) 返回id=372
+
+=== 合计：通过 9，失败 0 ===
+
+## 观察（供 G-04 参考，非缺陷）
+跨租户详情访问（/log/view 平台日志）返回 code=0 且 data={}，以「空结果」而非显式错误表达。
+已用正向对照 R20 证明该接口本身可用（本租户日志可读），故空结果确为租户过滤生效，非接口故障。
+DoD-2 接受「数据不存在/无权限」两种表达，此处属前者。
+
+## 脚本设计修正记录
+1) 编辑类越权探测须带完整合法载荷，否则先被入参校验拦下（code=51）造成假阳性
+2) 隔离断言须用租户角色已获授且非空的接口；/dept/list 对租户角色未授权，误用会测成鉴权
+3) pageSize 上限 200（form.PageReq），超限返回 code=51
