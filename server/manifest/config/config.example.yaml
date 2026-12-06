@@ -258,6 +258,15 @@ database:
     Prefix: "hg_"
 
 
+# 数据库结构迁移
+# 启动时自动执行 storage/data/migrate 下尚未应用的脚本，保证全新环境与存量升级都能装出完整结构。
+# 已应用记录在 hg_sys_migration，重复启动不会重跑；脚本本身也是幂等写法。
+# 生产环境若由 DBA 统一控变，可将 switch 改为 false 并手动执行迁移。
+migration:
+  switch: true                                    # 启动时自动迁移开关
+  path: "storage/data/migrate"                     # 脚本目录，相对运行根路径；按文件名升序执行，按 _pgsql/_mysql 后缀区分方言
+
+
 # 多租户
 multiTenant:
   enable: true                                    # 总开关。关闭后回滚为单租户行为：不做行级过滤、不自动填充归属、不做兜底审计

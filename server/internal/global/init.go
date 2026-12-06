@@ -22,6 +22,7 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/library/cache"
 	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/migrate"
 	"hotgo/internal/library/queue"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/service"
@@ -52,6 +53,14 @@ func Init(ctx context.Context) {
 
 	// 设置缓存适配器
 	cache.SetAdapter(ctx)
+
+	// 执行数据库结构迁移
+	// 必须早于 InitConfig / LoadSuperAdmin：它们会读取 hg_sys_config、hg_admin_member 等表，
+	// 而全新环境的租户字段与租户主数据表由迁移脚本建立，缺失会导致启动即失败。
+	if err := migrate.Run(ctx); err != nil {
+		g.Log().Fatalf(ctx, "数据库迁移失败，已中止启动：%+v", err)
+		return
+	}
 
 	// 初始化功能库配置
 	service.SysConfig().InitConfig(ctx)
