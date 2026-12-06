@@ -1,0 +1,60 @@
+# G-02 代码提交与仓库卫生证据
+日期: 2026-12-06 23:59
+任务: G-02（按逻辑拆分提交代码，补 .gitignore）
+授权: 用户在本轮问答中明确选择「授权提交，按逻辑拆分」
+      （此前长期指示为「不主动 git commit」，本次为显式授权例外）
+
+## 1. .gitignore 补充
+新增规则: .temp/
+验证: git check-ignore -v .temp/g01/hotgo-new
+      → .gitignore:10:.temp/    .temp/g01/hotgo-new
+原因: .temp/ 内含 77MB 编译二进制与测试日志，此前为未跟踪状态，
+      若直接 git add 会污染仓库。
+
+## 2. 按逻辑拆分的 7 个提交
+
+| commit | 主题 | 文件数 | 变更量 |
+|---|---|---|---|
+| 75647ca | chore: 升级 GoFrame 至 v2.10.6 并忽略临时工作目录 | 6 | +51 / -45 |
+| 6bb02d8 | feat(tenant): 租户身份上下文与读写隔离默认化（P0-P2） | 106 | +1566 / -133 |
+| 6e48661 | feat(tenant): 租户主数据、管理接口与租户级配置覆盖（P3） | 22 | +3600 / -1 |
+| afa3353 | feat(tenant): 业务 logic 直连收编、附件隔离与日志归属（P3/P4） | 30 | +808 / -234 |
+| a14141b | feat(tenant): 多租户数据库迁移脚本（PG/MySQL 双版本） | 12 | +1054 |
+| 44522cb | feat(tenant): 前端租户管理页、租户端信息与平台路由守卫 | 19 | +1426 / -25 |
+| 74b3ec4 | docs(tenant): 多租户升级方案、实施清单、Goal 计划与 G-01 验收证据 | 7 | +1766 |
+
+合计 202 个文件。拆分依据为功能域与依赖顺序（依赖升级 → 隔离基础设施 →
+租户主数据 → 业务收编 → 迁移 → 前端 → 文档），便于按域回滚与代码评审。
+
+说明：大型重构中同一文件常横跨多个 P 阶段，故按功能域而非严格阶段拆分；
+中间提交不保证独立可编译，最终 HEAD 已验证可编译且测试全绿。
+
+## 3. 刻意排除的用户既有改动（不属于本次多租户工作）
+提交后 git status --short 剩余：
+   M sidebar.md
+   M web/pnpm-lock.yaml
+  ?? web/pnpm-workspace.yaml
+
+这三项为用户既有未提交改动，按「保留用户未提交改动」约束不予提交。
+因此 G-02 的「git status 干净」应理解为**多租户改动全部入库**，
+而非工作树绝对无差异。
+
+## 4. 提交内容安全核查
+- 提交前扫描 docs/多租户升级/ 是否含凭据或令牌：
+  grep -rniE "hg123456|secretKey|Bearer ...|eyJ...|password=..." → 无命中
+- G-01 阶段签发的明文 token 文件 .temp/g01/tokens.log 已 shred 销毁，未入库
+- 临时签发程序 g01_token_helper_test.go 已移入回收站，未入库
+- 空的占位证据文件 ..._kr2-compiler.log 已移入回收站（编译证据由 build.log 承载）
+
+## 5. 提交后完整性验证（HEAD 状态）
+go build -o ../.temp/g01/hotgo-verify main.go   → exit 0
+go test hgorm/... casbin/... tenantconf/... hggen/views/ -v → exit 0
+go test storager/ -run TestTenantAttachmentPath -v          → exit 0
+断言总数: 219    失败: 0
+
+## 6. 结论
+G-02 达成。多租户改动已按逻辑入库，仓库卫生规则补齐，
+用户无关改动完整保留，HEAD 可编译且 219 项断言全绿。
+
+下一步：G-03（迁移入口/种子 SQL）、G-04（平台守卫）、G-05（唯一索引），
+三者依赖 G-02 均已解除。
