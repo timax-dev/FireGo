@@ -12,6 +12,21 @@ import { getNowUrl } from '@/utils/urlUtils';
 const LOGIN_PATH = PageEnum.BASE_LOGIN;
 const whitePathList = [LOGIN_PATH]; // no redirect whitelist
 
+/**
+ * 多租户：平台专属路由兜底守卫。
+ *
+ * 租户身份（tenantId > 0）访问 meta.platformOnly 的路由时重定向到首页。
+ * 这是纵深防御，不替代后端鉴权：后端 /tenant/* 的写接口本身就限平台超管。
+ * 返回 true 表示已拦截并接管导航。
+ */
+function blockPlatformOnlyRoute(to, userStore, next): boolean {
+  if (!to.meta?.platformOnly) return false;
+  if (userStore.isPlatformView) return false;
+  window['$message']?.warning('该功能仅平台管理员可用');
+  next({ path: PageEnum.BASE_HOME, replace: true });
+  return true;
+}
+
 export function createRouterGuards(router: Router) {
   const userStore = useUserStoreWidthOut();
   const asyncRouteStore = useAsyncRouteStoreWidthOut();
@@ -56,6 +71,11 @@ export function createRouterGuards(router: Router) {
     }
 
     if (asyncRouteStore.getIsDynamicAddedRoute) {
+      // 身份已在首次加载时解析完毕，此处可直接判定
+      if (blockPlatformOnlyRoute(to, userStore, next)) {
+        Loading && Loading.finish();
+        return;
+      }
       next();
       return;
     }
@@ -93,6 +113,14 @@ export function createRouterGuards(router: Router) {
     }
 
     asyncRouteStore.setDynamicAddedRoute(true);
+
+    // 首次加载：身份与路由刚就绪，需重新解析目标路由的 meta 后再判定
+    const resolved = router.resolve(nextData.path || redirect);
+    if (blockPlatformOnlyRoute(resolved, userStore, next)) {
+      Loading && Loading.finish();
+      return;
+    }
+
     next(nextData);
     Loading && Loading.finish();
   });

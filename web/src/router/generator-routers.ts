@@ -1,7 +1,7 @@
 import { adminMenus } from '@/api/system/menu';
 import { constantRouterIcon } from './router-icons';
 import { RouteRecordRaw } from 'vue-router';
-import { Layout, ParentLayout } from '@/router/constant';
+import { Layout, ParentLayout, PLATFORM_ONLY_MENU_NAMES } from '@/router/constant';
 import type { AppRouteRecordRaw } from '@/router/types';
 
 const Iframe = () => import('@/views/iframe/index.vue');
@@ -31,6 +31,8 @@ export const routerGenerator = (routerMap, parent?): any[] => {
         label: item.meta.title,
         icon: constantRouterIcon[item.meta.icon] || null,
         permissions: item.meta.permissions || null,
+        // 多租户：平台专属页面标记，供路由守卫兜底拦截（真正的越权拦截在后端）
+        platformOnly: PLATFORM_ONLY_MENU_NAMES.includes(item.name),
       },
     };
 

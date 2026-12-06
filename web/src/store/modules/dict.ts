@@ -13,7 +13,7 @@ const Storage = createStorage({ storage: localStorage });
 export type DefaultDictType = 'sys_normal_disable' | 'sys_switch' | 'sys_user_sex';
 
 // 枚举字典类型
-export type EnumsDictType = 'creditType' | 'creditGroup' | 'deptType';
+export type EnumsDictType = 'creditType' | 'creditGroup' | 'deptType' | 'tenantStatus';
 
 // 方法字典类型
 export type FuncDictType = 'testCategoryOption';

@@ -8,6 +8,7 @@ import {
   CURRENT_LOGIN_CONFIG,
   CURRENT_USER,
   IS_LOCKSCREEN,
+  VIEW_TENANT_ID,
 } from '@/store/mutation-types';
 import { ResultEnum } from '@/enums/httpEnum';
 import {
@@ -20,6 +21,7 @@ import {
 } from '@/api/system/user';
 import { isWechatBrowser } from '@/utils/is';
 import { DeptTypeEnum } from '@/enums/deptEnum';
+import { PLATFORM_TENANT_ID } from '@/enums/tenantEnum';
 const Storage = createStorage({ storage: localStorage });
 
 export interface UserInfoState {
@@ -52,6 +54,13 @@ export interface UserInfoState {
   lastLoginIp: string;
   openId: string;
   inviteCode: string;
+  // 租户ID，0 为平台。由后端 /member/info 按登录上下文从数据库解析后下发，
+  // 前端不得自行推断或改写（隔离一律以后端上下文为准）。
+  tenantId: number;
+  // 租户编码，平台身份为空串
+  tenantCode: string;
+  // 租户名称：/member/info 不下发，需要时经 /tenant/info 获取（租户端只读）
+  tenantName?: string;
 }
 
 export interface ConfigState {
@@ -81,6 +90,11 @@ export interface IUserState {
   info: UserInfoState | null;
   config: ConfigState | null;
   loginConfig: LoginConfigState | null;
+  // 平台超管显式切换的目标租户ID，0 表示未切换。
+  // ⚠️ 后端 X-Tenant-Id 机制尚未实现，请求层暂未注入该头，故当前无任何 UI 调用 setViewTenantId。
+  // 此处仅先落地状态与判定，待后端切换能力就绪后再接入请求层与代管警示条，
+  // 避免出现「界面显示已代管某租户、实际仍在看平台全量数据」的误导。
+  viewTenantId: number;
 }
 
 export const useUserStore = defineStore({
@@ -94,6 +108,7 @@ export const useUserStore = defineStore({
     info: Storage.get(CURRENT_USER, null),
     config: Storage.get(CURRENT_CONFIG, null),
     loginConfig: Storage.get(CURRENT_LOGIN_CONFIG, null),
+    viewTenantId: Number(Storage.get(VIEW_TENANT_ID, 0)) || 0,
   }),
   getters: {
     getToken(): string {
@@ -132,6 +147,36 @@ export const useUserStore = defineStore({
     isUserDept(): boolean {
       return this.info?.deptType == DeptTypeEnum.User;
     },
+    // 当前登录者所属租户ID（平台为 0）。取自后端下发值，非本地推断。
+    // 注意：身份未加载时此 getter 返回 0 仅供展示兼容，
+    // 安全判定一律走 isPlatformView / hasTenantIdentity，不得直接用本值等于 0 判平台。
+    getTenantId(): number {
+      return this.info?.tenantId ?? PLATFORM_TENANT_ID;
+    },
+    // 身份是否已由后端确认（tenantId 已下发）。
+    // 多租户 fail-closed：身份未知时不得当作平台用户，否则守卫与代管设置会 fail-open。
+    hasTenantIdentity(): boolean {
+      return typeof this.info?.tenantId === 'number';
+    },
+    getTenantCode(): string {
+      return this.info?.tenantCode ?? '';
+    },
+    getViewTenantId(): number {
+      return this.viewTenantId;
+    },
+    // 平台视图：身份已确认 且 本身是平台用户(tenantId=0) 且 未切换到任何租户。
+    // 身份未加载时返回 false（fail-closed），与后端元数据失败即拒绝的口径一致。
+    isPlatformView(): boolean {
+      return (
+        this.hasTenantIdentity && this.getTenantId === PLATFORM_TENANT_ID && this.viewTenantId === 0
+      );
+    },
+    // 是否处于「平台超管代管某租户」状态
+    isImpersonating(): boolean {
+      return (
+        this.hasTenantIdentity && this.getTenantId === PLATFORM_TENANT_ID && this.viewTenantId > 0
+      );
+    },
   },
   actions: {
     setToken(token: string) {
@@ -151,12 +196,32 @@ export const useUserStore = defineStore({
     },
     setUserInfo(info: UserInfoState | null) {
       this.info = info;
+      // 身份确定后校正代管态：非平台身份（含身份未知）一律不得残留 viewTenantId。
+      // 覆盖三种情形：不经 logout 直接换账号登录、本地存储被篡改、上一个平台账号的残留值。
+      // 否则租户用户会带着旧代管态，待请求层接入 X-Tenant-Id 后即成越权隐患。
+      const confirmedPlatform =
+        typeof info?.tenantId === 'number' && info.tenantId === PLATFORM_TENANT_ID;
+      if (!confirmedPlatform && this.viewTenantId !== 0) {
+        this.viewTenantId = 0;
+        storage.remove(VIEW_TENANT_ID);
+      }
     },
     setConfig(config: ConfigState | null) {
       this.config = config;
     },
     setLoginConfig(config: LoginConfigState | null) {
       this.loginConfig = config;
+    },
+    // 设置平台超管代管的目标租户。仅平台用户可设置；租户用户一律拒绝，
+    // 防止本地存储被篡改后越权切换（后端亦一律忽略/拒绝非平台身份的切换）。
+    // ⚠️ 请求层 X-Tenant-Id 注入待后端机制就绪后接入，当前仅维护状态。
+    setViewTenantId(id: number) {
+      if (!this.hasTenantIdentity || this.getTenantId !== PLATFORM_TENANT_ID) {
+        return;
+      }
+      const target = Number(id) || 0;
+      this.viewTenantId = target > 0 ? target : 0;
+      storage.set(VIEW_TENANT_ID, this.viewTenantId);
     },
     // 账号登录
     async login(userInfo) {
@@ -258,9 +323,11 @@ export const useUserStore = defineStore({
         if (code === ResultEnum.SUCCESS) {
           this.setPermissions([]);
           this.setUserInfo(null);
+          this.viewTenantId = 0;
           storage.remove(ACCESS_TOKEN);
           storage.remove(CURRENT_USER);
           storage.remove(CURRENT_DICT);
+          storage.remove(VIEW_TENANT_ID);
         }
         return Promise.resolve(response);
       } catch (e) {

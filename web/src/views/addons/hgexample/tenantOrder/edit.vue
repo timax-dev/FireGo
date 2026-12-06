@@ -22,11 +22,7 @@
             class="py-4"
           >
             <n-grid cols="1 s:1 m:1 l:1 xl:1 2xl:1" responsive="screen">
-              <n-gi span="1" v-if="userStore.isCompanyDept">
-                <n-form-item label="租户ID" path="tenantId">
-                  <n-input placeholder="请输入租户ID" v-model:value="formValue.tenantId" />
-                </n-form-item>
-              </n-gi>
+              <!-- 多租户红线：不提供租户ID输入项，归属由后端登录上下文写入 -->
               <n-gi span="1" v-if="userStore.isCompanyDept || userStore.isTenantDept">
                 <n-form-item label="商户ID" path="merchantId">
                   <n-input placeholder="请输入商户ID" v-model:value="formValue.merchantId" />

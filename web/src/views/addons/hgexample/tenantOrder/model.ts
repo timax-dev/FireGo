@@ -12,7 +12,8 @@ const userStore = useUserStore();
 
 export class State {
   public id = 0; // 主键
-  public tenantId = null; // 租户ID
+  // 多租户红线：tenant_id 不得出现在表单状态中，否则会被提交。
+  // 归属一律由后端登录上下文（contexts.GetTenantId）写入，前端无权指定。
   public merchantId = null; // 商户ID
   public userId = null; // 用户ID
   public productName = ''; // 购买产品
@@ -51,21 +52,9 @@ export const rules: FormRules = {
 };
 
 // 表格搜索表单
+// 多租户红线：不得提供 tenantId 搜索项。列表可见范围由后端租户过滤决定，
+// 前端传入租户条件既无效（会被后端覆盖）也容易误导使用者。
 export const schemas = ref<FormSchema[]>([
-  {
-    field: 'tenantId',
-    component: 'NInput',
-    label: '租户ID',
-    componentProps: {
-      placeholder: '请输入租户ID',
-      onUpdateValue: (e: any) => {
-        console.log(e);
-      },
-    },
-    ifShow: () => {
-      return userStore.isCompanyDept;
-    },
-  },
   {
     field: 'merchantId',
     component: 'NInput',
@@ -146,8 +135,9 @@ export const columns = [
     key: 'tenantId',
     align: 'left',
     width: 100,
+    // 仅展示、不参与查询；只对平台身份可见（租户用户无需关心自己的租户号）
     ifShow: () => {
-      return userStore.isCompanyDept;
+      return userStore.isPlatformView;
     },
   },
   {

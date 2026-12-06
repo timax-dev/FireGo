@@ -5,4 +5,5 @@ export const CURRENT_LOGIN_CONFIG = 'CURRENT-LOGIN-CONFIG'; // 当前登录配�
 export const IS_LOCKSCREEN = 'IS-LOCKSCREEN'; // 是否锁屏
 export const TABS_ROUTES = 'TABS-ROUTES'; // 标签页
 export const CURRENT_DICT = 'CURRENT-DICT'; // 当前用户字典配置
+export const VIEW_TENANT_ID = 'VIEW-TENANT-ID'; // 平台超管显式切换的目标租户ID，0 表示未切换
 export const CurrentLocale = 'Current-Locale'; // 当前语言

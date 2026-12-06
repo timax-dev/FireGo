@@ -35,6 +35,8 @@ export interface Meta {
   externalLink?: string;
   //隐藏
   hidden?: boolean;
+  // 仅平台身份可访问（多租户：由 PLATFORM_ONLY_MENU_NAMES 写入，路由守卫兜底拦截）
+  platformOnly?: boolean;
 }
 
 export interface Menu {

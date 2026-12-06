@@ -21,6 +21,7 @@
           <SafetySetting v-if="type === 2" />
           <CashSetting v-if="type === 3" />
           <ThirdBind v-if="type === 4" />
+          <TenantSetting v-if="type === 5" />
         </n-card>
       </n-grid-item>
     </n-grid>
@@ -32,6 +33,7 @@
   import SafetySetting from './SafetySetting.vue';
   import CashSetting from './CashSetting.vue';
   import ThirdBind from './ThirdBind.vue';
+  import TenantSetting from './TenantSetting.vue';
   import { useRouter } from 'vue-router';
   import {pushHashRouterParameter} from "@/utils/urlUtils";
 
@@ -59,6 +61,11 @@
       name: '第三方绑定',
       desc: '第三方快捷登录、消息推送',
       key: 4,
+    },
+    {
+      name: '所属租户',
+      desc: '查看所属租户、状态与到期时间',
+      key: 5,
     },
   ];
 
