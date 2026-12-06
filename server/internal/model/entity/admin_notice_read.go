@@ -16,4 +16,5 @@ type AdminNoticeRead struct {
 	Clicks    int         `json:"clicks"    orm:"clicks"     description:"已读次数"`
 	UpdatedAt *gtime.Time `json:"updatedAt" orm:"updated_at" description:"更新时间"`
 	CreatedAt *gtime.Time `json:"createdAt" orm:"created_at" description:"阅读时间"`
+	TenantId  int64       `json:"tenantId"  orm:"tenant_id"  description:"租户ID，0为平台"`
 }

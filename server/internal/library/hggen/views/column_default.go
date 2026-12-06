@@ -65,6 +65,11 @@ var defaultSort = map[string]bool{
 
 var defaultTreeFields = []string{"pid", "level", "tree"}
 
+// defaultTenantFields 多租户归属字段（GoName）
+// 这些字段由 hook.SaveTenant 依据上下文自动维护，需进入新增/修改字段白名单，
+// 但不参与前端表单展示与提交。
+var defaultTenantFields = []string{"TenantId", "MerchantId", "UserId"}
+
 // 默认表单验证映射 物理类型命名识别
 var defaultFormRoleMap = map[string]string{
 	"mobile":    FormRolePhone,

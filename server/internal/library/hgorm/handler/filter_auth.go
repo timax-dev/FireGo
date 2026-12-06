@@ -10,8 +10,8 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/model/entity"
-	"hotgo/utility/convert"
 	"hotgo/utility/tree"
 
 	"github.com/gogf/gf/v2/database/gdb"
@@ -25,8 +25,14 @@ func FilterAuth(m *gdb.Model) *gdb.Model {
 	var (
 		needAuth    bool
 		filterField string
-		fields      = convert.EscapeFieldsToSlice(m.GetFieldsStr())
 	)
+
+	// 与 FilterTenant 一致：元数据不可用时 fail-closed，避免 panic 或放行全量数据
+	fields, err := hgorm.TableFieldsSafe(m)
+	if err != nil {
+		g.Log().Errorf(m.GetCtx(), "FilterAuth 获取表字段元数据失败，已拒绝本次查询: %+v", err)
+		return m.Where("1=0")
+	}
 
 	// 优先级：created_by > member_id
 	if gstr.InArray(fields, "created_by") {

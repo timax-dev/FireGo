@@ -18,4 +18,5 @@ type AdminNoticeRead struct {
 	Clicks    any         // 已读次数
 	UpdatedAt *gtime.Time // 更新时间
 	CreatedAt *gtime.Time // 阅读时间
+	TenantId  any         // 租户ID，0为平台
 }

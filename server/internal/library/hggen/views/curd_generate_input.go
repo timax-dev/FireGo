@@ -199,6 +199,12 @@ func (l *gCurd) generateStructFieldDefinition(in *CurdPreviewInput, field *sysin
 		if inputType == InputTypeInsertFields && field.GoName == "CreatedBy" {
 			return true
 		}
+
+		// 多租户归属字段：由 hook.SaveTenant 以上下文为准自动维护，
+		// 必须进入字段白名单才会被处理；前端不展示、不提交。
+		if gstr.InArray(defaultTenantFields, field.GoName) {
+			return true
+		}
 		return false
 	}
 

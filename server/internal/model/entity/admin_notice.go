@@ -25,4 +25,5 @@ type AdminNotice struct {
 	CreatedAt *gtime.Time `json:"createdAt" orm:"created_at" description:"创建时间"`
 	UpdatedAt *gtime.Time `json:"updatedAt" orm:"updated_at" description:"更新时间"`
 	DeletedAt *gtime.Time `json:"deletedAt" orm:"deleted_at" description:"删除时间"`
+	TenantId  int64       `json:"tenantId"  orm:"tenant_id"  description:"租户ID，0为平台公告"`
 }

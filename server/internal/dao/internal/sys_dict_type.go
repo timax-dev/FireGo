@@ -30,6 +30,7 @@ type SysDictTypeColumns struct {
 	Status    string // 字典类型状态
 	CreatedAt string // 创建时间
 	UpdatedAt string // 更新时间
+	TenantId  string // 租户ID，0为平台默认字典，租户可建同type覆盖行
 }
 
 // sysDictTypeColumns holds the columns for the table hg_sys_dict_type.
@@ -43,6 +44,7 @@ var sysDictTypeColumns = SysDictTypeColumns{
 	Status:    "status",
 	CreatedAt: "created_at",
 	UpdatedAt: "updated_at",
+	TenantId:  "tenant_id",
 }
 
 // NewSysDictTypeDao creates and returns a new DAO object for table data access.

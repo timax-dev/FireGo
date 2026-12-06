@@ -21,4 +21,5 @@ type SysDictType struct {
 	Status    any         // 字典类型状态
 	CreatedAt *gtime.Time // 创建时间
 	UpdatedAt *gtime.Time // 更新时间
+	TenantId  any         // 租户ID，0为平台默认字典，租户可建同type覆盖行
 }

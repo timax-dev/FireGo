@@ -38,6 +38,7 @@ type SysGenCurdDemoColumns struct {
 	CreatedAt   string // 创建时间
 	UpdatedAt   string // 修改时间
 	DeletedAt   string // 删除时间
+	TenantId    string // 租户ID，0为平台
 }
 
 // sysGenCurdDemoColumns holds the columns for the table hg_sys_gen_curd_demo.
@@ -59,6 +60,7 @@ var sysGenCurdDemoColumns = SysGenCurdDemoColumns{
 	CreatedAt:   "created_at",
 	UpdatedAt:   "updated_at",
 	DeletedAt:   "deleted_at",
+	TenantId:    "tenant_id",
 }
 
 // NewSysGenCurdDemoDao creates and returns a new DAO object for table data access.

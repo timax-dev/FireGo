@@ -26,4 +26,5 @@ type AdminRole struct {
 	Status     any         // 角色状态
 	CreatedAt  *gtime.Time // 创建时间
 	UpdatedAt  *gtime.Time // 更新时间
+	TenantId   any         // 租户ID，0为平台角色
 }

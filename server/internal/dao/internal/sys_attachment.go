@@ -38,6 +38,7 @@ type SysAttachmentColumns struct {
 	Status    string // 状态
 	CreatedAt string // 创建时间
 	UpdatedAt string // 修改时间
+	TenantId  string // 租户ID，0为平台
 }
 
 // sysAttachmentColumns holds the columns for the table hg_sys_attachment.
@@ -59,6 +60,7 @@ var sysAttachmentColumns = SysAttachmentColumns{
 	Status:    "status",
 	CreatedAt: "created_at",
 	UpdatedAt: "updated_at",
+	TenantId:  "tenant_id",
 }
 
 // NewSysAttachmentDao creates and returns a new DAO object for table data access.

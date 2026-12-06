@@ -23,12 +23,14 @@ type AdminMemberRoleDao struct {
 type AdminMemberRoleColumns struct {
 	MemberId string // 管理员ID
 	RoleId   string // 角色ID
+	TenantId string // 租户ID，0为平台
 }
 
 // adminMemberRoleColumns holds the columns for the table hg_admin_member_role.
 var adminMemberRoleColumns = AdminMemberRoleColumns{
 	MemberId: "member_id",
 	RoleId:   "role_id",
+	TenantId: "tenant_id",
 }
 
 // NewAdminMemberRoleDao creates and returns a new DAO object for table data access.

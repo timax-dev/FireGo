@@ -6,7 +6,7 @@
 package handler_test
 
 import (
-	_ "github.com/gogf/gf/contrib/drivers/mysql/v2"
+	_ "github.com/gogf/gf/contrib/drivers/pgsql/v2"
 	"github.com/gogf/gf/v2/os/gctx"
 	"hotgo/internal/dao"
 	"hotgo/internal/library/hgorm"

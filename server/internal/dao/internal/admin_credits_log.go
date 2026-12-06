@@ -36,6 +36,7 @@ type AdminCreditsLogColumns struct {
 	Status      string // 状态
 	CreatedAt   string // 创建时间
 	UpdatedAt   string // 修改时间
+	TenantId    string // 租户ID，0为平台
 }
 
 // adminCreditsLogColumns holds the columns for the table hg_admin_credits_log.
@@ -55,6 +56,7 @@ var adminCreditsLogColumns = AdminCreditsLogColumns{
 	Status:      "status",
 	CreatedAt:   "created_at",
 	UpdatedAt:   "updated_at",
+	TenantId:    "tenant_id",
 }
 
 // NewAdminCreditsLogDao creates and returns a new DAO object for table data access.

@@ -51,6 +51,7 @@ type PayLogColumns struct {
 	Status        string // 状态
 	CreatedAt     string // 创建时间
 	UpdatedAt     string // 修改时间
+	TenantId      string // 租户ID，0为平台
 }
 
 // payLogColumns holds the columns for the table hg_pay_log.
@@ -85,6 +86,7 @@ var payLogColumns = PayLogColumns{
 	Status:        "status",
 	CreatedAt:     "created_at",
 	UpdatedAt:     "updated_at",
+	TenantId:      "tenant_id",
 }
 
 // NewPayLogDao creates and returns a new DAO object for table data access.

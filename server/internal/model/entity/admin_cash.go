@@ -20,4 +20,5 @@ type AdminCash struct {
 	Msg       string      `json:"msg"       orm:"msg"        description:"处理结果"`
 	HandleAt  *gtime.Time `json:"handleAt"  orm:"handle_at"  description:"处理时间"`
 	CreatedAt *gtime.Time `json:"createdAt" orm:"created_at" description:"申请时间"`
+	TenantId  int64       `json:"tenantId"  orm:"tenant_id"  description:"租户ID，0为平台"`
 }

@@ -25,4 +25,5 @@ type SysConfig struct {
 	Status       any         // 状态
 	CreatedAt    *gtime.Time // 创建时间
 	UpdatedAt    *gtime.Time // 更新时间
+	TenantId     any         // 租户ID，0为平台默认配置，租户可建同key覆盖行
 }

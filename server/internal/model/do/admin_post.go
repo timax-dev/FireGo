@@ -20,4 +20,5 @@ type AdminPost struct {
 	Status    any         // 状态
 	CreatedAt *gtime.Time // 创建时间
 	UpdatedAt *gtime.Time // 更新时间
+	TenantId  any         // 租户ID，0为平台
 }

@@ -3,7 +3,6 @@
 // @Copyright  Copyright (c) 2023 HotGo CLI
 // @Author  Ms <133814250@qq.com>
 // @License  https://github.com/bufanyun/hotgo/blob/master/LICENSE
-//
 package casbin
 
 import (
@@ -47,6 +46,12 @@ func TestNew(t *testing.T) {
 	}
 	t.Logf("delete user premission:%v", ok)
 	CheckPremission(t, user1, "/api/v1/user1/list", http.MethodGet)
+
+	// 用例开头为 admin 添加的 "*" 策略也必须清理，
+	// 否则会在 hg_admin_role_casbin 中残留一条与任何真实主体都不匹配的垃圾策略。
+	if _, err = Enforcer.DeletePermissionsForUser(user); err != nil {
+		t.Error(err)
+	}
 }
 
 // CheckPremission description

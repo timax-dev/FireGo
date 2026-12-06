@@ -22,4 +22,5 @@ type AdminCash struct {
 	Msg       any         // 处理结果
 	HandleAt  *gtime.Time // 处理时间
 	CreatedAt *gtime.Time // 申请时间
+	TenantId  any         // 租户ID，0为平台
 }

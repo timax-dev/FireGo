@@ -17,6 +17,7 @@ import (
 	"github.com/casbin/casbin/v2"
 	"github.com/casbin/casbin/v2/model"
 	_ "github.com/gogf/gf/contrib/drivers/mysql/v2"
+	_ "github.com/gogf/gf/contrib/drivers/pgsql/v2"
 	"github.com/gogf/gf/v2/container/gvar"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
@@ -39,6 +40,19 @@ var (
 	refreshMu sync.Mutex
 )
 
+// Subject 构造带租户维度的 casbin 鉴权主体。
+//
+// P3 起角色编码 key 只在租户内唯一（唯一键 uk_admin_role_tenant_key），
+// 不同租户可以存在同名 key。若继续用裸 key 作为策略主体，
+// 两个租户的同名角色会命中同一批策略，造成跨租户权限串号（越权）。
+// 因此策略主体统一为 "<tenantId>:<roleKey>"，平台角色为 "0:<roleKey>"。
+//
+// 租户ID 为十进制数字且以首个 ':' 分隔，不同 (tenantId, roleKey) 组合
+// 必然产生不同主体，即使 roleKey 自身含 ':' 也不会歧义。
+func Subject(tenantId int64, roleKey string) string {
+	return fmt.Sprintf("%d:%s", tenantId, roleKey)
+}
+
 // InitEnforcer 初始化
 func InitEnforcer(ctx context.Context) {
 	var (
@@ -58,6 +72,15 @@ func InitEnforcer(ctx context.Context) {
 	if len(modelContent) == 0 {
 		if !gres.IsEmpty() && gres.Contains(path) {
 			modelContent = string(gres.GetContent(path))
+		}
+	}
+
+	// 兜底：从子目录启动或运行单元测试时，工作目录不是 server 根目录。
+	// gfile.GetContents 只按相对路径读取（不像 gcfg 自带配置搜索路径），
+	// 因此向上逐级查找，避免仅因工作目录不同就初始化失败。
+	if len(modelContent) == 0 {
+		if found := searchConfUpward(path); found != "" {
+			modelContent = gfile.GetContents(found)
 		}
 	}
 
@@ -99,8 +122,27 @@ func getDbLink(ctx context.Context) *gvar.Var {
 
 }
 
+// searchConfUpward 从当前工作目录逐级向上查找相对配置文件，返回首个命中的路径。
+// 最多向上 8 级，足以覆盖 internal/library/xxx 这类包目录到项目根的距离。
+func searchConfUpward(rel string) string {
+	dir := gfile.Pwd()
+	for i := 0; i < 8; i++ {
+		candidate := gfile.Join(dir, rel)
+		if gfile.Exists(candidate) {
+			return candidate
+		}
+		parent := gfile.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return ""
+}
+
 func buildRules(ctx context.Context) (rules [][]string, err error) {
 	type Policy struct {
+		TenantId    int64  `json:"tenantId"`
 		Key         string `json:"key"`
 		Permissions string `json:"permissions"`
 	}
@@ -112,7 +154,7 @@ func buildRules(ctx context.Context) (rules [][]string, err error) {
 	err = g.Model(gstr.Join([]string{dao.AdminRole.Table(), "r"}, " ")).
 		LeftJoin(gstr.Join([]string{dao.AdminRoleMenu.Table(), "rm"}, " "), "r.id=rm.role_id").
 		LeftJoin(gstr.Join([]string{dao.AdminMenu.Table(), "m"}, " "), "rm.menu_id=m.id").
-		Fields(q("r", dao.AdminRole.Columns().Key), q("m", dao.AdminMenu.Columns().Permissions)).
+		Fields(q("r", dao.AdminRole.Columns().TenantId), q("r", dao.AdminRole.Columns().Key), q("m", dao.AdminMenu.Columns().Permissions)).
 		Where(q("r", dao.AdminRole.Columns().Status), consts.StatusEnabled).
 		Where(q("m", dao.AdminMenu.Columns().Status), consts.StatusEnabled).
 		WhereNot(q("m", dao.AdminMenu.Columns().Permissions), "").
@@ -123,19 +165,21 @@ func buildRules(ctx context.Context) (rules [][]string, err error) {
 	}
 
 	// 同一角色经不同菜单拿到相同权限时只留一条，重复策略会让 AddPolicies 返回 false
+	// 去重键必须用带租户维度的主体，否则不同租户的同名角色会被误判为重复而丢失策略
 	seen := make(map[string]struct{}, len(polices))
 	for _, policy := range polices {
+		subject := Subject(policy.TenantId, policy.Key)
 		for _, permissions := range strings.Split(policy.Permissions, ",") {
 			permissions = strings.TrimSpace(permissions)
 			if permissions == "" {
 				continue
 			}
-			key := policy.Key + "\x00" + permissions
+			key := subject + "\x00" + permissions
 			if _, ok := seen[key]; ok {
 				continue
 			}
 			seen[key] = struct{}{}
-			rules = append(rules, []string{policy.Key, permissions, ActionAll})
+			rules = append(rules, []string{subject, permissions, ActionAll})
 		}
 	}
 	return rules, nil

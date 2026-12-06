@@ -116,6 +116,12 @@ func (h *hookSaveTenant) checkRelationConsistent(tid, mid, uid any) error {
 		userId     = gconv.Int64(uid)
 	)
 
+	// 非平台身份未提交 tenant_id 时，以上下文租户为校验基准，
+	// 避免伪造他租户的 merchant_id/user_id 因基准为 0 而跳过校验。
+	if tenantId <= 0 && !contexts.IsCompanyDept(h.ctx) {
+		tenantId = contexts.GetTenantId(h.ctx)
+	}
+
 	// 存在用户，优先用用户开始检查
 	if userId > 0 {
 		tr, err := h.getRelation(userId)
@@ -139,7 +145,7 @@ func (h *hookSaveTenant) checkRelationConsistent(tid, mid, uid any) error {
 			return err
 		}
 		if tenantId > 0 && tr.TenantId != tenantId {
-			err = gerror.Newf("租户[%v]与商户[%v]关系不匹配", tenantId, userId)
+			err = gerror.Newf("租户[%v]与商户[%v]关系不匹配", tenantId, merchantId)
 			return err
 		}
 		return nil
@@ -168,6 +174,8 @@ func (h *hookSaveTenant) checkRelationSingle(idx any, relation, limitType string
 	relationId := contexts.GetUserId(h.ctx)
 	switch relation {
 	case consts.DeptTypeTenant:
+		// 租户边界以上下文租户ID为准（不再等同于登录者 member.id）
+		relationId = contexts.GetTenantId(h.ctx)
 		if ok = tr.TenantId == relationId; !ok {
 			err = gerror.Newf("%v的租户不是%v", id, relationId)
 			return
@@ -179,6 +187,24 @@ func (h *hookSaveTenant) checkRelationSingle(idx any, relation, limitType string
 		}
 	}
 	return
+}
+
+// checkTenantBoundary 拒绝非平台身份提交跨租户的 tenant_id
+// 平台（company）身份可代租户写入，故不受此限制。
+func (h *hookSaveTenant) checkTenantBoundary(data gdb.Map) error {
+	if contexts.IsCompanyDept(h.ctx) {
+		return nil
+	}
+	v, ok := data[consts.TenantId]
+	if !ok {
+		return nil
+	}
+	submitted := gconv.Int64(v)
+	current := contexts.GetTenantId(h.ctx)
+	if submitted > 0 && submitted != current {
+		return gerror.Newf("不允许跨租户写入：提交租户[%v]与当前租户[%v]不一致", submitted, current)
+	}
+	return nil
 }
 
 // 检查用户关系是否有效
@@ -207,21 +233,33 @@ func (h *hookSaveTenant) checkRelation(deptType string, data gdb.Map) (err error
 }
 
 func (h *hookSaveTenant) handle() (result sql.Result, err error) {
+	// 回滚开关：关闭后不介入归属字段，等同单租户行为
+	if !hgorm.GetTenantConfig(h.ctx).Enable {
+		return h.next()
+	}
+
 	var (
 		update   = make(g.Map)
 		fields   = h.getFields()
 		memberId = contexts.GetUserId(h.ctx)
 		deptType = contexts.GetDeptType(h.ctx)
+		tenantId = contexts.GetTenantId(h.ctx)
 		tr       *hgorm.TenantRelation
 	)
 
+	// 无身份上下文属系统内部调用（登录前写日志、定时任务、队列消费者等），
+	// 与 FilterTenant 的处理口径一致：不介入归属字段，记录保持平台归属（tenant_id=0）。
+	// 此处若报错会让所有系统写入失败，故放行而非拒绝。
 	if memberId == 0 || len(deptType) == 0 {
-		err = gerror.New("缺少用户上下文数据")
-		return nil, err
+		return h.next()
 	}
 
-	// 非公司类型，加载自己的租户关系，用于重写关系
+	// 非公司类型，加载自己的租户关系，用于重写商户/用户归属
 	if !contexts.IsCompanyDept(h.ctx) {
+		// 租户ID 以上下文为唯一权威来源，缺失即拒绝写入
+		if tenantId <= 0 {
+			return nil, gerror.New("当前身份未关联租户，拒绝写入")
+		}
 		tr, err = h.getRelation(memberId)
 		if err != nil {
 			return nil, err
@@ -235,13 +273,13 @@ func (h *hookSaveTenant) handle() (result sql.Result, err error) {
 		// 租户
 	case consts.DeptTypeTenant:
 		if gstr.InArray(fields, consts.TenantId) {
-			update[consts.TenantId] = tr.TenantId
+			update[consts.TenantId] = tenantId
 		}
 
 		// 商户
 	case consts.DeptTypeMerchant:
 		if gstr.InArray(fields, consts.TenantId) {
-			update[consts.TenantId] = tr.TenantId
+			update[consts.TenantId] = tenantId
 		}
 		if gstr.InArray(fields, consts.MerchantId) {
 			update[consts.MerchantId] = tr.MerchantId
@@ -250,7 +288,7 @@ func (h *hookSaveTenant) handle() (result sql.Result, err error) {
 		// 用户
 	case consts.DeptTypeUser:
 		if gstr.InArray(fields, consts.TenantId) {
-			update[consts.TenantId] = tr.TenantId
+			update[consts.TenantId] = tenantId
 		}
 		if gstr.InArray(fields, consts.MerchantId) {
 			update[consts.MerchantId] = tr.MerchantId
@@ -266,6 +304,9 @@ func (h *hookSaveTenant) handle() (result sql.Result, err error) {
 	switch value := h.getData().(type) {
 	case gdb.List:
 		for i, data := range value {
+			if err = h.checkTenantBoundary(data); err != nil {
+				return nil, err
+			}
 			if err = h.checkRelation(deptType, data); err != nil {
 				return nil, err
 			}
@@ -276,6 +317,9 @@ func (h *hookSaveTenant) handle() (result sql.Result, err error) {
 		}
 		h.setData(value)
 	case gdb.Map:
+		if err = h.checkTenantBoundary(value); err != nil {
+			return nil, err
+		}
 		if err = h.checkRelation(deptType, value); err != nil {
 			return nil, err
 		}

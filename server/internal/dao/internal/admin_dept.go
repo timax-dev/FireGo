@@ -35,6 +35,7 @@ type AdminDeptColumns struct {
 	Status    string // 部门状态
 	CreatedAt string // 创建时间
 	UpdatedAt string // 更新时间
+	TenantId  string // 租户ID，0为平台
 }
 
 // adminDeptColumns holds the columns for the table hg_admin_dept.
@@ -53,6 +54,7 @@ var adminDeptColumns = AdminDeptColumns{
 	Status:    "status",
 	CreatedAt: "created_at",
 	UpdatedAt: "updated_at",
+	TenantId:  "tenant_id",
 }
 
 // NewAdminDeptDao creates and returns a new DAO object for table data access.

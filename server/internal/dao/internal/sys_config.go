@@ -34,6 +34,7 @@ type SysConfigColumns struct {
 	Status       string // 状态
 	CreatedAt    string // 创建时间
 	UpdatedAt    string // 更新时间
+	TenantId     string // 租户ID，0为平台默认配置，租户可建同key覆盖行
 }
 
 // sysConfigColumns holds the columns for the table hg_sys_config.
@@ -51,6 +52,7 @@ var sysConfigColumns = SysConfigColumns{
 	Status:       "status",
 	CreatedAt:    "created_at",
 	UpdatedAt:    "updated_at",
+	TenantId:     "tenant_id",
 }
 
 // NewSysConfigDao creates and returns a new DAO object for table data access.

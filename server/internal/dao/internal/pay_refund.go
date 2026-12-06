@@ -34,6 +34,7 @@ type PayRefundColumns struct {
 	Status        string // 退款状态
 	CreatedAt     string // 申请时间
 	UpdatedAt     string // 更新时间
+	TenantId      string // 租户ID，0为平台
 }
 
 // payRefundColumns holds the columns for the table hg_pay_refund.
@@ -51,6 +52,7 @@ var payRefundColumns = PayRefundColumns{
 	Status:        "status",
 	CreatedAt:     "created_at",
 	UpdatedAt:     "updated_at",
+	TenantId:      "tenant_id",
 }
 
 // NewPayRefundDao creates and returns a new DAO object for table data access.

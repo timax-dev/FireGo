@@ -13,4 +13,5 @@ type AdminMemberPost struct {
 	g.Meta   `orm:"table:hg_admin_member_post, do:true"`
 	MemberId any // 管理员ID
 	PostId   any // 岗位ID
+	TenantId any // 租户ID，0为平台
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/gogf/gf/v2/util/gmode"
 	"hotgo/internal/consts"
 	"hotgo/internal/library/cache"
+	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/queue"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/service"
@@ -131,6 +132,10 @@ func LoggingServeLogHandler(ctx context.Context, in *glog.HandlerInput) {
 		data.Line = strings.TrimRight(in.CallerPath, ":")
 		data.TriggerNs = in.Time.UnixNano()
 		data.Status = consts.StatusEnabled
+		// 租户归属在入队/写库前固化（与 P3-6 访问/登录/短信/邮件日志一致）：
+		// 队列消费者落库时无请求身份，故此处以当前上下文租户为准写入载荷，避免落成平台。
+		// 无身份（队列/定时/登录前）与平台身份解析为 0，保持平台归属。
+		data.TenantId = contexts.GetTenantId(ctx)
 
 		if gstr.Contains(in.Content, `exception recovered`) {
 			data.LevelFormat = "PANI"

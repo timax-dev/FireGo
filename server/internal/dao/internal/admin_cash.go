@@ -31,6 +31,7 @@ type AdminCashColumns struct {
 	Msg       string // 处理结果
 	HandleAt  string // 处理时间
 	CreatedAt string // 申请时间
+	TenantId  string // 租户ID，0为平台
 }
 
 // adminCashColumns holds the columns for the table hg_admin_cash.
@@ -45,6 +46,7 @@ var adminCashColumns = AdminCashColumns{
 	Msg:       "msg",
 	HandleAt:  "handle_at",
 	CreatedAt: "created_at",
+	TenantId:  "tenant_id",
 }
 
 // NewAdminCashDao creates and returns a new DAO object for table data access.

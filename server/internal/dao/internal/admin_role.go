@@ -34,6 +34,7 @@ type AdminRoleColumns struct {
 	Status     string // 角色状态
 	CreatedAt  string // 创建时间
 	UpdatedAt  string // 更新时间
+	TenantId   string // 租户ID，0为平台角色
 }
 
 // adminRoleColumns holds the columns for the table hg_admin_role.
@@ -51,6 +52,7 @@ var adminRoleColumns = AdminRoleColumns{
 	Status:     "status",
 	CreatedAt:  "created_at",
 	UpdatedAt:  "updated_at",
+	TenantId:   "tenant_id",
 }
 
 // NewAdminRoleDao creates and returns a new DAO object for table data access.

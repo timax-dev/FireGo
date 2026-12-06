@@ -35,6 +35,7 @@ type SysGenTreeDemoColumns struct {
 	CreatedAt   string // 创建时间
 	UpdatedAt   string // 修改时间
 	DeletedAt   string // 删除时间
+	TenantId    string // 租户ID，0为平台
 }
 
 // sysGenTreeDemoColumns holds the columns for the table hg_sys_gen_tree_demo.
@@ -53,6 +54,7 @@ var sysGenTreeDemoColumns = SysGenTreeDemoColumns{
 	CreatedAt:   "created_at",
 	UpdatedAt:   "updated_at",
 	DeletedAt:   "deleted_at",
+	TenantId:    "tenant_id",
 }
 
 // NewSysGenTreeDemoDao creates and returns a new DAO object for table data access.

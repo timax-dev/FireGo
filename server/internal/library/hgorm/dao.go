@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"strings"
 
+	"hotgo/internal/consts"
+	"hotgo/internal/library/contexts"
 	"hotgo/utility/convert"
 	"hotgo/utility/db"
 
@@ -171,6 +173,46 @@ func GetFieldsToSlice(ctx context.Context, dao daoInstance) ([]string, error) {
 	return keys, nil
 }
 
+// tenantUniqueScope 为唯一性校验追加租户边界。
+//
+// 租户判定口径与 handler.FilterTenant 保持一致（无身份放行、开关关闭放行、
+// 表不含 tenant_id 放行），但**失败语义相反**：查询可以加 1=0 拒绝读取，
+// 唯一性校验若加 1=0 会让 Exist() 返回 false 从而放行写入，属 fail-open，
+// 因此这里元数据不可用或身份缺租户时必须返回错误以拒绝本次写入。
+//
+// 平台身份（company）的租户ID 为 0，校验落在平台默认行命名空间，
+// 这样平台可以保有某 key，同时允许租户建立同名覆盖行，互不冲突。
+func tenantUniqueScope(ctx context.Context, m *gdb.Model) (*gdb.Model, error) {
+	identity := contexts.GetUser(ctx)
+	// 无身份上下文属系统内部调用，保持全局校验（更严格的方向）
+	if identity == nil {
+		return m, nil
+	}
+
+	// 回滚开关：关闭后等同单租户行为
+	if !GetTenantConfig(ctx).Enable {
+		return m, nil
+	}
+
+	fields, err := TableFieldsSafe(m)
+	if err != nil {
+		return nil, gerror.Wrap(err, "校验唯一性时获取表字段元数据失败，已拒绝本次操作")
+	}
+
+	// 不含 tenant_id 的表为平台共享数据（如租户主数据），唯一性保持全局
+	if !gstr.InArray(fields, consts.TenantId) {
+		return m, nil
+	}
+
+	tenantId := contexts.GetTenantId(ctx)
+	if tenantId <= 0 && !contexts.IsCompanyDept(ctx) {
+		return nil, gerror.Newf("校验唯一性时非平台身份缺少租户ID，已拒绝本次操作: memberId=%v deptType=%v",
+			identity.Id, identity.DeptType)
+	}
+
+	return m.Where(consts.TenantId, tenantId), nil
+}
+
 // IsUnique 是否唯一
 func IsUnique(ctx context.Context, dao daoInstance, where g.Map, message string, pkId ...interface{}) error {
 	if len(where) == 0 {
@@ -178,6 +220,16 @@ func IsUnique(ctx context.Context, dao daoInstance, where g.Map, message string,
 	}
 
 	m := dao.Ctx(ctx).Where(where)
+
+	// P3：唯一性校验必须与读取隔离同边界。角色 key、字典 type、配置 key 等已改为
+	// 租户内唯一（uk_admin_role_tenant_key 等），若继续全局校验，租户就无法建立
+	// 与平台默认行同名的覆盖行。此处只追加租户边界，不叠加商户/用户边界——
+	// 用户名、编码这类业务唯一性是租户级的，而非商户级或用户级。
+	m, err := tenantUniqueScope(ctx, m)
+	if err != nil {
+		return err
+	}
+
 	if len(pkId) > 0 {
 		field, err := GetPkField(ctx, dao)
 		if err != nil {

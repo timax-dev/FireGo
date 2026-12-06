@@ -35,6 +35,7 @@ type AdminNoticeColumns struct {
 	CreatedAt string // 创建时间
 	UpdatedAt string // 更新时间
 	DeletedAt string // 删除时间
+	TenantId  string // 租户ID，0为平台公告
 }
 
 // adminNoticeColumns holds the columns for the table hg_admin_notice.
@@ -53,6 +54,7 @@ var adminNoticeColumns = AdminNoticeColumns{
 	CreatedAt: "created_at",
 	UpdatedAt: "updated_at",
 	DeletedAt: "deleted_at",
+	TenantId:  "tenant_id",
 }
 
 // NewAdminNoticeDao creates and returns a new DAO object for table data access.

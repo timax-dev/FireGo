@@ -25,4 +25,5 @@ type PayRefund struct {
 	Status        any         // 退款状态
 	CreatedAt     *gtime.Time // 申请时间
 	UpdatedAt     *gtime.Time // 更新时间
+	TenantId      any         // 租户ID，0为平台
 }

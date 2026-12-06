@@ -23,12 +23,14 @@ type AdminMemberPostDao struct {
 type AdminMemberPostColumns struct {
 	MemberId string // 管理员ID
 	PostId   string // 岗位ID
+	TenantId string // 租户ID，0为平台
 }
 
 // adminMemberPostColumns holds the columns for the table hg_admin_member_post.
 var adminMemberPostColumns = AdminMemberPostColumns{
 	MemberId: "member_id",
 	PostId:   "post_id",
+	TenantId: "tenant_id",
 }
 
 // NewAdminMemberPostDao creates and returns a new DAO object for table data access.

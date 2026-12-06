@@ -143,6 +143,7 @@ router:
     # 不需要验证权限的路由地址
     exceptAuth: [
       "/member/info",                   # 登录用户信息
+      "/tenant/info",                   # 本租户信息（租户端只读，租户ID 由上下文解析）
       "/role/dynamic",                  # 获取动态路由
       "/notice/pullMessages",           # 拉取我的消息
       "/notice/readAll",                # 设置全部已读公告
@@ -249,8 +250,19 @@ database:
     link: "mysql:hotgo:hg123456.@tcp(127.0.0.1:3306)/hotgo?loc=Local&parseTime=true&charset=utf8mb4"
     # PostgreSQL 示例（默认仍使用上面的 MySQL，需要时再替换 link）：
     # link: "pgsql:postgres:hg123456@tcp(127.0.0.1:5432)/hotgo"
+    # 会话时区。PostgreSQL 的 timestamptz 按此时区解析字面量并渲染返回值；
+    # 不设置时会话默认 UTC，导致接口返回的时间比本地早 8 小时（gtime 按值自身位置序列化）。
+    # MySQL 下该值等价于连接串 loc=Local。要求应用服务器时区与此一致。
+    timezone: "Asia/Shanghai"
     debug: true
     Prefix: "hg_"
+
+
+# 多租户
+multiTenant:
+  enable: true                                    # 总开关。关闭后回滚为单租户行为：不做行级过滤、不自动填充归属、不做兜底审计
+  auditSelect: true                               # Select 兜底审计：非平台身份查询含 tenant_id 的表却缺少租户条件时记录告警
+  blockOnMissing: true                            # 审计命中时阻断查询。直连已收编，字典 assertWritable 与角色 super 守卫已补租户范围条件；开启后 219 项断言全绿。若需临时回退为仅告警，改为 false
 
 
 # 链路追踪

@@ -48,8 +48,13 @@ func GetModelTable(m *gdb.Model) (tablesInit, tables string) {
 }
 
 // EscapeFieldsToSlice 将转义过的字段转换为字段集切片
+// 需同时兼容 MySQL 的反引号（`field`）与 PostgreSQL/标准 SQL 的双引号（"field"），
+// 否则在 PostgreSQL 下字段名会残留引号，导致 tenant_id/merchant_id 等标识匹配失败、
+// 行级数据权限过滤被静默跳过。
 func EscapeFieldsToSlice(s string) []string {
-	return gstr.Explode(",", gstr.Replace(gstr.Replace(s, "`,`", ","), "`", ""))
+	s = gstr.Replace(s, "`", "")
+	s = gstr.Replace(s, `"`, "")
+	return gstr.Explode(",", s)
 }
 
 // GetMapKeys 获取map的所有key

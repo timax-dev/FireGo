@@ -27,6 +27,7 @@ type AdminNoticeReadColumns struct {
 	Clicks    string // 已读次数
 	UpdatedAt string // 更新时间
 	CreatedAt string // 阅读时间
+	TenantId  string // 租户ID，0为平台
 }
 
 // adminNoticeReadColumns holds the columns for the table hg_admin_notice_read.
@@ -37,6 +38,7 @@ var adminNoticeReadColumns = AdminNoticeReadColumns{
 	Clicks:    "clicks",
 	UpdatedAt: "updated_at",
 	CreatedAt: "created_at",
+	TenantId:  "tenant_id",
 }
 
 // NewAdminNoticeReadDao creates and returns a new DAO object for table data access.

@@ -23,4 +23,5 @@ type PayRefund struct {
 	Status        int         `json:"status"        orm:"status"          description:"退款状态"`
 	CreatedAt     *gtime.Time `json:"createdAt"     orm:"created_at"      description:"申请时间"`
 	UpdatedAt     *gtime.Time `json:"updatedAt"     orm:"updated_at"      description:"更新时间"`
+	TenantId      int64       `json:"tenantId"      orm:"tenant_id"       description:"租户ID，0为平台"`
 }

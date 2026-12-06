@@ -125,6 +125,29 @@ func IsUserDept(ctx context.Context) bool {
 	return GetDeptType(ctx) == consts.DeptTypeUser
 }
 
+// GetTenantId 获取当前租户ID，平台用户返回0
+func GetTenantId(ctx context.Context) int64 {
+	user := GetUser(ctx)
+	if user == nil {
+		return consts.PlatformTenantId
+	}
+	return user.TenantId
+}
+
+// GetTenantCode 获取当前租户编码，平台用户返回空
+func GetTenantCode(ctx context.Context) string {
+	user := GetUser(ctx)
+	if user == nil {
+		return ""
+	}
+	return user.TenantCode
+}
+
+// IsPlatform 是否为平台身份（租户ID为0）
+func IsPlatform(ctx context.Context) bool {
+	return GetTenantId(ctx) == consts.PlatformTenantId
+}
+
 // GetModule 获取应用模块
 func GetModule(ctx context.Context) string {
 	c := Get(ctx)

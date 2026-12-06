@@ -8,4 +8,5 @@ package entity
 type AdminMemberRole struct {
 	MemberId int64 `json:"memberId" orm:"member_id" description:"管理员ID"`
 	RoleId   int64 `json:"roleId"   orm:"role_id"   description:"角色ID"`
+	TenantId int64 `json:"tenantId" orm:"tenant_id" description:"租户ID，0为平台"`
 }

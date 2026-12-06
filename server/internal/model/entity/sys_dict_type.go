@@ -19,4 +19,5 @@ type SysDictType struct {
 	Status    int         `json:"status"    orm:"status"     description:"字典类型状态"`
 	CreatedAt *gtime.Time `json:"createdAt" orm:"created_at" description:"创建时间"`
 	UpdatedAt *gtime.Time `json:"updatedAt" orm:"updated_at" description:"更新时间"`
+	TenantId  int64       `json:"tenantId"  orm:"tenant_id"  description:"租户ID，0为平台默认字典，租户可建同type覆盖行"`
 }

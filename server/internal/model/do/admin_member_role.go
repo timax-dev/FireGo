@@ -13,4 +13,5 @@ type AdminMemberRole struct {
 	g.Meta   `orm:"table:hg_admin_member_role, do:true"`
 	MemberId any // 管理员ID
 	RoleId   any // 角色ID
+	TenantId any // 租户ID，0为平台
 }
