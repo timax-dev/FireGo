@@ -56,6 +56,13 @@ func init() {
 	service.RegisterAdminMember(NewAdminMember())
 }
 
+// Model 成员ORM模型，统一经 handler.Model 入口。
+// P3：hg_admin_member 已加 tenant_id，租户身份只可见本租户成员，
+// 平台身份（company）跨租户可见；写入由 SaveTenant 维护归属。
+func (s *sAdminMember) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	return handler.Model(dao.AdminMember.Ctx(ctx), option...)
+}
+
 // AddBalance 增加余额
 func (s *sAdminMember) AddBalance(ctx context.Context, in *adminin.MemberAddBalanceInp) (err error) {
 	var (
@@ -153,7 +160,7 @@ func (s *sAdminMember) UpdateCash(ctx context.Context, in *adminin.MemberUpdateC
 	}
 
 	var mb entity.AdminMember
-	if err = dao.AdminMember.Ctx(ctx).WherePri(memberId).Scan(&mb); err != nil {
+	if err = s.Model(ctx).WherePri(memberId).Scan(&mb); err != nil {
 		err = gerror.Wrap(err, "获取用户信息失败，请稍后重试！")
 		return
 	}
@@ -163,7 +170,7 @@ func (s *sAdminMember) UpdateCash(ctx context.Context, in *adminin.MemberUpdateC
 		return
 	}
 
-	_, err = dao.AdminMember.Ctx(ctx).WherePri(memberId).
+	_, err = s.Model(ctx).WherePri(memberId).
 		Data(g.Map{
 			dao.AdminMember.Columns().Cash: adminin.MemberCash{
 				Name:      in.Name,
@@ -189,7 +196,7 @@ func (s *sAdminMember) UpdateEmail(ctx context.Context, in *adminin.MemberUpdate
 	}
 
 	var mb *entity.AdminMember
-	if err = dao.AdminMember.Ctx(ctx).WherePri(memberId).Scan(&mb); err != nil {
+	if err = s.Model(ctx).WherePri(memberId).Scan(&mb); err != nil {
 		err = gerror.Wrap(err, "获取用户信息失败，请稍后重试！")
 		return
 	}
@@ -225,7 +232,7 @@ func (s *sAdminMember) UpdateEmail(ctx context.Context, in *adminin.MemberUpdate
 		dao.AdminMember.Columns().Email: in.Email,
 	}
 
-	if _, err = dao.AdminMember.Ctx(ctx).WherePri(memberId).Data(update).Update(); err != nil {
+	if _, err = s.Model(ctx).WherePri(memberId).Data(update).Update(); err != nil {
 		err = gerror.Wrap(err, "换绑邮箱失败，请稍后重试！")
 		return
 	}
@@ -241,7 +248,7 @@ func (s *sAdminMember) UpdateMobile(ctx context.Context, in *adminin.MemberUpdat
 	}
 
 	var mb *entity.AdminMember
-	if err = dao.AdminMember.Ctx(ctx).WherePri(memberId).Scan(&mb); err != nil {
+	if err = s.Model(ctx).WherePri(memberId).Scan(&mb); err != nil {
 		err = gerror.Wrap(err, "获取用户信息失败，请稍后重试！")
 		return
 	}
@@ -277,7 +284,7 @@ func (s *sAdminMember) UpdateMobile(ctx context.Context, in *adminin.MemberUpdat
 		dao.AdminMember.Columns().Mobile: in.Mobile,
 	}
 
-	if _, err = dao.AdminMember.Ctx(ctx).WherePri(memberId).Data(update).Update(); err != nil {
+	if _, err = s.Model(ctx).WherePri(memberId).Data(update).Update(); err != nil {
 		err = gerror.Wrap(err, "换绑手机号失败，请稍后重试！")
 		return
 	}
@@ -293,7 +300,7 @@ func (s *sAdminMember) UpdateProfile(ctx context.Context, in *adminin.MemberUpda
 	}
 
 	var mb *entity.AdminMember
-	if err = dao.AdminMember.Ctx(ctx).WherePri(memberId).Scan(&mb); err != nil {
+	if err = s.Model(ctx).WherePri(memberId).Scan(&mb); err != nil {
 		err = gerror.Wrap(err, "获取用户信息失败，请稍后重试！")
 		return
 	}
@@ -314,7 +321,7 @@ func (s *sAdminMember) UpdateProfile(ctx context.Context, in *adminin.MemberUpda
 		cols.Address:  in.Address,
 	}
 
-	if _, err = dao.AdminMember.Ctx(ctx).WherePri(memberId).Data(update).Update(); err != nil {
+	if _, err = s.Model(ctx).WherePri(memberId).Data(update).Update(); err != nil {
 		err = gerror.Wrap(err, "更新资料失败，请稍后重试！")
 		return
 	}
@@ -324,7 +331,7 @@ func (s *sAdminMember) UpdateProfile(ctx context.Context, in *adminin.MemberUpda
 // UpdatePwd 修改登录密码
 func (s *sAdminMember) UpdatePwd(ctx context.Context, in *adminin.MemberUpdatePwdInp) (err error) {
 	var mb entity.AdminMember
-	if err = dao.AdminMember.Ctx(ctx).WherePri(in.Id).Scan(&mb); err != nil {
+	if err = s.Model(ctx).WherePri(in.Id).Scan(&mb); err != nil {
 		err = gerror.Wrap(err, "获取用户信息失败，请稍后重试！")
 		return
 	}
@@ -338,7 +345,7 @@ func (s *sAdminMember) UpdatePwd(ctx context.Context, in *adminin.MemberUpdatePw
 		dao.AdminMember.Columns().PasswordHash: gmd5.MustEncryptString(in.NewPassword + mb.Salt),
 	}
 
-	if _, err = dao.AdminMember.Ctx(ctx).WherePri(in.Id).Data(update).Update(); err != nil {
+	if _, err = s.Model(ctx).WherePri(in.Id).Data(update).Update(); err != nil {
 		err = gerror.Wrap(err, "更新登录密码失败，请稍后重试！")
 		return
 	}
@@ -427,7 +434,7 @@ func (s *sAdminMember) Delete(ctx context.Context, in *adminin.MemberDeleteInp) 
 			err = gerror.New("超管账号禁止删除！")
 			return
 		}
-		count, err := dao.AdminMember.Ctx(ctx).Where(dao.AdminMember.Columns().Pid, v.Id).Count()
+		count, err := s.Model(ctx).Where(dao.AdminMember.Columns().Pid, v.Id).Count()
 		if err != nil {
 			err = gerror.Wrap(err, "删除用户检查失败，请稍后重试！")
 			return err
@@ -444,7 +451,7 @@ func (s *sAdminMember) Delete(ctx context.Context, in *adminin.MemberDeleteInp) 
 			return
 		}
 
-		if _, err = dao.AdminMemberPost.Ctx(ctx).Where(dao.AdminMemberPost.Columns().MemberId, in.Id).Delete(); err != nil {
+		if _, err = handler.Model(dao.AdminMemberPost.Ctx(ctx)).Where(dao.AdminMemberPost.Columns().MemberId, in.Id).Delete(); err != nil {
 			err = gerror.Wrap(err, "删除用户岗位失败，请稍后重试！")
 		}
 
@@ -565,8 +572,18 @@ func (s *sAdminMember) Edit(ctx context.Context, in *adminin.MemberEditInp) (err
 		data.Avatar = config.Avatar
 	}
 
+	// 新增成员的租户归属以目标部门为准：平台代租户建号时上下文租户为0，
+	// SaveTenant 对平台身份不重写归属，必须显式指定；租户身份下 SaveTenant
+	// 会再以上下文租户覆盖（与部门归属一致），此处显式赋值保证两种身份都确定。
+	deptTenantId, err := handler.Model(dao.AdminDept.Ctx(ctx)).
+		Fields(dao.AdminDept.Columns().TenantId).WherePri(in.DeptId).Value()
+	if err != nil {
+		return gerror.Wrap(err, "获取部门租户归属失败！")
+	}
+	data.TenantId = deptTenantId.Int64()
+
 	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
-		id, err := dao.AdminMember.Ctx(ctx).Data(data).OmitEmptyData().InsertAndGetId()
+		id, err := s.Model(ctx).Data(data).OmitEmptyData().InsertAndGetId()
 		if err != nil {
 			err = gerror.Wrap(err, "新增用户失败，请稍后重试！")
 			return
@@ -645,7 +662,7 @@ func (s *sAdminMember) List(ctx context.Context, in *adminin.MemberListInp) (lis
 	for _, v := range list {
 		v.PasswordHash = ""
 		v.Salt = ""
-		columns, err := dao.AdminMemberPost.Ctx(ctx).Fields(dao.AdminMemberPost.Columns().PostId).Where(dao.AdminMemberPost.Columns().MemberId, v.Id).Array()
+		columns, err := handler.Model(dao.AdminMemberPost.Ctx(ctx)).Fields(dao.AdminMemberPost.Columns().PostId).Where(dao.AdminMemberPost.Columns().MemberId, v.Id).Array()
 		if err != nil {
 			err = gerror.Wrap(err, "获取用户岗位数据失败！")
 			return nil, 0, err
@@ -671,7 +688,7 @@ func (s *sAdminMember) Status(ctx context.Context, in *adminin.MemberStatusInp) 
 // GenTree 生成关系树
 func (s *sAdminMember) GenTree(ctx context.Context, pid int64) (level int, newTree string, err error) {
 	var pmb *entity.AdminMember
-	if err = dao.AdminMember.Ctx(ctx).WherePri(pid).Scan(&pmb); err != nil {
+	if err = s.Model(ctx).WherePri(pid).Scan(&pmb); err != nil {
 		return
 	}
 
@@ -693,7 +710,9 @@ func (s *sAdminMember) LoginMemberInfo(ctx context.Context) (res *adminin.LoginM
 		return
 	}
 
-	if err = dao.AdminMember.Ctx(ctx).Hook(hook.MemberInfo).WherePri(memberId).Scan(&res); err != nil {
+	// hook.MemberInfo 内部已串联租户审计（Hook 是覆盖语义，不能简单叠加），
+	// 直接挂载即可同时保留审计与成员信息补全。
+	if err = s.Model(ctx).Hook(hook.MemberInfo).WherePri(memberId).Scan(&res); err != nil {
 		err = gerror.Wrap(err, "获取用户信息失败，请稍后重试！")
 		return
 	}
@@ -721,6 +740,8 @@ func (s *sAdminMember) LoginMemberInfo(ctx context.Context) (res *adminin.LoginM
 	res.Email = gstr.HideStr(res.Email, 40, `*`)
 	res.OpenId, _ = service.CommonWechat().GetOpenId(ctx)
 	res.DeptType = contexts.GetDeptType(ctx)
+	res.TenantId = contexts.GetTenantId(ctx)
+	res.TenantCode = contexts.GetTenantCode(ctx)
 	return
 }
 
@@ -731,7 +752,7 @@ func (s *sAdminMember) MemberLoginStat(ctx context.Context, in *adminin.MemberLo
 		cols   = dao.SysLoginLog.Columns()
 	)
 
-	err = dao.SysLoginLog.Ctx(ctx).Fields(cols.LoginAt, cols.LoginIp).
+	err = handler.Model(dao.SysLoginLog.Ctx(ctx)).Fields(cols.LoginAt, cols.LoginIp).
 		Where(cols.MemberId, in.MemberId).
 		Where(cols.Status, consts.StatusEnabled).
 		OrderDesc(cols.Id).
@@ -748,7 +769,7 @@ func (s *sAdminMember) MemberLoginStat(ctx context.Context, in *adminin.MemberLo
 
 	res.LastLoginAt = models.LoginAt
 	res.LastLoginIp = models.LoginIp
-	res.LoginCount, err = dao.SysLoginLog.Ctx(ctx).
+	res.LoginCount, err = handler.Model(dao.SysLoginLog.Ctx(ctx)).
 		Where(cols.MemberId, in.MemberId).
 		Where(cols.Status, consts.StatusEnabled).
 		Count()
@@ -756,6 +777,8 @@ func (s *sAdminMember) MemberLoginStat(ctx context.Context, in *adminin.MemberLo
 }
 
 // GetIdByCode 通过邀请码获取用户ID
+// 邀请码全局唯一，注册/邀请发生在登录前（无身份上下文），平台也可能凭邀请码
+// 定位租户成员，故保持跨租户直连，不走租户过滤（与 LoadSuperAdmin 同口径）。
 func (s *sAdminMember) GetIdByCode(ctx context.Context, in *adminin.GetIdByCodeInp) (res *adminin.GetIdByCodeModel, err error) {
 	if err = dao.AdminMember.Ctx(ctx).Fields(adminin.GetIdByCodeModel{}).Where(dao.AdminMember.Columns().InviteCode, in.Code).Scan(&res); err != nil {
 		err = gerror.Wrap(err, "获取用户信息失败，请稍后重试！")
@@ -766,7 +789,7 @@ func (s *sAdminMember) GetIdByCode(ctx context.Context, in *adminin.GetIdByCodeI
 // Select 获取可选的用户选项
 func (s *sAdminMember) Select(ctx context.Context, in *adminin.MemberSelectInp) (res []*adminin.MemberSelectModel, err error) {
 	fields := fmt.Sprintf("%s as value,%s as label,%s,%s", dao.AdminMember.Columns().Id, dao.AdminMember.Columns().RealName, dao.AdminMember.Columns().Username, dao.AdminMember.Columns().Avatar)
-	err = dao.AdminMember.Ctx(ctx).Fields(fields).
+	err = s.Model(ctx).Fields(fields).
 		Handler(handler.FilterAuthWithField("id")).
 		Scan(&res)
 	if err != nil {
@@ -777,7 +800,7 @@ func (s *sAdminMember) Select(ctx context.Context, in *adminin.MemberSelectInp) 
 
 // GetLowerIds 获取指定用户的所有下级ID集合
 func (s *sAdminMember) GetLowerIds(ctx context.Context, memberId int64) (ids []int64, err error) {
-	array, err := dao.AdminMember.Ctx(ctx).
+	array, err := s.Model(ctx).
 		Fields(dao.AdminMember.Columns().Id).
 		WhereLike(dao.AdminMember.Columns().Tree, "%"+tree.GenLabel("", memberId)+"%").
 		Array()
@@ -828,7 +851,7 @@ func (s *sAdminMember) GetIdsByKeyword(ctx context.Context, ks string) (res []in
 		return
 	}
 	cols := dao.AdminMember.Columns()
-	array, err := dao.AdminMember.Ctx(ctx).Fields(cols.Id).
+	array, err := s.Model(ctx).Fields(cols.Id).
 		Where(
 			g.Model().Builder().
 				WhereOr(cols.Id, ks).
@@ -859,6 +882,10 @@ func (s *sAdminMember) VerifySuperId(ctx context.Context, verifyId int64) bool {
 }
 
 // LoadSuperAdmin 加载超管数据
+// 超管缓存是进程级全局数据，必须跨租户加载全部超管成员：集群同步（无身份）与
+// Edit 后刷新（可能带租户身份）都会调用。若走租户过滤，会把缓存裁剪成当前租户
+// 子集甚至清空（超管均为平台 tenant_id=0），导致 VerifySuperId 全局失效，
+// 故此处保持直连，不经统一入口。
 func (s *sAdminMember) LoadSuperAdmin(ctx context.Context) {
 	value, err := dao.AdminRole.Ctx(ctx).Fields(dao.AdminRole.Columns().Id).Where(dao.AdminRole.Columns().Key, consts.SuperRoleKey).Value()
 	if err != nil {
@@ -895,7 +922,7 @@ func (s *sAdminMember) ClusterSyncSuperAdmin(ctx context.Context, message *gredi
 // FilterAuthModel 过滤用户操作权限
 // 非超管用户只能操作自己的下级角色用户，并且需要满足自身角色的数据权限设置
 func (s *sAdminMember) FilterAuthModel(ctx context.Context, memberId int64) *gdb.Model {
-	m := dao.AdminMember.Ctx(ctx)
+	m := s.Model(ctx)
 	if s.VerifySuperId(ctx, memberId) {
 		return m
 	}
@@ -905,6 +932,9 @@ func (s *sAdminMember) FilterAuthModel(ctx context.Context, memberId int64) *gdb
 		// 当前登录用户直接从上下文中取角色ID
 		roleId = contexts.GetRoleId(ctx)
 	} else {
+		// 权限判定基础设施：必须按目标成员的真实角色计算数据权限，不能先被
+		// 调用方租户过滤裁剪（否则跨租户目标 roleId=0 会算出异常权限）。
+		// 返回的模型 m 仍带租户过滤与 FilterAuth，越权目标最终匹配不到行。
 		ro, err := dao.AdminMember.Ctx(ctx).Fields(dao.AdminMember.Columns().RoleId).Where(dao.AdminMember.Columns().Id, memberId).Value()
 		if err != nil {
 			g.Log().Panicf(ctx, "failed to get role information, err:%+v", err)

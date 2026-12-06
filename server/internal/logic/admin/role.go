@@ -12,6 +12,7 @@ import (
 	"hotgo/internal/library/casbin"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/hgorm"
+	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/adminin"
 	"hotgo/internal/model/input/form"
@@ -37,6 +38,14 @@ func init() {
 	service.RegisterAdminRole(NewAdminRole())
 }
 
+// Model 角色ORM模型，统一经 handler.Model 入口。
+// P3：hg_admin_role 已加 tenant_id，租户身份只能看到本租户角色，
+// 平台身份（company）跨租户可见；此前本文件全部走 dao.Ctx 直连，
+// 绕过了统一入口，租户过滤与兜底审计都不生效。
+func (s *sAdminRole) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	return handler.Model(dao.AdminRole.Ctx(ctx), option...)
+}
+
 // Verify 验证权限
 func (s *sAdminRole) Verify(ctx context.Context, path, method string) bool {
 	var (
@@ -53,7 +62,8 @@ func (s *sAdminRole) Verify(ctx context.Context, path, method string) bool {
 		return true
 	}
 
-	ok, err := casbin.Enforcer.Enforce(user.RoleKey, path, method)
+	// P3：角色 key 仅租户内唯一，鉴权主体必须带租户维度，避免跨租户同名角色权限串号
+	ok, err := casbin.Enforcer.Enforce(casbin.Subject(user.TenantId, user.RoleKey), path, method)
 	if err != nil {
 		g.Log().Infof(ctx, "admin Verify Enforce err:%+v", err)
 		return false
@@ -64,7 +74,7 @@ func (s *sAdminRole) Verify(ctx context.Context, path, method string) bool {
 // List 获取列表
 func (s *sAdminRole) List(ctx context.Context, in *adminin.RoleListInp) (res *adminin.RoleListModel, totalCount int, err error) {
 	var (
-		mod    = dao.AdminRole.Ctx(ctx)
+		mod    = s.Model(ctx)
 		models []*entity.AdminRole
 		pid    int64 = 0
 	)
@@ -93,7 +103,7 @@ func (s *sAdminRole) List(ctx context.Context, in *adminin.RoleListInp) (res *ad
 
 // GetName 获取指定角色的名称
 func (s *sAdminRole) GetName(ctx context.Context, id int64) (name string, err error) {
-	r, err := dao.AdminRole.Ctx(ctx).Fields(dao.AdminRole.Columns().Name).WherePri(id).OrderDesc(dao.AdminRole.Columns().Id).Value()
+	r, err := s.Model(ctx).Fields(dao.AdminRole.Columns().Name).WherePri(id).OrderDesc(dao.AdminRole.Columns().Id).Value()
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return
@@ -103,7 +113,7 @@ func (s *sAdminRole) GetName(ctx context.Context, id int64) (name string, err er
 
 // GetMemberList 获取指定用户的岗位列表
 func (s *sAdminRole) GetMemberList(ctx context.Context, id int64) (list []*adminin.RoleListModel, err error) {
-	if err = dao.AdminRole.Ctx(ctx).WherePri(id).OrderDesc(dao.AdminRole.Columns().Id).Scan(&list); err != nil {
+	if err = s.Model(ctx).WherePri(id).OrderDesc(dao.AdminRole.Columns().Id).Scan(&list); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 	}
 	return
@@ -242,6 +252,26 @@ func (s *sAdminRole) Edit(ctx context.Context, in *adminin.RoleEditInp) (err err
 		return
 	}
 
+	// super 为平台超管保留编码，全局不允许第二个角色使用：
+	// buildRules 会排除 key=super 的角色（超管走 VerifySuperId 直接放行），
+	// Delete/DataScopeEdit 也对该 key 有保护分支。若允许租户自建同名角色，
+	// 该角色将拿不到任何策略（一律拒绝）且无法删除，故在此显式保留。
+	if in.Key == consts.SuperRoleKey {
+		var existing *entity.AdminRole
+		if in.Id > 0 {
+			// 仅平台行（tenant_id=0）才可能通过下面的保留校验，故直接把查询限定到平台行：
+			// 既保持语义等价（他租户角色查不到→existing=nil→同样拒绝），
+			// 又让 SQL 带上租户条件，避免绕过审计被 blockOnMissing 误阻断。
+			if err = s.Model(ctx, &handler.Option{SkipFilterTenant: true}).
+				WherePri(in.Id).Where(dao.AdminRole.Columns().TenantId, consts.PlatformTenantId).Scan(&existing); err != nil {
+				return gerror.Wrap(err, consts.ErrorORM)
+			}
+		}
+		if existing == nil || existing.TenantId != 0 || existing.Key != consts.SuperRoleKey {
+			return gerror.New("编码 super 为平台超管保留，请换一个")
+		}
+	}
+
 	if in.Pid, in.Level, in.Tree, err = hgorm.GenSubTree(ctx, &dao.AdminRole, in.Pid); err != nil {
 		return
 	}
@@ -250,14 +280,14 @@ func (s *sAdminRole) Edit(ctx context.Context, in *adminin.RoleEditInp) (err err
 	if in.Id > 0 {
 		err = dao.AdminRole.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 			// 更新数据
-			_, err = dao.AdminRole.Ctx(ctx).Fields(adminin.RoleUpdateFields{}).WherePri(in.Id).Data(in).Update()
+			_, err = s.Model(ctx).Fields(adminin.RoleUpdateFields{}).WherePri(in.Id).Data(in).Update()
 			if err != nil {
 				err = gerror.Wrap(err, consts.ErrorORM)
 				return err
 			}
 
 			// 如果当前角色有子级,更新子级tree关系树
-			return updateRoleChildrenTree(ctx, in.Id, in.Level, in.Tree)
+			return s.updateRoleChildrenTree(ctx, in.Id, in.Level, in.Tree)
 		})
 		if err != nil {
 			return
@@ -270,27 +300,27 @@ func (s *sAdminRole) Edit(ctx context.Context, in *adminin.RoleEditInp) (err err
 	}
 
 	// 新增
-	if _, err = dao.AdminRole.Ctx(ctx).Fields(adminin.RoleInsertFields{}).Data(in).OmitEmptyData().Insert(); err != nil {
+	if _, err = s.Model(ctx).Fields(adminin.RoleInsertFields{}).Data(in).OmitEmptyData().Insert(); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return
 	}
 	return
 }
 
-func updateRoleChildrenTree(ctx context.Context, _id int64, _level int, _tree string) (err error) {
+func (s *sAdminRole) updateRoleChildrenTree(ctx context.Context, _id int64, _level int, _tree string) (err error) {
 	var list []*entity.AdminRole
-	if err = dao.AdminRole.Ctx(ctx).Where("pid", _id).Scan(&list); err != nil {
+	if err = s.Model(ctx).Where("pid", _id).Scan(&list); err != nil {
 		return
 	}
 	for _, child := range list {
 		child.Level = _level + 1
 		child.Tree = tree.GenLabel(_tree, child.Pid)
 
-		if _, err = dao.AdminRole.Ctx(ctx).Where("id", child.Id).Data("level", child.Level, "tree", child.Tree).Update(); err != nil {
+		if _, err = s.Model(ctx).Where("id", child.Id).Data("level", child.Level, "tree", child.Tree).Update(); err != nil {
 			return
 		}
 
-		if err = updateRoleChildrenTree(ctx, child.Id, child.Level, child.Tree); err != nil {
+		if err = s.updateRoleChildrenTree(ctx, child.Id, child.Level, child.Tree); err != nil {
 			return
 		}
 	}
@@ -303,7 +333,7 @@ func (s *sAdminRole) Delete(ctx context.Context, in *adminin.RoleDeleteInp) (err
 	}
 
 	var models *entity.AdminRole
-	if err = dao.AdminRole.Ctx(ctx).Where("id", in.Id).Scan(&models); err != nil {
+	if err = s.Model(ctx).Where("id", in.Id).Scan(&models); err != nil {
 		return
 	}
 
@@ -315,7 +345,7 @@ func (s *sAdminRole) Delete(ctx context.Context, in *adminin.RoleDeleteInp) (err
 		return gerror.New("超管角色禁止删除！")
 	}
 
-	exist, err := dao.AdminRole.Ctx(ctx).Where("pid", models.Id).Exist()
+	exist, err := s.Model(ctx).Where("pid", models.Id).Exist()
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return
@@ -325,7 +355,8 @@ func (s *sAdminRole) Delete(ctx context.Context, in *adminin.RoleDeleteInp) (err
 		return gerror.New("请先删除该角色下得所有子级！")
 	}
 
-	exist, err = dao.AdminMember.Ctx(ctx).Where("role_id", models.Id).Exist()
+	// P3：成员含 tenant_id，引用校验限本租户，避免他租户成员引用阻断本租户角色删除
+	exist, err = handler.Model(dao.AdminMember.Ctx(ctx)).Where("role_id", models.Id).Exist()
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return
@@ -339,7 +370,7 @@ func (s *sAdminRole) Delete(ctx context.Context, in *adminin.RoleDeleteInp) (err
 		if _, err = dao.AdminRoleMenu.Ctx(ctx).Where(dao.AdminRoleMenu.Columns().RoleId, in.Id).Delete(); err != nil {
 			return gerror.Wrap(err, consts.ErrorORM)
 		}
-		if _, err = dao.AdminRole.Ctx(ctx).Where(dao.AdminRole.Columns().Id, in.Id).Delete(); err != nil {
+		if _, err = s.Model(ctx).Where(dao.AdminRole.Columns().Id, in.Id).Delete(); err != nil {
 			return gerror.Wrap(err, consts.ErrorORM)
 		}
 		return nil
@@ -382,7 +413,7 @@ func (s *sAdminRole) DataScopeEdit(ctx context.Context, in *adminin.DataScopeEdi
 	}
 
 	var models *entity.AdminRole
-	if err = dao.AdminRole.Ctx(ctx).Where("id", in.Id).Scan(&models); err != nil {
+	if err = s.Model(ctx).Where("id", in.Id).Scan(&models); err != nil {
 		return
 	}
 
@@ -401,7 +432,7 @@ func (s *sAdminRole) DataScopeEdit(ctx context.Context, in *adminin.DataScopeEdi
 	models.DataScope = in.DataScope
 	models.CustomDept = gjson.New(convert.UniqueSlice(in.CustomDept))
 
-	_, err = dao.AdminRole.Ctx(ctx).
+	_, err = s.Model(ctx).
 		Fields(dao.AdminRole.Columns().DataScope, dao.AdminRole.Columns().CustomDept).
 		Where("id", in.Id).
 		Data(models).
@@ -431,7 +462,7 @@ func (s *sAdminRole) treeList(pid int64, nodes []*entity.AdminRole) (list []*adm
 
 func (s *sAdminRole) callerDataScopeAll(ctx context.Context) (all bool, err error) {
 	var role *entity.AdminRole
-	if err = dao.AdminRole.Ctx(ctx).
+	if err = s.Model(ctx).
 		Fields(dao.AdminRole.Columns().DataScope).
 		Where(dao.AdminRole.Columns().Id, contexts.GetRoleId(ctx)).
 		Scan(&role); err != nil {
@@ -456,7 +487,7 @@ func (s *sAdminRole) keepDataScope(ctx context.Context, in *adminin.RoleEditInp)
 	}
 
 	var source *entity.AdminRole
-	if err = dao.AdminRole.Ctx(ctx).
+	if err = s.Model(ctx).
 		Fields(dao.AdminRole.Columns().DataScope, dao.AdminRole.Columns().CustomDept).
 		Where(dao.AdminRole.Columns().Id, roleId).
 		Scan(&source); err != nil {
@@ -502,7 +533,7 @@ func (s *sAdminRole) VerifyRoleId(ctx context.Context, id int64) (err error) {
 
 // GetSubRoleIds 获取所有下级角色ID
 func (s *sAdminRole) GetSubRoleIds(ctx context.Context, roleId int64, isSuper bool) (ids []int64, err error) {
-	mod := dao.AdminRole.Ctx(ctx).Fields(dao.AdminRole.Columns().Id)
+	mod := s.Model(ctx).Fields(dao.AdminRole.Columns().Id)
 	if !isSuper {
 		mod = mod.WhereNot(dao.AdminRole.Columns().Id, roleId).WhereLike(dao.AdminRole.Columns().Tree, "%"+tree.GetIdLabel(roleId)+"%")
 	}

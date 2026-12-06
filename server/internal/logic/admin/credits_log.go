@@ -51,12 +51,12 @@ func (s *sAdminCreditsLog) SaveBalance(ctx context.Context, in *adminin.CreditsL
 
 	var (
 		mb        *entity.AdminMember
-		daoMember = dao.AdminMember.Ctx(ctx).Where(dao.AdminMember.Columns().Id, in.MemberId)
+		daoMember = handler.Model(dao.AdminMember.Ctx(ctx)).Where(dao.AdminMember.Columns().Id, in.MemberId)
 		data      = new(entity.AdminCreditsLog)
 	)
 
-	err = dao.AdminMember.Ctx(ctx).
-		Fields(dao.AdminMember.Columns().Balance).
+	err = handler.Model(dao.AdminMember.Ctx(ctx)).
+		Fields(dao.AdminMember.Columns().Balance, dao.AdminMember.Columns().TenantId).
 		Where(dao.AdminMember.Columns().Id, in.MemberId).
 		Scan(&mb)
 	if err != nil {
@@ -97,8 +97,12 @@ func (s *sAdminCreditsLog) SaveBalance(ctx context.Context, in *adminin.CreditsL
 	data.Remark = in.Remark
 	data.Ip = in.Ip
 	data.MapId = in.MapId
+	// 资产变动归属以目标成员（in.MemberId）的租户为准，而非操作者上下文租户：
+	// 平台代租户增减余额、或系统/队列无身份上下文调用时，SaveTenant 不会自动填充，
+	// 必须显式写入目标成员的 tenant_id，避免流水落到平台默认 tenant_id=0。
+	data.TenantId = mb.TenantId
 
-	_, err = dao.AdminCreditsLog.Ctx(ctx).Data(data).OmitEmptyData().Insert()
+	_, err = s.Model(ctx).Data(data).OmitEmptyData().Insert()
 	return
 }
 
@@ -110,12 +114,12 @@ func (s *sAdminCreditsLog) SaveIntegral(ctx context.Context, in *adminin.Credits
 
 	var (
 		mb        *entity.AdminMember
-		daoMember = dao.AdminMember.Ctx(ctx).Where(dao.AdminMember.Columns().Id, in.MemberId)
+		daoMember = handler.Model(dao.AdminMember.Ctx(ctx)).Where(dao.AdminMember.Columns().Id, in.MemberId)
 		data      = new(entity.AdminCreditsLog)
 	)
 
-	err = dao.AdminMember.Ctx(ctx).
-		Fields(dao.AdminMember.Columns().Integral).
+	err = handler.Model(dao.AdminMember.Ctx(ctx)).
+		Fields(dao.AdminMember.Columns().Integral, dao.AdminMember.Columns().TenantId).
 		Where(dao.AdminMember.Columns().Id, in.MemberId).
 		Scan(&mb)
 	if err != nil {
@@ -156,8 +160,10 @@ func (s *sAdminCreditsLog) SaveIntegral(ctx context.Context, in *adminin.Credits
 	data.Remark = in.Remark
 	data.Ip = in.Ip
 	data.MapId = in.MapId
+	// 同 SaveBalance：归属以目标成员的租户为准，显式写入。
+	data.TenantId = mb.TenantId
 
-	_, err = dao.AdminCreditsLog.Ctx(ctx).Data(data).OmitEmptyData().Insert()
+	_, err = s.Model(ctx).Data(data).OmitEmptyData().Insert()
 	return
 }
 

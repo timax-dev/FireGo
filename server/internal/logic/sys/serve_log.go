@@ -35,13 +35,16 @@ func init() {
 }
 
 // Model 服务日志Orm模型
-func (s *sSysServeLog) Model(ctx context.Context) *gdb.Model {
-	return dao.SysServeLog.Ctx(ctx)
+func (s *sSysServeLog) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	return handler.Model(dao.SysServeLog.Ctx(ctx), option...)
 }
 
 // List 获取服务日志列表
 func (s *sSysServeLog) List(ctx context.Context, in *sysin.ServeLogListInp) (list []*sysin.ServeLogListModel, totalCount int, err error) {
-	mod := dao.SysServeLog.Ctx(ctx)
+	// 服务日志 LeftJoin 访问日志（两表均含 tenant_id），默认 FilterTenant 追加未限定 tenant_id 会触发歧义列，
+	// 故跳过默认过滤，改用限定主表租户列的 FilterTenantWithField（守卫与 FilterTenant 完全一致）。
+	mod := s.Model(ctx, &handler.Option{SkipFilterTenant: true}).
+		Handler(handler.FilterTenantWithField(dao.SysServeLog.Table() + "." + dao.SysServeLog.Columns().TenantId))
 
 	// 查询链路ID
 	if in.TraceId != "" {
@@ -125,17 +128,20 @@ func (s *sSysServeLog) Export(ctx context.Context, in *sysin.ServeLogListInp) (e
 
 // Delete 删除服务日志
 func (s *sSysServeLog) Delete(ctx context.Context, in *sysin.ServeLogDeleteInp) (err error) {
-	_, err = dao.SysServeLog.Ctx(ctx).Where(dao.SysServeLog.Columns().Id, in.Id).Delete()
+	_, err = s.Model(ctx).Where(dao.SysServeLog.Columns().Id, in.Id).Delete()
 	return
 }
 
 // View 获取服务日志指定信息
 func (s *sSysServeLog) View(ctx context.Context, in *sysin.ServeLogViewInp) (res *sysin.ServeLogViewModel, err error) {
-	err = dao.SysServeLog.Ctx(ctx).Where(dao.SysServeLog.Columns().Id, in.Id).Scan(&res)
+	err = s.Model(ctx).Where(dao.SysServeLog.Columns().Id, in.Id).Scan(&res)
 	return
 }
 
 // RealWrite 真实写入
+// 与访问/登录日志一致（P3-6）：归属由 LoggingServeLogHandler 在入队/写库前固化进载荷，
+// 此处保持裸直连、不经写入钩子——队列消费者落库时无请求身份，避免归属被介入改写。
+// 读取侧（列表/详情/删除）仍统一走 s.Model，按租户隔离。
 func (s *sSysServeLog) RealWrite(ctx context.Context, models entity.SysServeLog) (err error) {
 	// 写库失败时数据库组件会打日志，防止写回服务日志表
 	ctx = global.MarkServeLogWrite(ctx)

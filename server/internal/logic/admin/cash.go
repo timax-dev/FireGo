@@ -17,6 +17,7 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/library/hgorm/hook"
 	"hotgo/internal/library/location"
 	"hotgo/internal/model"
@@ -36,6 +37,13 @@ func init() {
 	service.RegisterAdminCash(NewAdminCash())
 }
 
+// Model 提现ORM模型，统一经 handler.Model 入口。
+// P3：hg_admin_cash 已加 tenant_id，租户身份只可见本租户提现记录；
+// View/Payment 限超管（平台）访问，FilterTenant 对平台身份放行，保持跨租户。
+func (s *sAdminCash) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	return handler.Model(dao.AdminCash.Ctx(ctx), option...)
+}
+
 // View 获取指定提现信息
 func (s *sAdminCash) View(ctx context.Context, in *adminin.CashViewInp) (res *adminin.CashViewModel, err error) {
 	// 这里做了强制限制非超管不允许访问，如果你想通过菜单权限控制，请注释掉以下验证
@@ -44,7 +52,7 @@ func (s *sAdminCash) View(ctx context.Context, in *adminin.CashViewInp) (res *ad
 		return
 	}
 
-	if err = dao.AdminCash.Ctx(ctx).Where(dao.AdminCash.Columns().Id, in.Id).Scan(&res); err != nil {
+	if err = s.Model(ctx).Where(dao.AdminCash.Columns().Id, in.Id).Scan(&res); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return
 	}
@@ -55,7 +63,7 @@ func (s *sAdminCash) View(ctx context.Context, in *adminin.CashViewInp) (res *ad
 	}
 
 	var mem *entity.AdminMember
-	err = dao.AdminMember.Ctx(ctx).Where(dao.AdminMember.Columns().Id, res.MemberId).Scan(&mem)
+	err = handler.Model(dao.AdminMember.Ctx(ctx)).Where(dao.AdminMember.Columns().Id, res.MemberId).Scan(&mem)
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return
@@ -72,7 +80,7 @@ func (s *sAdminCash) View(ctx context.Context, in *adminin.CashViewInp) (res *ad
 // List 获取列表
 func (s *sAdminCash) List(ctx context.Context, in *adminin.CashListInp) (list []*adminin.CashListModel, totalCount int, err error) {
 	var (
-		mod        = dao.AdminCash.Ctx(ctx)
+		mod        = s.Model(ctx)
 		opMemberId = contexts.GetUserId(ctx)
 		isSuper    = service.AdminMember().VerifySuperId(ctx, opMemberId)
 	)
@@ -143,7 +151,7 @@ func (s *sAdminCash) Apply(ctx context.Context, in *adminin.CashApplyInp) (err e
 		return
 	}
 
-	count, err := dao.AdminCash.Ctx(ctx).
+	count, err := s.Model(ctx).
 		Where(dao.AdminCash.Columns().MemberId, in.MemberId).
 		Where(dao.AdminCash.Columns().Status, consts.StatusEnabled).
 		Count()
@@ -156,7 +164,7 @@ func (s *sAdminCash) Apply(ctx context.Context, in *adminin.CashApplyInp) (err e
 		return
 	}
 
-	if err = dao.AdminMember.Ctx(ctx).Where(dao.AdminMember.Columns().Id, in.MemberId).Scan(&member); err != nil {
+	if err = handler.Model(dao.AdminMember.Ctx(ctx)).Where(dao.AdminMember.Columns().Id, in.MemberId).Scan(&member); err != nil {
 		err = gerror.Newf("获取用户信息失败:%+v", err.Error())
 		return
 	}
@@ -219,7 +227,9 @@ func (s *sAdminCash) Apply(ctx context.Context, in *adminin.CashApplyInp) (err e
 
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
 		// 添加提现记录
-		lastInsertId, err := dao.AdminCash.Ctx(ctx).Data(g.Map{
+		// 租户归属以申请人（member）为准显式写入：平台代租户操作或系统上下文时
+		// SaveTenant 不会自动填充，必须显式指定，避免落到平台默认 tenant_id=0。
+		lastInsertId, err := s.Model(ctx).Data(g.Map{
 			dao.AdminCash.Columns().MemberId:  in.MemberId,
 			dao.AdminCash.Columns().Money:     in.Money,
 			dao.AdminCash.Columns().Fee:       fee,
@@ -228,6 +238,7 @@ func (s *sAdminCash) Apply(ctx context.Context, in *adminin.CashApplyInp) (err e
 			dao.AdminCash.Columns().Status:    consts.CashStatusWait,
 			dao.AdminCash.Columns().Msg:       "",
 			dao.AdminCash.Columns().Ip:        location.GetClientIp(ghttp.RequestFromCtx(ctx)),
+			dao.AdminCash.Columns().TenantId:  member.TenantId,
 		}).OmitEmptyData().InsertAndGetId()
 		if err != nil {
 			return
@@ -262,7 +273,7 @@ func (s *sAdminCash) Payment(ctx context.Context, in *adminin.CashPaymentInp) (e
 	}
 
 	var models *entity.AdminCash
-	if err = dao.AdminCash.Ctx(ctx).Where(dao.AdminCash.Columns().Id, in.Id).Scan(&models); err != nil {
+	if err = s.Model(ctx).Where(dao.AdminCash.Columns().Id, in.Id).Scan(&models); err != nil {
 		return
 	}
 
@@ -276,7 +287,7 @@ func (s *sAdminCash) Payment(ctx context.Context, in *adminin.CashPaymentInp) (e
 		return
 	}
 
-	_, err = dao.AdminCash.Ctx(ctx).Where(dao.AdminCash.Columns().Id, models.Id).Data(g.Map{
+	_, err = s.Model(ctx).Where(dao.AdminCash.Columns().Id, models.Id).Data(g.Map{
 		dao.AdminCash.Columns().HandleAt: gtime.Now(),
 		dao.AdminCash.Columns().Status:   in.Status,
 		dao.AdminCash.Columns().Msg:      gstr.Trim(in.Msg, " "),

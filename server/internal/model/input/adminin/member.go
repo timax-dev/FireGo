@@ -91,6 +91,8 @@ type LoginMemberInfoModel struct {
 	RoleName    string      `json:"roleName"           dc:"所属角色"`
 	Permissions []string    `json:"permissions"        dc:"角色信息"`
 	DeptType    string      `json:"deptType"           dc:"部门类型"`
+	TenantId    int64       `json:"tenantId"           dc:"租户ID，0为平台"`
+	TenantCode  string      `json:"tenantCode"         dc:"租户编码"`
 	DeptId      int64       `json:"-"                  dc:"部门ID"`
 	RoleId      int64       `json:"-"                  dc:"角色ID"`
 	Username    string      `json:"username"           dc:"用户名"`
@@ -137,6 +139,7 @@ type MemberEditInp struct {
 }
 
 // MemberAddInp 新增用户
+// 仅在 logic 内部构造（Edit 新增 / 注册），不直接绑定 API 请求。
 type MemberAddInp struct {
 	*MemberEditInp
 	Salt       string `json:"salt"               dc:"密码盐"`
@@ -144,6 +147,7 @@ type MemberAddInp struct {
 	Level      int    `json:"level"              dc:"等级"`
 	Tree       string `json:"tree"               dc:"关系树"`
 	InviteCode string `json:"inviteCode"         dc:"邀请码"`
+	TenantId   int64  `json:"tenantId"           dc:"租户ID，0为平台（由logic按目标部门赋值，不接受客户端提交）"`
 }
 
 func (in *MemberEditInp) Filter(ctx context.Context) (err error) {

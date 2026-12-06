@@ -107,6 +107,10 @@ func (s *sSysLog) Export(ctx context.Context, in *sysin.LogListInp) (err error) 
 }
 
 // RealWrite 真实写入
+//
+// 这里刻意不走统一入口：日志归属已由 AnalysisLog 固化在实体中，
+// 队列消费者落库时没有请求身份，若经写入钩子反而会把归属改写成平台。
+// 读取侧（列表/详情/导出）仍统一走 s.Model，按租户隔离。
 func (s *sSysLog) RealWrite(ctx context.Context, log entity.SysLog) (err error) {
 	_, err = dao.SysLog.Ctx(ctx).FieldsEx(dao.SysLog.Columns().Id).Data(log).Unscoped().OmitEmptyData().Insert()
 	return
@@ -222,6 +226,17 @@ func (s *sSysLog) AnalysisLog(ctx context.Context) entity.SysLog {
 		appId = user.App
 	}
 
+	// 多租户 P3：归属在此处固化进日志实体，而不是依赖写入时的上下文。
+	// 开启队列后日志由消费者落库，消费上下文没有请求身份，
+	// 若靠写入钩子补归属会全部落成平台，导致租户查不到自己的操作日志。
+	tenantId, merchantId := int64(0), int64(0)
+	if user != nil {
+		tenantId = user.TenantId
+		if user.DeptType == consts.DeptTypeMerchant {
+			merchantId = user.DeptId
+		}
+	}
+
 	ipData, err := location.GetLocation(ctx, clientIp)
 	if err != nil {
 		g.Log().Debugf(ctx, "location.GetLocation clientIp:%v, err:%+v", clientIp, err)
@@ -240,7 +255,8 @@ func (s *sSysLog) AnalysisLog(ctx context.Context) entity.SysLog {
 
 	data = entity.SysLog{
 		AppId:      appId,
-		MerchantId: 0,
+		TenantId:   tenantId,
+		MerchantId: merchantId,
 		MemberId:   memberId,
 		Method:     request.Method,
 		Module:     module,

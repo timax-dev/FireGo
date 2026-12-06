@@ -11,9 +11,12 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/global"
+	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/library/payment"
 	"hotgo/internal/library/sms"
 	"hotgo/internal/library/storager"
+	"hotgo/internal/library/tenantconf"
 	"hotgo/internal/library/token"
 	"hotgo/internal/library/wechat"
 	"hotgo/internal/model"
@@ -38,6 +41,11 @@ func NewSysConfig() *sSysConfig {
 
 func init() {
 	service.RegisterSysConfig(NewSysConfig())
+}
+
+// Model 统一入口，自动带上租户过滤与写入归属维护。
+func (s *sSysConfig) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	return handler.Model(dao.SysConfig.Ctx(ctx), option...)
 }
 
 // InitConfig 初始化系统配置
@@ -95,8 +103,9 @@ func (s *sSysConfig) GetLogin(ctx context.Context) (conf *model.LoginConfig, err
 }
 
 // GetWechat 获取微信配置
+// 微信配置会灌入进程级全局单例，必须只读平台值，避免租户请求污染其他租户。
 func (s *sSysConfig) GetWechat(ctx context.Context) (conf *model.WechatConfig, err error) {
-	models, err := s.GetConfigByGroup(ctx, &sysin.GetConfigInp{Group: "wechat"})
+	models, err := s.getPlatformConfigByGroup(ctx, "wechat")
 	if err != nil {
 		return
 	}
@@ -105,8 +114,9 @@ func (s *sSysConfig) GetWechat(ctx context.Context) (conf *model.WechatConfig, e
 }
 
 // GetPay 获取支付配置
+// 同 GetWechat：进程级全局单例，只读平台值。
 func (s *sSysConfig) GetPay(ctx context.Context) (conf *model.PayConfig, err error) {
-	models, err := s.GetConfigByGroup(ctx, &sysin.GetConfigInp{Group: "pay"})
+	models, err := s.getPlatformConfigByGroup(ctx, "pay")
 	if err != nil {
 		return
 	}
@@ -115,8 +125,9 @@ func (s *sSysConfig) GetPay(ctx context.Context) (conf *model.PayConfig, err err
 }
 
 // GetSms 获取短信配置
+// 同 GetWechat：进程级全局单例，只读平台值。
 func (s *sSysConfig) GetSms(ctx context.Context) (conf *model.SmsConfig, err error) {
-	models, err := s.GetConfigByGroup(ctx, &sysin.GetConfigInp{Group: "sms"})
+	models, err := s.getPlatformConfigByGroup(ctx, "sms")
 	if err != nil {
 		return
 	}
@@ -135,8 +146,9 @@ func (s *sSysConfig) GetGeo(ctx context.Context) (conf *model.GeoConfig, err err
 }
 
 // GetUpload 获取上传配置
+// 同 GetWechat：进程级全局单例，只读平台值。
 func (s *sSysConfig) GetUpload(ctx context.Context) (conf *model.UploadConfig, err error) {
-	models, err := s.GetConfigByGroup(ctx, &sysin.GetConfigInp{Group: "upload"})
+	models, err := s.getPlatformConfigByGroup(ctx, "upload")
 	if err != nil {
 		return
 	}
@@ -200,23 +212,37 @@ func (s *sSysConfig) GetLoadServeLog(ctx context.Context) (conf *model.ServeLogC
 }
 
 // GetConfigByGroup 获取指定分组的配置
+// 返回当前身份的生效配置：平台默认 + 本租户覆盖（仅白名单内的展示类键可被覆盖）。
 func (s *sSysConfig) GetConfigByGroup(ctx context.Context, in *sysin.GetConfigInp) (res *sysin.GetConfigModel, err error) {
 	if in.Group == "" {
 		err = gerror.New("分组不能为空")
 		return
 	}
 
-	var models []*entity.SysConfig
-	cols := dao.SysConfig.Columns()
-	if err = dao.SysConfig.Ctx(ctx).Fields(cols.Key, cols.Value, cols.Type).Where(cols.Group, in.Group).Scan(&models); err != nil {
+	rows, err := tenantconf.EffectiveRows(ctx, in.Group)
+	if err != nil {
 		err = gerror.Wrapf(err, "获取配置分组[ %v ]失败，请稍后重试！", in.Group)
 		return
 	}
+	return s.buildConfigModel(ctx, rows)
+}
 
+// getPlatformConfigByGroup 只读平台默认配置，供进程级全局单例加载器使用。
+func (s *sSysConfig) getPlatformConfigByGroup(ctx context.Context, group string) (res *sysin.GetConfigModel, err error) {
+	rows, err := tenantconf.PlatformRows(ctx, group)
+	if err != nil {
+		err = gerror.Wrapf(err, "获取平台配置分组[ %v ]失败，请稍后重试！", group)
+		return
+	}
+	return s.buildConfigModel(ctx, rows)
+}
+
+// buildConfigModel 将配置行按类型转换为分组键值结果。
+func (s *sSysConfig) buildConfigModel(ctx context.Context, rows []*entity.SysConfig) (res *sysin.GetConfigModel, err error) {
 	res = new(sysin.GetConfigModel)
-	if len(models) > 0 {
-		res.List = make(g.Map, len(models))
-		for _, v := range models {
+	if len(rows) > 0 {
+		res.List = make(g.Map, len(rows))
+		for _, v := range rows {
 			val, err := s.ConversionType(ctx, v)
 			if err != nil {
 				return nil, err
@@ -239,42 +265,81 @@ func (s *sSysConfig) ConversionType(ctx context.Context, models *entity.SysConfi
 }
 
 // UpdateConfigByGroup 更新指定分组的配置
+//
+// 平台身份修改平台默认行（tenant_id=0）；租户身份只允许修改白名单内的展示类键，
+// 首次修改时从平台默认复制出本租户的覆盖行，不触碰平台默认值。
 func (s *sSysConfig) UpdateConfigByGroup(ctx context.Context, in *sysin.UpdateConfigInp) (err error) {
 	if in.Group == "" {
 		err = gerror.New("分组不能为空")
 		return
 	}
-	var (
-		mod    = dao.SysConfig.Ctx(ctx)
-		models []*entity.SysConfig
-	)
-
-	if err = mod.Where("group", in.Group).Scan(&models); err != nil {
+	if len(in.List) == 0 {
 		return
 	}
 
-	err = dao.SysConfig.Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
-		for k, v := range in.List {
-			row := s.getConfigByKey(k, models)
-			// 新增
-			if row == nil {
-				err = gerror.Newf("暂不支持从前台添加变量，请先在数据库表[%v]中配置变量：%v", dao.SysConfig.Table(), k)
-				return
+	tenantId := int64(0)
+	if contexts.Get(ctx).User != nil && !contexts.IsCompanyDept(ctx) {
+		tenantId = contexts.GetTenantId(ctx)
+		if tenantId <= 0 {
+			return gerror.New("当前身份缺少租户信息，无法保存配置")
+		}
+		for k := range in.List {
+			if !tenantconf.IsOverridable(k) {
+				return gerror.Newf("配置项[%v]属于平台统一配置，不支持租户单独设置", k)
 			}
+		}
+	}
 
-			// 更新
-			_, err = dao.SysConfig.Ctx(ctx).Where("id", row.Id).Data(g.Map{"value": v, "updated_at": gtime.Now()}).Update()
+	cols := dao.SysConfig.Columns()
+	err = dao.SysConfig.Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
+		var targets map[string]int64
+		if tenantId > 0 {
+			keys := make([]string, 0, len(in.List))
+			for k := range in.List {
+				keys = append(keys, k)
+			}
+			targets, err = tenantconf.EnsureTenantOverride(ctx, tenantId, keys)
 			if err != nil {
 				return
 			}
+		} else {
+			var models []*entity.SysConfig
+			if err = s.Model(ctx).Where(cols.Group, in.Group).Where(cols.TenantId, 0).Scan(&models); err != nil {
+				return
+			}
+			targets = make(map[string]int64, len(models))
+			for k := range in.List {
+				row := s.getConfigByKey(k, models)
+				if row == nil {
+					return gerror.Newf("暂不支持从前台添加变量，请先在数据库表[%v]中配置变量：%v", dao.SysConfig.Table(), k)
+				}
+				targets[k] = row.Id
+			}
 		}
-		return s.syncUpdate(ctx, in)
+
+		for k, v := range in.List {
+			if _, err = s.Model(ctx).
+				Where(cols.Id, targets[k]).
+				Where(cols.TenantId, tenantId).
+				Data(g.Map{cols.Value: v, cols.UpdatedAt: gtime.Now()}).
+				Update(); err != nil {
+				return
+			}
+		}
+
+		// 只有平台默认值变更才刷新进程级全局单例；
+		// 租户覆盖只影响自己的展示，绝不能写进共享单例。
+		if tenantId == 0 {
+			return s.syncUpdate(ctx, in)
+		}
+		return nil
 	})
 
 	if err != nil {
 		return
 	}
 
+	tenantconf.Invalidate(ctx, tenantId)
 	global.PublishClusterSync(ctx, consts.ClusterSyncSysconfig, nil)
 	return
 }
@@ -326,6 +391,9 @@ func (s *sSysConfig) syncUpdate(ctx context.Context, in *sysin.UpdateConfigInp) 
 
 // ClusterSync 集群同步
 func (s *sSysConfig) ClusterSync(ctx context.Context, message *gredis.Message) {
+	// 配置可能来自平台默认值变更或租户覆盖变更，统一清空全部租户的生效配置缓存，
+	// 保证集群各节点读到一致结果。
+	tenantconf.Invalidate(ctx, 0)
 	if err := s.LoadConfig(ctx); err != nil {
 		g.Log().Errorf(ctx, "ClusterSync fail：%+v", err)
 	}

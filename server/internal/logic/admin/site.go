@@ -300,20 +300,27 @@ func (s *sAdminSite) handleLogin(ctx context.Context, mb *entity.AdminMember) (r
 		return nil, err
 	}
 
+	tenantId, tenantCode, err := s.resolveTenant(ctx, mb, dept.Type)
+	if err != nil {
+		return nil, err
+	}
+
 	user := &model.Identity{
-		Id:       mb.Id,
-		Pid:      mb.Pid,
-		DeptId:   dept.Id,
-		DeptType: dept.Type,
-		RoleId:   role.Id,
-		RoleKey:  role.Key,
-		Username: mb.Username,
-		RealName: mb.RealName,
-		Avatar:   mb.Avatar,
-		Email:    mb.Email,
-		Mobile:   mb.Mobile,
-		App:      consts.AppAdmin,
-		LoginAt:  gtime.Now(),
+		Id:         mb.Id,
+		Pid:        mb.Pid,
+		DeptId:     dept.Id,
+		DeptType:   dept.Type,
+		TenantId:   tenantId,
+		TenantCode: tenantCode,
+		RoleId:     role.Id,
+		RoleKey:    role.Key,
+		Username:   mb.Username,
+		RealName:   mb.RealName,
+		Avatar:     mb.Avatar,
+		Email:      mb.Email,
+		Mobile:     mb.Mobile,
+		App:        consts.AppAdmin,
+		LoginAt:    gtime.Now(),
 	}
 
 	lt, expires, err := token.Login(ctx, user)
@@ -328,6 +335,41 @@ func (s *sAdminSite) handleLogin(ctx context.Context, mb *entity.AdminMember) (r
 		Expires:  expires,
 	}
 	return
+}
+
+// resolveTenant 解析并校验成员所属租户。
+// 平台（公司部门）用户固定 tenantId=0；非平台用户必须关联有效租户，
+// 否则拒绝登录/请求，避免历史回填遗漏时被误判为平台身份而越权。
+// 每次请求均以数据库解析为准，Token 中携带的租户仅作辅助。
+func (s *sAdminSite) resolveTenant(ctx context.Context, mb *entity.AdminMember, deptType string) (tenantId int64, tenantCode string, err error) {
+	// 平台用户
+	if deptType == consts.DeptTypeCompany {
+		return consts.PlatformTenantId, "", nil
+	}
+
+	// 非平台用户必须已关联租户
+	if mb.TenantId <= 0 {
+		return 0, "", gerror.New("账号未关联租户，请联系管理员")
+	}
+
+	var tenant *entity.SysTenant
+	if err = dao.SysTenant.Ctx(ctx).WherePri(mb.TenantId).Scan(&tenant); err != nil {
+		return 0, "", gerror.Wrap(err, consts.ErrorORM)
+	}
+
+	if tenant == nil {
+		return 0, "", gerror.New("租户不存在或已被删除")
+	}
+
+	if tenant.Status != consts.TenantStatusEnabled {
+		return 0, "", gerror.New("租户已被停用，如有疑问请联系管理员")
+	}
+
+	if tenant.ExpireAt != nil && tenant.ExpireAt.Before(gtime.Now()) {
+		return 0, "", gerror.New("租户已到期，请联系管理员续期")
+	}
+
+	return tenant.Id, tenant.Code, nil
 }
 
 // getLoginRoleAndDept 获取登录的角色和部门信息
@@ -391,20 +433,27 @@ func (s *sAdminSite) BindUserContext(ctx context.Context, claims *model.Identity
 		return err
 	}
 
+	tenantId, tenantCode, err := s.resolveTenant(ctx, mb, dept.Type)
+	if err != nil {
+		return err
+	}
+
 	user := &model.Identity{
-		Id:       mb.Id,
-		Pid:      mb.Pid,
-		DeptId:   dept.Id,
-		DeptType: dept.Type,
-		RoleId:   mb.RoleId,
-		RoleKey:  role.Key,
-		Username: mb.Username,
-		RealName: mb.RealName,
-		Avatar:   mb.Avatar,
-		Email:    mb.Email,
-		Mobile:   mb.Mobile,
-		App:      claims.App,
-		LoginAt:  claims.LoginAt,
+		Id:         mb.Id,
+		Pid:        mb.Pid,
+		DeptId:     dept.Id,
+		DeptType:   dept.Type,
+		TenantId:   tenantId,
+		TenantCode: tenantCode,
+		RoleId:     mb.RoleId,
+		RoleKey:    role.Key,
+		Username:   mb.Username,
+		RealName:   mb.RealName,
+		Avatar:     mb.Avatar,
+		Email:      mb.Email,
+		Mobile:     mb.Mobile,
+		App:        claims.App,
+		LoginAt:    claims.LoginAt,
 	}
 
 	contexts.SetUser(ctx, user)

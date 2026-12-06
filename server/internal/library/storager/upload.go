@@ -204,18 +204,29 @@ func GetFileMeta(file *ghttp.UploadFile) (meta *FileMeta, err error) {
 }
 
 // GenFullPath 根据目录和文件类型生成一个绝对地址
-func GenFullPath(basePath, ext string) string {
+//
+// 多租户 P3：在基础目录后插入 tenant/<租户ID>/ 分目录，让不同租户的物理文件
+// 天然分开，避免仅靠数据库行隔离时出现路径猜测或跨租户覆盖。
+// 平台身份与无身份的系统调用统一落在 tenant/0/，路径规则保持可预测。
+// 历史附件沿用其入库时记录的 path，不受本规则影响。
+func GenFullPath(ctx context.Context, basePath, ext string) string {
 	fileName := strconv.FormatInt(gtime.TimestampNano(), 36) + grand.S(6)
 	fileName = fileName + ext
-	return basePath + gtime.Date() + "/" + strings.ToLower(fileName)
+	tenantId := contexts.GetTenantId(ctx)
+	if tenantId < 0 {
+		tenantId = 0
+	}
+	return basePath + "tenant/" + strconv.FormatInt(tenantId, 10) + "/" + gtime.Date() + "/" + strings.ToLower(fileName)
 }
 
 // write 写入附件记录
 func write(ctx context.Context, meta *FileMeta, fullPath string) (models *entity.SysAttachment, err error) {
 	models = &entity.SysAttachment{
-		Id:        0,
-		AppId:     contexts.GetModule(ctx),
-		MemberId:  contexts.GetUserId(ctx),
+		Id:       0,
+		AppId:    contexts.GetModule(ctx),
+		MemberId: contexts.GetUserId(ctx),
+		// 实体整体写入不走 SaveTenant 的字段白名单，必须显式赋值租户归属
+		TenantId:  contexts.GetTenantId(ctx),
 		Drive:     config.Drive,
 		Size:      meta.Size,
 		Path:      fullPath,

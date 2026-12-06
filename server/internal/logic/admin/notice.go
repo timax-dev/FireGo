@@ -42,6 +42,22 @@ func (s *sAdminNotice) Model(ctx context.Context, option ...*handler.Option) *gd
 	return handler.Model(dao.AdminNotice.Ctx(ctx), option...)
 }
 
+// applyNoticeVisible 追加公告可见范围：本租户 + 平台（tenant_id=0）。
+// 平台公告面向全部租户发布，不能按本租户严格过滤，否则租户用户会丢失平台公告；
+// 与 messageIds 同口径。平台身份跨租户可见不追加条件；非平台缺租户则 fail-closed。
+// col 为限定后的租户列名（如 "tenant_id" 或别名 "nr.tenant_id"）。
+// 调用方需配合 SkipFilterTenant:true 使用，避免默认租户过滤叠加导致平台公告被裁剪。
+func applyNoticeVisible(ctx context.Context, m *gdb.Model, col string) *gdb.Model {
+	if contexts.IsCompanyDept(ctx) {
+		return m
+	}
+	tenantId := contexts.GetTenantId(ctx)
+	if tenantId <= 0 {
+		return m.Where("1=0")
+	}
+	return m.WhereIn(col, []int64{consts.PlatformTenantId, tenantId})
+}
+
 // Delete 删除
 func (s *sAdminNotice) Delete(ctx context.Context, in *adminin.NoticeDeleteInp) (err error) {
 	_, err = s.Model(ctx).Where("id", in.Id).Delete()
@@ -73,7 +89,7 @@ func (s *sAdminNotice) Edit(ctx context.Context, in *adminin.NoticeEditInp) (err
 
 	// 检查选项接收人是否合法
 	if in.Type == consts.NoticeTypeLetter {
-		count, _ := dao.AdminMember.Ctx(ctx).Handler(handler.FilterAuthWithField("id")).WhereIn("id", in.Receiver).Count()
+		count, _ := handler.Model(dao.AdminMember.Ctx(ctx)).Handler(handler.FilterAuthWithField("id")).WhereIn("id", in.Receiver).Count()
 		if count != len(in.Receiver) {
 			err = gerror.New("接收人不合法")
 			return
@@ -142,7 +158,7 @@ func (s *sAdminNotice) Status(ctx context.Context, in *adminin.NoticeStatusInp) 
 
 // MaxSort 最大排序
 func (s *sAdminNotice) MaxSort(ctx context.Context, in *adminin.NoticeMaxSortInp) (res *adminin.NoticeMaxSortModel, err error) {
-	if err = dao.AdminNotice.Ctx(ctx).Order("sort desc").Scan(&res); err != nil {
+	if err = s.Model(ctx, &handler.Option{FilterAuth: false}).Order("sort desc").Scan(&res); err != nil {
 		return
 	}
 
@@ -247,7 +263,7 @@ func (s *sAdminNotice) List(ctx context.Context, in *adminin.NoticeListInp) (lis
 	for _, v := range list {
 		// 接收人头像组
 		if v.Type == consts.NoticeTypeLetter {
-			err = dao.AdminMember.Ctx(ctx).
+			err = handler.Model(dao.AdminMember.Ctx(ctx)).
 				Fields(fmt.Sprintf("%s as name,%s as src", dao.AdminMember.Columns().RealName, dao.AdminMember.Columns().Avatar)).
 				WhereIn(dao.AdminMember.Columns().Id, v.Receiver.Var().Int64s()).
 				Scan(&v.ReceiverGroup)
@@ -260,8 +276,10 @@ func (s *sAdminNotice) List(ctx context.Context, in *adminin.NoticeListInp) (lis
 			v.ReceiverGroup = make([]form.AvatarGroup, 0)
 		}
 
-		// 阅读次数
-		v.ReadCount, err = dao.AdminNoticeRead.Ctx(ctx).Where("notice_id", v.Id).Sum("clicks")
+		// 阅读次数（聚合全部阅读者，含平台阅读者，故用可见范围而非本租户严格过滤）
+		v.ReadCount, err = applyNoticeVisible(ctx,
+			handler.Model(dao.AdminNoticeRead.Ctx(ctx), &handler.Option{FilterAuth: false, SkipFilterTenant: true}),
+			"tenant_id").Where("notice_id", v.Id).Sum("clicks")
 		if err != nil {
 			return
 		}
@@ -298,12 +316,13 @@ func (s *sAdminNotice) PullMessages(ctx context.Context, in *adminin.PullMessage
 	}
 
 	for _, v := range res.List {
-		count, _ := dao.AdminNoticeRead.Ctx(ctx).Where(dao.AdminNoticeRead.Columns().NoticeId, v.Id).Where(dao.AdminNoticeRead.Columns().MemberId, memberId).Count()
+		count, _ := handler.Model(dao.AdminNoticeRead.Ctx(ctx), &handler.Option{FilterAuth: false}).Where(dao.AdminNoticeRead.Columns().NoticeId, v.Id).Where(dao.AdminNoticeRead.Columns().MemberId, memberId).Count()
 		if count > 0 {
 			v.IsRead = true
 		}
 
 		if v.Type == consts.NoticeTypeLetter {
+			// 发送人头像属跨租户展示信息（平台公告发送人为平台成员），保持直连，与 FillMemberInfo 同口径。
 			val, err := dao.AdminMember.Ctx(ctx).Fields(dao.AdminMember.Columns().Avatar).Where(dao.AdminMember.Columns().Id, v.CreatedBy).Value()
 			if err == nil {
 				v.SenderAvatar = val.String()
@@ -334,7 +353,8 @@ func (s *sAdminNotice) UnreadCount(ctx context.Context, in *adminin.NoticeUnread
 	}
 
 	stat := func(t int) (count int) {
-		all, err := dao.AdminNotice.Ctx(ctx).As("nr").
+		all, err := applyNoticeVisible(ctx,
+			s.Model(ctx, &handler.Option{FilterAuth: false, SkipFilterTenant: true}), "nr.tenant_id").As("nr").
 			Where("type", t).
 			WhereIn("id", in.MessageIds).
 			Count()
@@ -347,7 +367,8 @@ func (s *sAdminNotice) UnreadCount(ctx context.Context, in *adminin.NoticeUnread
 			return
 		}
 
-		read, err := dao.AdminNoticeRead.Ctx(ctx).As("nr").
+		read, err := applyNoticeVisible(ctx,
+			handler.Model(dao.AdminNoticeRead.Ctx(ctx), &handler.Option{FilterAuth: false, SkipFilterTenant: true}), "nr.tenant_id").As("nr").
 			LeftJoin("admin_notice n", "nr.notice_id=n.id").
 			Where("n.type", t).
 			WhereIn("n.id", in.MessageIds).
@@ -378,11 +399,23 @@ func (s *sAdminNotice) messageIds(ctx context.Context, memberId int64) (ids []in
 	}
 
 	var rows []messageRow
-	err = s.Model(ctx, &handler.Option{FilterAuth: false}).
+	// 公告按发布范围隔离：本租户公告 + 平台公告（tenant_id=0）。
+	// 平台公告面向全部租户发布，私信继续由下方 Go 侧收件人判定过滤，
+	// 因此这里显式跳过默认租户过滤并自行限定可见范围，避免租户用户丢失平台公告。
+	mod := s.Model(ctx, &handler.Option{FilterAuth: false, SkipFilterTenant: true}).
 		Fields(dao.AdminNotice.Columns().Id, dao.AdminNotice.Columns().Type, dao.AdminNotice.Columns().Receiver).
 		Where(dao.AdminNotice.Columns().Status, consts.StatusEnabled).
-		WhereIn(dao.AdminNotice.Columns().Type, []int{consts.NoticeTypeNotify, consts.NoticeTypeNotice, consts.NoticeTypeLetter}).
-		Scan(&rows)
+		WhereIn(dao.AdminNotice.Columns().Type, []int{consts.NoticeTypeNotify, consts.NoticeTypeNotice, consts.NoticeTypeLetter})
+
+	if !contexts.IsCompanyDept(ctx) {
+		tenantId := contexts.GetTenantId(ctx)
+		if tenantId <= 0 {
+			return nil, gerror.New("当前身份未关联租户，拒绝读取公告")
+		}
+		mod = mod.WhereIn(dao.AdminNotice.Columns().TenantId, []int64{consts.PlatformTenantId, tenantId})
+	}
+
+	err = mod.Scan(&rows)
 	if err != nil {
 		err = gerror.Wrap(err, "获取我的消息失败！")
 		return
@@ -411,7 +444,8 @@ func (s *sAdminNotice) UpRead(ctx context.Context, in *adminin.NoticeUpReadInp) 
 		return
 	}
 
-	if err = dao.AdminNotice.Ctx(ctx).Where("id", in.Id).Scan(&data); err != nil {
+	if err = applyNoticeVisible(ctx,
+		s.Model(ctx, &handler.Option{FilterAuth: false, SkipFilterTenant: true}), "tenant_id").Where("id", in.Id).Scan(&data); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return
 	}
@@ -439,7 +473,8 @@ func (s *sAdminNotice) ReadAll(ctx context.Context, in *adminin.NoticeReadAllInp
 		return
 	}
 
-	array, err := dao.AdminNotice.Ctx(ctx).
+	array, err := applyNoticeVisible(ctx,
+		s.Model(ctx, &handler.Option{FilterAuth: false, SkipFilterTenant: true}), "tenant_id").
 		Fields("id").
 		Where("type", in.Type).
 		WhereIn("id", allMessageIds).
@@ -453,7 +488,8 @@ func (s *sAdminNotice) ReadAll(ctx context.Context, in *adminin.NoticeReadAllInp
 		messageIds = append(messageIds, v.Int64())
 	}
 
-	array, err = dao.AdminNoticeRead.Ctx(ctx).As("nr").
+	array, err = applyNoticeVisible(ctx,
+		handler.Model(dao.AdminNoticeRead.Ctx(ctx), &handler.Option{FilterAuth: false, SkipFilterTenant: true}), "nr.tenant_id").As("nr").
 		Fields("nr.notice_id").
 		LeftJoin("admin_notice n", "nr.notice_id=n.id").
 		Where("n.type", in.Type).
@@ -482,7 +518,7 @@ func (s *sAdminNotice) ReadAll(ctx context.Context, in *adminin.NoticeReadAllInp
 // updatedReadClicks 更新公告已读次数
 func (s *sAdminNotice) updatedReadClicks(ctx context.Context, noticeId, memberId int64) (err error) {
 	var models *entity.AdminNoticeRead
-	err = dao.AdminNoticeRead.Ctx(ctx).
+	err = handler.Model(dao.AdminNoticeRead.Ctx(ctx), &handler.Option{FilterAuth: false}).
 		Where(dao.AdminNoticeRead.Columns().NoticeId, noticeId).
 		Where(dao.AdminNoticeRead.Columns().MemberId, memberId).
 		Scan(&models)
@@ -491,10 +527,13 @@ func (s *sAdminNotice) updatedReadClicks(ctx context.Context, noticeId, memberId
 	}
 
 	if models == nil {
-		_, err = dao.AdminNoticeRead.Ctx(ctx).Data(entity.AdminNoticeRead{NoticeId: noticeId, MemberId: memberId}).OmitEmptyData().Insert()
+		// 已读记录归属阅读者租户（memberId 即当前登录者），显式写入，
+		// 避免平台身份或系统上下文下 SaveTenant 不填充而落到 tenant_id=0。
+		_, err = handler.Model(dao.AdminNoticeRead.Ctx(ctx), &handler.Option{FilterAuth: false}).
+			Data(entity.AdminNoticeRead{NoticeId: noticeId, MemberId: memberId, TenantId: contexts.GetTenantId(ctx)}).OmitEmptyData().Insert()
 		return
 	}
-	_, err = dao.AdminNoticeRead.Ctx(ctx).Where(dao.AdminNoticeRead.Columns().Id, models.Id).Increment(dao.AdminNoticeRead.Columns().Clicks, 1)
+	_, err = handler.Model(dao.AdminNoticeRead.Ctx(ctx), &handler.Option{FilterAuth: false}).Where(dao.AdminNoticeRead.Columns().Id, models.Id).Increment(dao.AdminNoticeRead.Columns().Clicks, 1)
 	return
 }
 
@@ -532,12 +571,13 @@ func (s *sAdminNotice) MessageList(ctx context.Context, in *adminin.NoticeMessag
 	}
 
 	for _, v := range list {
-		count, _ := dao.AdminNoticeRead.Ctx(ctx).Where(dao.AdminNoticeRead.Columns().NoticeId, v.Id).Where(dao.AdminNoticeRead.Columns().MemberId, memberId).Count()
+		count, _ := handler.Model(dao.AdminNoticeRead.Ctx(ctx), &handler.Option{FilterAuth: false}).Where(dao.AdminNoticeRead.Columns().NoticeId, v.Id).Where(dao.AdminNoticeRead.Columns().MemberId, memberId).Count()
 		if count > 0 {
 			v.IsRead = true
 		}
 
 		if v.Type == consts.NoticeTypeLetter {
+			// 发送人头像属跨租户展示信息，保持直连（同 PullMessages）。
 			val, err := dao.AdminMember.Ctx(ctx).Fields(dao.AdminMember.Columns().Avatar).Where(dao.AdminMember.Columns().Id, v.CreatedBy).Value()
 			if err == nil {
 				v.SenderAvatar = val.String()

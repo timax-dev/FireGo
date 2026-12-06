@@ -127,7 +127,7 @@ func (s *sAdminDept) Edit(ctx context.Context, in *adminin.DeptEditInp) (err err
 // MaxSort 最大排序
 func (s *sAdminDept) MaxSort(ctx context.Context, in *adminin.DeptMaxSortInp) (res *adminin.DeptMaxSortModel, err error) {
 	if in.Id > 0 {
-		if err = dao.AdminDept.Ctx(ctx).WherePri(in.Id).OrderDesc(dao.AdminDept.Columns().Sort).Scan(&res); err != nil {
+		if err = s.Model(ctx).WherePri(in.Id).OrderDesc(dao.AdminDept.Columns().Sort).Scan(&res); err != nil {
 			err = gerror.Wrap(err, "获取部门数据异常！")
 			return
 		}
@@ -143,7 +143,7 @@ func (s *sAdminDept) MaxSort(ctx context.Context, in *adminin.DeptMaxSortInp) (r
 
 // View 获取指定部门信息
 func (s *sAdminDept) View(ctx context.Context, in *adminin.DeptViewInp) (res *adminin.DeptViewModel, err error) {
-	if err = dao.AdminDept.Ctx(ctx).WherePri(in.Id).Scan(&res); err != nil {
+	if err = s.Model(ctx).WherePri(in.Id).Scan(&res); err != nil {
 		err = gerror.Wrap(err, "获取部门信息失败！")
 	}
 	return
@@ -154,13 +154,13 @@ func (s *sAdminDept) List(ctx context.Context, in *adminin.DeptListInp) (res *ad
 	res = new(adminin.DeptListModel)
 
 	var (
-		mod  = dao.AdminDept.Ctx(ctx)
+		mod  = s.Model(ctx)
 		cols = dao.AdminDept.Columns()
 	)
 
 	// 部门名称
 	if in.Name != "" {
-		columns, err := dao.AdminDept.Ctx(ctx).Fields(cols.Id).WhereLike(cols.Name, "%"+in.Name+"%").Array()
+		columns, err := s.Model(ctx).Fields(cols.Id).WhereLike(cols.Name, "%"+in.Name+"%").Array()
 		if err != nil {
 			err = gerror.Wrap(err, "查询部门名称失败！")
 			return nil, err
@@ -174,7 +174,7 @@ func (s *sAdminDept) List(ctx context.Context, in *adminin.DeptListInp) (res *ad
 
 	// 部门编码
 	if in.Code != "" {
-		columns, err := dao.AdminDept.Ctx(ctx).Fields(cols.Id).WhereLike(cols.Code, "%"+in.Code+"%").Array()
+		columns, err := s.Model(ctx).Fields(cols.Id).WhereLike(cols.Code, "%"+in.Code+"%").Array()
 		if err != nil {
 			err = gerror.Wrap(err, "查询部门编码失败！")
 			return nil, err
@@ -188,7 +188,7 @@ func (s *sAdminDept) List(ctx context.Context, in *adminin.DeptListInp) (res *ad
 
 	// 负责人
 	if in.Leader != "" {
-		columns, err := dao.AdminDept.Ctx(ctx).Fields(cols.Id).Where(cols.Leader, in.Leader).Array()
+		columns, err := s.Model(ctx).Fields(cols.Id).Where(cols.Leader, in.Leader).Array()
 		if err != nil {
 			err = gerror.Wrap(err, "查询负责人失败！")
 			return nil, err
@@ -202,7 +202,7 @@ func (s *sAdminDept) List(ctx context.Context, in *adminin.DeptListInp) (res *ad
 
 	// 创建时间
 	if len(in.CreatedAt) == 2 {
-		columns, err := dao.AdminDept.Ctx(ctx).Fields(cols.Id).WhereBetween(cols.CreatedAt, in.CreatedAt[0], in.CreatedAt[1]).Array()
+		columns, err := s.Model(ctx).Fields(cols.Id).WhereBetween(cols.CreatedAt, in.CreatedAt[0], in.CreatedAt[1]).Array()
 		if err != nil {
 			err = gerror.Wrap(err, "查询创建时间失败！")
 			return nil, err
@@ -217,7 +217,9 @@ func (s *sAdminDept) List(ctx context.Context, in *adminin.DeptListInp) (res *ad
 	res.Ids = convert.UniqueSlice(res.Ids)
 	if len(res.Ids) > 0 {
 		// 找到匹配到的完整上级部门
-		columns, err := dao.AdminDept.Ctx(ctx).Fields(cols.Tree).WhereIn(cols.Id, res.Ids).Array()
+		// 上级部门可能含平台祖先（如租户根部门的 pid 指向平台部门），
+		// 此处仍按 tree 取全量祖先，最终由 mod 的租户过滤排除无权访问的祖先。
+		columns, err := s.Model(ctx).Fields(cols.Tree).WhereIn(cols.Id, res.Ids).Array()
 		if err != nil {
 			err = gerror.Wrap(err, "查询部门失败，请稍后重试！")
 			return nil, err
@@ -239,13 +241,15 @@ func (s *sAdminDept) List(ctx context.Context, in *adminin.DeptListInp) (res *ad
 // GetName 获取部门名称
 func (s *sAdminDept) GetName(ctx context.Context, id int64) (name string, err error) {
 	var data *entity.AdminDept
-	if err = dao.AdminDept.Ctx(ctx).Where(dao.AdminDept.Columns().Id, id).Fields(dao.AdminDept.Columns().Name).Scan(&data); err != nil {
+	if err = s.Model(ctx).Where(dao.AdminDept.Columns().Id, id).Fields(dao.AdminDept.Columns().Name).Scan(&data); err != nil {
 		err = gerror.Wrap(err, "获取部门名称失败！")
 		return
 	}
 
 	if data == nil {
-		err = gerror.Wrap(err, "部门不存在！")
+		// 租户过滤后查不到即为不存在或无权访问；此处 err 为 nil，
+		// 不能用 gerror.Wrap(nil,...)（其返回 nil 会掩盖失败），须用 gerror.New。
+		err = gerror.New("部门不存在！")
 		return
 	}
 	return data.Name, nil
@@ -256,7 +260,7 @@ func (s *sAdminDept) VerifyDeptId(ctx context.Context, id int64) (err error) {
 	var (
 		pid int64 = 0
 		mb        = contexts.GetUser(ctx)
-		mod       = dao.AdminDept.Ctx(ctx).Fields(dao.AdminDept.Columns().Id)
+		mod       = s.Model(ctx).Fields(dao.AdminDept.Columns().Id)
 	)
 
 	if mb == nil {
@@ -285,7 +289,7 @@ func (s *sAdminDept) VerifyDeptId(ctx context.Context, id int64) (err error) {
 // Option 获取当前登录用户可选的部门选项
 func (s *sAdminDept) Option(ctx context.Context, in *adminin.DeptOptionInp) (res *adminin.DeptOptionModel, totalCount int, err error) {
 	var (
-		mod    = dao.AdminDept.Ctx(ctx)
+		mod    = s.Model(ctx)
 		models []*entity.AdminDept
 		pid    int64 = 0
 	)
@@ -345,5 +349,42 @@ func (s *sAdminDept) TreeOption(ctx context.Context) (nodes []tree.Node, err err
 	for i, v := range models {
 		nodes[i] = v
 	}
-	return tree.ListToTree(0, nodes)
+	return deptForest(nodes)
+}
+
+// deptForest 将部门列表转为树状森林，根节点判定不硬编码 pid=0。
+//
+// 租户根部门的 pid 指向平台部门（tenant_id=0），经租户过滤后该父节点不在结果集内，
+// 若仍按 ListToTree(0, ...) 定根会找不到任何 pid=0 节点，导致租户部门树整体为空。
+// 这里以「父节点不在结果集内」为根：平台身份下 pid=0 同样不在结果集内，行为与原先一致；
+// 租户身份下则以本租户根部门为根，且不会引入平台其他部门。
+func deptForest(nodes []tree.Node) (list []tree.Node, err error) {
+	if len(nodes) == 0 {
+		return nodes, nil
+	}
+
+	ids := make(map[int64]bool, len(nodes))
+	for _, v := range nodes {
+		ids[v.ID()] = true
+	}
+
+	var rootPids []int64
+	seen := make(map[int64]bool)
+	for _, v := range nodes {
+		pid := v.PID()
+		if ids[pid] || seen[pid] {
+			continue
+		}
+		seen[pid] = true
+		rootPids = append(rootPids, pid)
+	}
+
+	for _, pid := range rootPids {
+		sub, e := tree.ListToTree(pid, nodes)
+		if e != nil {
+			return nil, e
+		}
+		list = append(list, sub...)
+	}
+	return
 }

@@ -7,12 +7,14 @@ package admin
 
 import (
 	"context"
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/library/dict"
 	"hotgo/internal/library/hgorm"
+	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/model"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/adminin"
@@ -31,9 +33,17 @@ func init() {
 	dict.RegisterFunc("adminPostOption", "岗位选项", service.AdminPost().Option)
 }
 
+// Model 岗位ORM模型，统一经 handler.Model 入口。
+// P3：hg_admin_post 已加 tenant_id，岗位属租户内组织数据，
+// 租户身份只可见本租户岗位；平台预置岗位（tenant_id=0）由平台维护。
+func (s *sAdminPost) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	return handler.Model(dao.AdminPost.Ctx(ctx), option...)
+}
+
 // Delete 删除
 func (s *sAdminPost) Delete(ctx context.Context, in *adminin.PostDeleteInp) (err error) {
-	exist, err := dao.AdminMemberPost.Ctx(ctx).Where(dao.AdminMemberPost.Columns().PostId, in.Id).One()
+	// P3：成员岗位关联含 tenant_id，引用校验须限本租户，避免他租户引用阻断本租户岗位删除
+	exist, err := handler.Model(dao.AdminMemberPost.Ctx(ctx)).Where(dao.AdminMemberPost.Columns().PostId, in.Id).One()
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return err
@@ -43,7 +53,7 @@ func (s *sAdminPost) Delete(ctx context.Context, in *adminin.PostDeleteInp) (err
 		return gerror.New("请先解除该岗位下所有已关联用户关联关系！")
 	}
 
-	_, err = dao.AdminPost.Ctx(ctx).WherePri(in.Id).Delete()
+	_, err = s.Model(ctx).WherePri(in.Id).Delete()
 	return
 }
 
@@ -91,19 +101,19 @@ func (s *sAdminPost) Edit(ctx context.Context, in *adminin.PostEditInp) (err err
 
 	// 修改
 	if in.Id > 0 {
-		_, err = dao.AdminPost.Ctx(ctx).WherePri(in.Id).Data(in).Update()
+		_, err = s.Model(ctx).WherePri(in.Id).Data(in).Update()
 		return
 	}
 
 	// 新增
-	_, err = dao.AdminPost.Ctx(ctx).Data(in).OmitEmptyData().Insert()
+	_, err = s.Model(ctx).Data(in).OmitEmptyData().Insert()
 	return
 }
 
 // MaxSort 最大排序
 func (s *sAdminPost) MaxSort(ctx context.Context, in *adminin.PostMaxSortInp) (res *adminin.PostMaxSortModel, err error) {
 	if in.Id > 0 {
-		if err = dao.AdminPost.Ctx(ctx).WherePri(in.Id).OrderDesc(dao.AdminPost.Columns().Sort).Scan(&res); err != nil {
+		if err = s.Model(ctx).WherePri(in.Id).OrderDesc(dao.AdminPost.Columns().Sort).Scan(&res); err != nil {
 			err = gerror.Wrap(err, consts.ErrorORM)
 			return
 		}
@@ -118,13 +128,13 @@ func (s *sAdminPost) MaxSort(ctx context.Context, in *adminin.PostMaxSortInp) (r
 
 // View 获取指定岗位信息
 func (s *sAdminPost) View(ctx context.Context, in *adminin.PostViewInp) (res *adminin.PostViewModel, err error) {
-	err = dao.AdminPost.Ctx(ctx).WherePri(in.Id).Scan(&res)
+	err = s.Model(ctx).WherePri(in.Id).Scan(&res)
 	return
 }
 
 // List 获取列表
 func (s *sAdminPost) List(ctx context.Context, in *adminin.PostListInp) (list []*adminin.PostListModel, totalCount int, err error) {
-	mod := dao.AdminPost.Ctx(ctx)
+	mod := s.Model(ctx)
 	cols := dao.AdminPost.Columns()
 
 	// 访问路径
@@ -163,7 +173,7 @@ func (s *sAdminPost) List(ctx context.Context, in *adminin.PostListInp) (list []
 // Option 岗位选项
 func (s *sAdminPost) Option(ctx context.Context) (opts []*model.Option, err error) {
 	var list []*entity.AdminPost
-	if err = dao.AdminPost.Ctx(ctx).OrderAsc(dao.AdminPost.Columns().Sort).Scan(&list); err != nil {
+	if err = s.Model(ctx).OrderAsc(dao.AdminPost.Columns().Sort).Scan(&list); err != nil {
 		return nil, err
 	}
 
@@ -181,13 +191,14 @@ func (s *sAdminPost) Option(ctx context.Context) (opts []*model.Option, err erro
 // GetMemberByStartName 获取指定用户的第一岗位
 func (s *sAdminPost) GetMemberByStartName(ctx context.Context, memberId int64) (name string, err error) {
 	// 默认取第一岗位
-	postId, err := dao.AdminMemberPost.Ctx(ctx).Fields(dao.AdminMemberPost.Columns().PostId).Where(dao.AdminMemberPost.Columns().MemberId, memberId).Limit(1).Value()
+	// P3：按目标成员所属租户过滤关联，平台身份不受限（运维跨租户查看）
+	postId, err := handler.Model(dao.AdminMemberPost.Ctx(ctx)).Fields(dao.AdminMemberPost.Columns().PostId).Where(dao.AdminMemberPost.Columns().MemberId, memberId).Limit(1).Value()
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return
 	}
 
-	val, err := dao.AdminPost.Ctx(ctx).Fields(dao.AdminPost.Columns().Name).WherePri(postId.Int()).OrderDesc(dao.AdminPost.Columns().Id).Value()
+	val, err := s.Model(ctx).Fields(dao.AdminPost.Columns().Name).WherePri(postId.Int()).OrderDesc(dao.AdminPost.Columns().Id).Value()
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return
@@ -197,6 +208,6 @@ func (s *sAdminPost) GetMemberByStartName(ctx context.Context, memberId int64) (
 
 // Status 更新状态
 func (s *sAdminPost) Status(ctx context.Context, in *adminin.PostStatusInp) (err error) {
-	_, err = dao.AdminPost.Ctx(ctx).WherePri(in.Id).Data(dao.AdminPost.Columns().Status, in.Status).Update()
+	_, err = s.Model(ctx).WherePri(in.Id).Data(dao.AdminPost.Columns().Status, in.Status).Update()
 	return
 }

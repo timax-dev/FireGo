@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+
+	"hotgo/internal/library/contexts"
 	"strings"
 )
 
@@ -41,14 +43,18 @@ func (d *LocalDrive) Upload(ctx context.Context, file *ghttp.UploadFile) (fullPa
 		return
 	}
 
+	// 多租户 P3：本地驱动的简单上传自行拼接路径，不走 GenFullPath，
+	// 需同样插入 tenant/<租户ID>/ 分目录，否则本地存储的租户文件会混在同一目录。
+	tenantDir := "tenant/" + strconv.FormatInt(contexts.GetTenantId(ctx), 10) + "/"
+
 	// 包含静态文件夹的路径
-	fullDirPath := strings.Trim(sp.String(), "/") + "/" + config.LocalPath + nowDate
+	fullDirPath := strings.Trim(sp.String(), "/") + "/" + config.LocalPath + tenantDir + nowDate
 	fileName, err := file.Save(fullDirPath, true)
 	if err != nil {
 		return
 	}
 	// 不含静态文件夹的路径
-	fullPath = config.LocalPath + nowDate + "/" + fileName
+	fullPath = config.LocalPath + tenantDir + nowDate + "/" + fileName
 	return
 }
 
@@ -106,7 +112,7 @@ func (d *LocalDrive) UploadPart(ctx context.Context, in *UploadPartParams) (res 
 		}
 
 		// 合并文件
-		finalDirPath := GenFullPath(config.LocalPath, gfile.Ext(in.mp.Meta.Filename))
+		finalDirPath := GenFullPath(ctx, config.LocalPath, gfile.Ext(in.mp.Meta.Filename))
 		if err = MergePartFile(partFilePath, spStr+finalDirPath); err != nil {
 			err = gerror.Newf("合并分片文件出错:%v", err.Error())
 			return nil, err

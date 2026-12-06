@@ -44,7 +44,7 @@ func (d *UCloudDrive) Upload(ctx context.Context, file *ghttp.UploadFile) (fullP
 		return
 	}
 
-	fullPath = GenFullPath(config.UCloudPath, gfile.Ext(file.Filename))
+	fullPath = GenFullPath(ctx, config.UCloudPath, gfile.Ext(file.Filename))
 	err = client.IOPut(f2, fullPath, "")
 	return
 }

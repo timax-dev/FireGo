@@ -7,6 +7,7 @@ package sys
 
 import (
 	"context"
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
@@ -14,6 +15,8 @@ import (
 	"github.com/gogf/gf/v2/util/grand"
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
+	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/library/location"
 	"hotgo/internal/library/sms"
 	"hotgo/internal/model"
@@ -33,15 +36,20 @@ func init() {
 	service.RegisterSysSmsLog(NewSysSmsLog())
 }
 
+// Model 统一入口，读取按租户隔离、写入自动维护归属。
+func (s *sSysSmsLog) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	return handler.Model(dao.SysSmsLog.Ctx(ctx), option...)
+}
+
 // Delete 删除
 func (s *sSysSmsLog) Delete(ctx context.Context, in *sysin.SmsLogDeleteInp) (err error) {
-	_, err = dao.SysSmsLog.Ctx(ctx).WherePri(in.Id).Delete()
+	_, err = s.Model(ctx).WherePri(in.Id).Delete()
 	return
 }
 
 // View 获取指定字典类型信息
 func (s *sSysSmsLog) View(ctx context.Context, in *sysin.SmsLogViewInp) (res *sysin.SmsLogViewModel, err error) {
-	if err = dao.SysSmsLog.Ctx(ctx).WherePri(in.Id).Scan(&res); err != nil {
+	if err = s.Model(ctx).WherePri(in.Id).Scan(&res); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return
 	}
@@ -50,7 +58,7 @@ func (s *sSysSmsLog) View(ctx context.Context, in *sysin.SmsLogViewInp) (res *sy
 
 // List 获取列表
 func (s *sSysSmsLog) List(ctx context.Context, in *sysin.SmsLogListInp) (list []*sysin.SmsLogListModel, totalCount int, err error) {
-	mod := dao.SysSmsLog.Ctx(ctx)
+	mod := s.Model(ctx)
 	cols := dao.SysSmsLog.Columns()
 
 	if in.Mobile != "" {
@@ -103,7 +111,7 @@ func (s *sSysSmsLog) SendCode(ctx context.Context, in *sysin.SendCodeInp) (err e
 	}
 
 	var models *entity.SysSmsLog
-	if err = dao.SysSmsLog.Ctx(ctx).
+	if err = s.Model(ctx).
 		Where(dao.SysSmsLog.Columns().Event, in.Event).
 		Where(dao.SysSmsLog.Columns().Mobile, in.Mobile).
 		OrderDesc(dao.SysSmsLog.Columns().Id).
@@ -132,6 +140,8 @@ func (s *sSysSmsLog) SendCode(ctx context.Context, in *sysin.SendCodeInp) (err e
 	}
 
 	var data = new(entity.SysSmsLog)
+	// 实体整体写入不走 SaveTenant 字段白名单，显式固化租户归属
+	data.TenantId = contexts.GetTenantId(ctx)
 	data.Event = in.Event
 	data.Mobile = in.Mobile
 	data.Code = in.Code
@@ -140,7 +150,7 @@ func (s *sSysSmsLog) SendCode(ctx context.Context, in *sysin.SendCodeInp) (err e
 	data.CreatedAt = gtime.Now()
 	data.UpdatedAt = gtime.Now()
 
-	_, err = dao.SysSmsLog.Ctx(ctx).Data(data).OmitEmptyData().Insert()
+	_, err = s.Model(ctx).Data(data).OmitEmptyData().Insert()
 	return
 }
 
@@ -221,7 +231,7 @@ func (s *sSysSmsLog) AllowSend(ctx context.Context, models *entity.SysSmsLog, co
 
 // NowDayIpSendCount 当天IP累计发送次数
 func (s *sSysSmsLog) NowDayIpSendCount(ctx context.Context, event string) (count int, err error) {
-	return dao.SysSmsLog.Ctx(ctx).
+	return s.Model(ctx).
 		Where("ip", location.GetClientIp(ghttp.RequestFromCtx(ctx))).
 		Where("event", event).
 		WhereGTE("created_at", gtime.Now().Format("Y-m-d")).
@@ -247,7 +257,7 @@ func (s *sSysSmsLog) VerifyCode(ctx context.Context, in *sysin.VerifyCodeInp) (e
 
 	var models *entity.SysSmsLog
 	cols := dao.SysSmsLog.Columns()
-	if err = dao.SysSmsLog.Ctx(ctx).Where(cols.Event, in.Event).Where(cols.Mobile, in.Mobile).OrderDesc(cols.Id).Scan(&models); err != nil {
+	if err = s.Model(ctx).Where(cols.Event, in.Event).Where(cols.Mobile, in.Mobile).OrderDesc(cols.Id).Scan(&models); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return
 	}
@@ -275,12 +285,12 @@ func (s *sSysSmsLog) VerifyCode(ctx context.Context, in *sysin.VerifyCodeInp) (e
 	}
 
 	if models.Code != in.Code {
-		_, _ = dao.SysSmsLog.Ctx(ctx).WherePri(models.Id).Increment(cols.Times, 1)
+		_, _ = s.Model(ctx).WherePri(models.Id).Increment(cols.Times, 1)
 		err = gerror.New("验证码错误！")
 		return
 	}
 
-	_, err = dao.SysSmsLog.Ctx(ctx).WherePri(models.Id).Data(g.Map{
+	_, err = s.Model(ctx).WherePri(models.Id).Data(g.Map{
 		cols.Times:     models.Times + 1,
 		cols.Status:    consts.CodeStatusUsed,
 		cols.UpdatedAt: gtime.Now(),

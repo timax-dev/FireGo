@@ -18,6 +18,7 @@ import (
 	"github.com/gogf/gf/v2/util/gconv"
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/library/hgorm/hook"
 	"hotgo/internal/library/location"
@@ -160,6 +161,16 @@ func (s *sSysLoginLog) Push(ctx context.Context, in *sysin.LoginLogPushInp) {
 	models.ProvinceId = ipData.ProvinceCode
 	models.CityId = ipData.CityCode
 	models.Status = consts.StatusEnabled
+
+	// 多租户 P3：登录日志经队列落库，消费上下文没有登录身份，
+	// 归属必须在此按成员真实归属固化进载荷。登录失败时成员ID为0，落平台桶。
+	if models.MemberId > 0 {
+		if tr, e := hgorm.GetTenantRelation(ctx, models.MemberId); e == nil && tr != nil {
+			models.TenantId = tr.TenantId
+		} else {
+			g.Log().Debugf(ctx, "登录日志解析租户归属失败 memberId:%v err:%+v", models.MemberId, e)
+		}
+	}
 
 	if in.Err != nil {
 		models.Status = consts.StatusDisable

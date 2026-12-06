@@ -13,7 +13,6 @@ import (
 	"hotgo/addons/hgexample/service"
 	"hotgo/internal/dao"
 	"hotgo/internal/library/hgorm/handler"
-	"hotgo/internal/library/hgorm/hook"
 	"hotgo/internal/model/input/form"
 	"hotgo/utility/convert"
 	"hotgo/utility/excel"
@@ -36,14 +35,9 @@ func init() {
 }
 
 // Model 多租户功能演示ORM模型
+// 多租户过滤已由 handler.Model 默认开启，无需显式声明；
+// 如还需维护 created_by、member_id 等部门数据权限范围，可传 &handler.Option{FilterAuth: true}。
 func (s *sSysTenantOrder) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
-	if len(option) == 0 {
-		// 过滤多租户数据权限
-		option = append(option, &handler.Option{
-			FilterTenant: true,
-			//FilterAuth:   true, // 如果还需要维护created_by、member_id等部门数据权限范围可放开注释
-		})
-	}
 	return handler.Model(dao.AddonHgexampleTenantOrder.Ctx(ctx), option...)
 }
 
@@ -138,16 +132,16 @@ func (s *sSysTenantOrder) Edit(ctx context.Context, in *sysin.TenantOrderEditInp
 			if _, err = s.Model(ctx).
 				Fields(sysin.TenantOrderUpdateFields{}).
 				WherePri(in.Id).Data(in).
-				Hook(hook.SaveTenant). // 自动维护租户关系更新
 				Update(); err != nil {
 			}
 			return
 		}
 
 		// 新增
-		if _, err = dao.AddonHgexampleTenantOrder.Ctx(ctx).
+		// P3：SaveTenant 已由 handler.Model 统一挂载，此处不再显式 Hook——
+		// gf 的 Model.Hook 是覆盖语义，重复挂载会顶掉统一入口的兜底审计钩子。
+		if _, err = s.Model(ctx).
 			Fields(sysin.TenantOrderInsertFields{}).
-			Hook(hook.SaveTenant). // 自动维护租户关系更新
 			Data(in).
 			Insert(); err != nil {
 		}

@@ -41,7 +41,7 @@ func (d *MinioDrive) Upload(ctx context.Context, file *ghttp.UploadFile) (fullPa
 		return
 	}
 
-	fullPath = GenFullPath(config.MinioPath, gfile.Ext(file.Filename))
+	fullPath = GenFullPath(ctx, config.MinioPath, gfile.Ext(file.Filename))
 	if err = s3utils.CheckValidObjectName(fullPath); err != nil {
 		return
 	}

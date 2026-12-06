@@ -10,12 +10,17 @@ import (
 	"errors"
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
+	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/dict"
+	"hotgo/internal/library/hgorm/handler"
+	"hotgo/internal/library/tenantconf"
 	"hotgo/internal/model/input/sysin"
 	"hotgo/internal/service"
 
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/util/gconv"
 )
 
 type sSysDictData struct{}
@@ -28,9 +33,49 @@ func init() {
 	service.RegisterSysDictData(NewSysDictData())
 }
 
+// Model 统一入口，写入自动维护租户归属，读取自动限定本租户。
+func (s *sSysDictData) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	return handler.Model(dao.SysDictData.Ctx(ctx), option...)
+}
+
+// assertWritable 确认目标行属于当前身份可写范围。
+//
+// 租户不得直接修改或删除平台默认字典（否则会污染所有租户），
+// 需先新增本租户的字典项形成整类覆盖。这里显式报错而不是静默影响 0 行，
+// 避免调用方误以为保存成功。
+func (s *sSysDictData) assertWritable(ctx context.Context, id int64) error {
+	if contexts.Get(ctx).User == nil || contexts.IsCompanyDept(ctx) {
+		return nil
+	}
+	tenantId := contexts.GetTenantId(ctx)
+	if tenantId <= 0 {
+		return gerror.New("当前身份缺少租户信息，无法修改字典")
+	}
+	cols := dao.SysDictData.Columns()
+	// 用 One() 判存在：Value() 取到的 tenant_id=0 会被 gvar.IsEmpty 误判为“不存在”。
+	// 这里跳过自动租户过滤是为了区分「平台默认」与「他租户」并给出不同报错，
+	// 但必须显式带上租户范围条件（平台0 + 本租户），否则绕过审计会被 blockOnMissing 阻断。
+	// 语义不变：他租户行被排除→不存在或无权访问；平台行→提示先建本租户覆盖；本租户行→放行。
+	owner, err := s.Model(ctx, &handler.Option{FilterAuth: false, SkipFilterTenant: true}).
+		Fields(cols.TenantId).Where(cols.Id, id).WhereIn(cols.TenantId, []int64{0, tenantId}).One()
+	if err != nil {
+		return gerror.Wrap(err, consts.ErrorORM)
+	}
+	if owner.IsEmpty() {
+		return gerror.New("字典数据不存在或无权访问")
+	}
+	if owner[cols.TenantId].Int64() != tenantId {
+		return gerror.New("平台默认字典不支持租户直接修改，请先新增本租户的字典项")
+	}
+	return nil
+}
+
 // Delete 删除
 func (s *sSysDictData) Delete(ctx context.Context, in *sysin.DictDataDeleteInp) error {
-	_, err := dao.SysDictData.Ctx(ctx).Where("id", in.Id).Delete()
+	if err := s.assertWritable(ctx, gconv.Int64(in.Id)); err != nil {
+		return err
+	}
+	_, err := s.Model(ctx).Where("id", in.Id).Delete()
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return err
@@ -42,7 +87,10 @@ func (s *sSysDictData) Delete(ctx context.Context, in *sysin.DictDataDeleteInp) 
 func (s *sSysDictData) Edit(ctx context.Context, in *sysin.DictDataEditInp) (err error) {
 	// 修改
 	if in.Id > 0 {
-		_, err = dao.SysDictData.Ctx(ctx).Fields(sysin.DictDataUpdateFields{}).WherePri(in.Id).Data(in).Update()
+		if err = s.assertWritable(ctx, in.Id); err != nil {
+			return err
+		}
+		_, err = s.Model(ctx).Fields(sysin.DictDataUpdateFields{}).WherePri(in.Id).Data(in).Update()
 		if err != nil {
 			err = gerror.Wrap(err, consts.ErrorORM)
 			return err
@@ -61,7 +109,7 @@ func (s *sSysDictData) Edit(ctx context.Context, in *sysin.DictDataEditInp) (err
 		return gerror.Wrap(err, "类型选择无效，请检查")
 	}
 
-	_, err = dao.SysDictData.Ctx(ctx).Fields(sysin.DictDataInsertFields{}).Data(in).OmitEmptyData().Insert()
+	_, err = s.Model(ctx).Fields(sysin.DictDataInsertFields{}).Data(in).OmitEmptyData().Insert()
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return err
@@ -119,9 +167,15 @@ func (s *sSysDictData) List(ctx context.Context, in *sysin.DictDataListInp) (lis
 }
 
 // GetId 获取指定类型的ID
+// 同类型存在平台默认与租户覆盖时，优先取租户行。
 func (s *sSysDictData) GetId(ctx context.Context, t string) (id int64, err error) {
-	m := dao.SysDictType.Ctx(ctx).Fields(dao.SysDictType.Columns().Id).Where(dao.SysDictType.Columns().Type, t).Where(dao.SysDictType.Columns().Status, consts.StatusEnabled)
-	val, err := m.Value()
+	m, err := tenantconf.DictTypeModel(ctx)
+	if err != nil {
+		return 0, err
+	}
+	cols := dao.SysDictType.Columns()
+	val, err := m.Fields(cols.Id).Where(cols.Type, t).Where(cols.Status, consts.StatusEnabled).
+		OrderDesc(cols.TenantId).OrderDesc(cols.Id).Value()
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return 0, err
@@ -131,8 +185,12 @@ func (s *sSysDictData) GetId(ctx context.Context, t string) (id int64, err error
 
 // GetType 获取指定ID的类型标识
 func (s *sSysDictData) GetType(ctx context.Context, id int64) (types string, err error) {
-	m := dao.SysDictType.Ctx(ctx).Fields(dao.SysDictType.Columns().Type).Where(dao.SysDictType.Columns().Id, id).Where(dao.SysDictType.Columns().Status, consts.StatusEnabled)
-	val, err := m.Value()
+	m, err := tenantconf.DictTypeModel(ctx)
+	if err != nil {
+		return types, err
+	}
+	cols := dao.SysDictType.Columns()
+	val, err := m.Fields(cols.Type).Where(cols.Id, id).Where(cols.Status, consts.StatusEnabled).Value()
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return types, err
@@ -142,8 +200,13 @@ func (s *sSysDictData) GetType(ctx context.Context, id int64) (types string, err
 
 // GetTypes 获取指定ID的所有类型标识，包含下级
 func (s *sSysDictData) GetTypes(ctx context.Context, id int64) (types []string, err error) {
-	columns, err := dao.SysDictType.Ctx(ctx).Fields(dao.SysDictType.Columns().Type).
-		Where(dao.SysDictType.Columns().Id, id).WhereOr(dao.SysDictType.Columns().Pid, id).Where(dao.SysDictType.Columns().Status, consts.StatusEnabled).
+	m, err := tenantconf.DictTypeModel(ctx)
+	if err != nil {
+		return types, err
+	}
+	cols := dao.SysDictType.Columns()
+	columns, err := m.Fields(cols.Type).
+		Where(cols.Id, id).WhereOr(cols.Pid, id).Where(cols.Status, consts.StatusEnabled).
 		Array()
 	types = g.NewVar(columns).Strings()
 	return
@@ -160,7 +223,11 @@ func (s *sSysDictData) Select(ctx context.Context, in *sysin.DataSelectInp) (lis
 		return nil, err
 	}
 
-	mod := dao.SysDictData.Ctx(ctx).Where("type", in.Type)
+	mod, err := tenantconf.DictDataModel(ctx)
+	if err != nil {
+		return nil, err
+	}
+	mod = mod.Where("type", in.Type)
 	if err = mod.Order("sort asc,id desc").Scan(&list); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return

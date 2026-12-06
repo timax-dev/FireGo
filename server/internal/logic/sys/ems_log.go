@@ -12,6 +12,7 @@ import (
 	"hotgo/internal/dao"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/ems"
+	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/library/location"
 	"hotgo/internal/model"
 	"hotgo/internal/model/entity"
@@ -23,6 +24,7 @@ import (
 	"hotgo/utility/validate"
 	"time"
 
+	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
@@ -42,9 +44,14 @@ func init() {
 	service.RegisterSysEmsLog(NewSysEmsLog())
 }
 
+// Model 统一入口，读取按租户隔离、写入自动维护归属。
+func (s *sSysEmsLog) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	return handler.Model(dao.SysEmsLog.Ctx(ctx), option...)
+}
+
 // Delete 删除
 func (s *sSysEmsLog) Delete(ctx context.Context, in *sysin.EmsLogDeleteInp) (err error) {
-	_, err = dao.SysEmsLog.Ctx(ctx).Where("id", in.Id).Delete()
+	_, err = s.Model(ctx).Where("id", in.Id).Delete()
 	return
 }
 
@@ -57,12 +64,12 @@ func (s *sSysEmsLog) Edit(ctx context.Context, in *sysin.EmsLogEditInp) (err err
 
 	// 修改
 	if in.Id > 0 {
-		_, err = dao.SysEmsLog.Ctx(ctx).Where("id", in.Id).Data(in).Update()
+		_, err = s.Model(ctx).Where("id", in.Id).Data(in).Update()
 		return
 	}
 
 	// 新增
-	_, err = dao.SysEmsLog.Ctx(ctx).Data(in).OmitEmptyData().Insert()
+	_, err = s.Model(ctx).Data(in).OmitEmptyData().Insert()
 	return
 }
 
@@ -84,19 +91,19 @@ func (s *sSysEmsLog) Status(ctx context.Context, in *sysin.EmsLogStatusInp) (err
 	}
 
 	// 修改
-	_, err = dao.SysEmsLog.Ctx(ctx).Where("id", in.Id).Data("status", in.Status).Update()
+	_, err = s.Model(ctx).Where("id", in.Id).Data("status", in.Status).Update()
 	return
 }
 
 // View 获取指定字典类型信息
 func (s *sSysEmsLog) View(ctx context.Context, in *sysin.EmsLogViewInp) (res *sysin.EmsLogViewModel, err error) {
-	err = dao.SysEmsLog.Ctx(ctx).Where("id", in.Id).Scan(&res)
+	err = s.Model(ctx).Where("id", in.Id).Scan(&res)
 	return
 }
 
 // List 获取列表
 func (s *sSysEmsLog) List(ctx context.Context, in *sysin.EmsLogListInp) (list []*sysin.EmsLogListModel, totalCount int, err error) {
-	mod := dao.SysEmsLog.Ctx(ctx)
+	mod := s.Model(ctx)
 
 	if in.Status > 0 {
 		mod = mod.Where("status", in.Status)
@@ -119,7 +126,7 @@ func (s *sSysEmsLog) List(ctx context.Context, in *sysin.EmsLogListInp) (list []
 // Send 发送邮件
 func (s *sSysEmsLog) Send(ctx context.Context, in *sysin.SendEmsInp) (err error) {
 	var models *entity.SysEmsLog
-	if err = dao.SysEmsLog.Ctx(ctx).
+	if err = s.Model(ctx).
 		Where("event", in.Event).
 		Where("email", in.Email).
 		OrderDesc(dao.SysEmsLog.Columns().Id).
@@ -186,6 +193,8 @@ func (s *sSysEmsLog) Send(ctx context.Context, in *sysin.SendEmsInp) (err error)
 	}
 
 	var data = new(entity.SysEmsLog)
+	// 实体整体写入不走 SaveTenant 字段白名单，显式固化租户归属
+	data.TenantId = contexts.GetTenantId(ctx)
 	data.Event = in.Event
 	data.Email = in.Email
 	data.Content = in.Content
@@ -195,7 +204,7 @@ func (s *sSysEmsLog) Send(ctx context.Context, in *sysin.SendEmsInp) (err error)
 	data.CreatedAt = gtime.Now()
 	data.UpdatedAt = gtime.Now()
 
-	_, err = dao.SysEmsLog.Ctx(ctx).Data(data).OmitEmptyData().Insert()
+	_, err = s.Model(ctx).Data(data).OmitEmptyData().Insert()
 	return
 }
 
@@ -355,7 +364,7 @@ func (s *sSysEmsLog) AllowSend(ctx context.Context, models *entity.SysEmsLog, co
 
 // NowDayIpSendCount 当天IP累计发送次数
 func (s *sSysEmsLog) NowDayIpSendCount(ctx context.Context, event string) (count int, err error) {
-	return dao.SysEmsLog.Ctx(ctx).
+	return s.Model(ctx).
 		Where("ip", location.GetClientIp(ghttp.RequestFromCtx(ctx))).
 		Where("event", event).
 		WhereGTE("created_at", gtime.Now().Format("Y-m-d")).
@@ -384,7 +393,7 @@ func (s *sSysEmsLog) VerifyCode(ctx context.Context, in *sysin.VerifyEmsCodeInp)
 	}
 
 	var models *entity.SysEmsLog
-	if err = dao.SysEmsLog.Ctx(ctx).
+	if err = s.Model(ctx).
 		Where(dao.SysEmsLog.Columns().Event, in.Event).
 		Where(dao.SysEmsLog.Columns().Email, in.Email).
 		OrderDesc(dao.SysEmsLog.Columns().Id).
@@ -416,12 +425,12 @@ func (s *sSysEmsLog) VerifyCode(ctx context.Context, in *sysin.VerifyEmsCodeInp)
 	}
 
 	if models.Code != in.Code {
-		_, _ = dao.SysEmsLog.Ctx(ctx).Where(dao.SysEmsLog.Columns().Id, models.Id).Increment(dao.SysEmsLog.Columns().Times, 1)
+		_, _ = s.Model(ctx).Where(dao.SysEmsLog.Columns().Id, models.Id).Increment(dao.SysEmsLog.Columns().Times, 1)
 		err = gerror.New("验证码错误！")
 		return
 	}
 
-	_, err = dao.SysEmsLog.Ctx(ctx).Where(dao.SysEmsLog.Columns().Id, models.Id).Data(g.Map{
+	_, err = s.Model(ctx).Where(dao.SysEmsLog.Columns().Id, models.Id).Data(g.Map{
 		dao.SysEmsLog.Columns().Times:     models.Times + 1,
 		dao.SysEmsLog.Columns().Status:    consts.CodeStatusUsed,
 		dao.SysEmsLog.Columns().UpdatedAt: gtime.Now(),
