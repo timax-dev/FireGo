@@ -1,0 +1,127 @@
+# G-03 迁移入口与全新环境安装证据
+日期: 2026-12-07 07:46
+任务: G-03（合并 P1～P4 迁移进种子 SQL 或增加迁移执行器）
+用户决策: 路线「两者都做」；MySQL 验收「PG 实跑 + MySQL 静态核对」
+
+## 0. 问题复现（KR1 高风险项确证）
+用当前未含租户改造的 hotgo-pg.sql 导入全新空库 hotgo_g03：
+  导入 exit 0，ERROR 行数 0
+  tables=43
+  hg_sys_tenant 存在=0
+  hg_admin_member.tenant_id 存在=0
+结论：全新环境按原文档安装后，多租户功能完全不可用（缺表、缺字段、缺菜单）。
+
+## 1. 实现内容
+
+### 1.1 迁移执行器 server/internal/library/migrate/migrate.go
+- 版本追踪表 hg_sys_migration(name, checksum, applied_at)，平台级元数据无 tenant_id
+- 方言识别取 g.DB().GetConfig().Type，兜底解析 link 前缀
+- 按 _pgsql/_mysql 后缀过滤，按文件名升序执行（p1_ -> p4_）
+- 已应用跳过；checksum 变更仅告警不重跑（避免覆盖生产数据）
+- 任一脚本失败即中断并返回错误，不记录版本，避免半应用被误判完成
+- 刻意不经 hgorm/handler.Model：迁移须早于业务表结构就绪，且版本表无租户归属
+
+方言差异处理（关键）：
+- PostgreSQL：整份文件一次 Exec，保留 DO $$ ... $$ 块完整性（块内含分号）；外层事务原子生效
+- MySQL：按 DELIMITER 指令切分逐条执行。DELIMITER 是客户端指令、服务端不识别；
+  脚本用存储过程实现幂等加列，过程体内含分号。DDL 隐式提交无法回滚。
+
+### 1.2 引导接入 server/internal/global/init.go
+位置：cache.SetAdapter 之后、service.SysConfig().InitConfig 之前。
+理由：InitConfig / LoadSuperAdmin 会读 hg_sys_config、hg_admin_member，
+全新环境的租户字段与租户主数据表由迁移建立，缺失会导致启动即失败。
+失败处理：g.Log().Fatalf 中止启动（结构不完整时继续运行会产生诡异错误）。
+
+### 1.3 配置 migration.switch / migration.path
+已同步 config.yaml 与 config.example.yaml（后者入库，前者被 gitignore）。
+默认 switch=true 保证全新安装可用；生产可置 false 由 DBA 控变。
+
+### 1.4 种子合并 server/storage/data/merge_tenant_seed.py
+在种子末尾维护带标记的「多租户结构段」，内容为对应方言迁移原文按序拼接。
+- 不改写种子原有 43 张表定义，避免手工改 31 张表的回归风险
+- 种子全部 CREATE TABLE IF NOT EXISTS 且 INSERT 均显式列名，故追加段安全
+- 段内保留 DELIMITER（MySQL）/ DO $$（PG）原文，由各自客户端正确解析
+- 按标记整段替换，可重复运行不累积
+
+合并结果：
+  hotgo-pg.sql: 774560 -> 803098 字节
+  hotgo.sql:    733541 -> 763979 字节
+  幂等复核：再次运行字节数与 md5 均不变
+
+## 2. PostgreSQL 实跑验证（31 项断言全绿，0 失败 0 跳过）
+
+### 2.1 可重复自举测试 TestFreshInstallPg（F01～F13，16 条断言）
+自建一次性库 hotgo_g03_verify -> 导入合并种子 -> 断言 -> 自动清理
+
+  [PASS] F01 一次性验证库建立
+  [PASS] F02 合并种子整份导入成功（验证 lib/pq 多语句支持）
+  [PASS] F03 仅种子即含租户主数据表
+  [PASS] F04 仅种子即含 28 张租户归属表          表数=28（与开发库基线一致）
+  [PASS] F05 租户管理菜单与开通/续期按钮齐全
+  [PASS] F06 种子存量归属已回填                  租户=1 已归属成员=4
+  [PASS] F07 租户时间列为 timestamptz            列数=3
+  [PASS] F08 仅种子阶段尚无版本表
+  [PASS] F09 方言识别为 pgsql
+  [PASS] F10 版本表记录 6 份 pgsql 脚本          applied=6
+  [PASS] F11_cols    叠加执行后 cols 不变        28 -> 28
+  [PASS] F11_tenants 叠加执行后 tenants 不变     1 -> 1
+  [PASS] F11_members 叠加执行后 members 不变     7 -> 7
+  [PASS] F11_menus   叠加执行后 menus 不变       193 -> 193
+  [PASS] F12 表数仅增版本表(+1)                  44 -> 45
+  [PASS] F13 重复启动幂等，版本记录不变          6 -> 6
+
+### 2.2 首次「旧种子 + 执行器补齐」路径验证（P01～P18，18 项全绿）
+在 hotgo_g03（未合并种子导入）上执行 migrate.Run：
+  租户主数据表建立、8 张关键表 tenant_id 建立、版本表 6 条、
+  菜单与 2 按钮建立、种子成员 7 完好、timestamptz 3 列、
+  重复执行幂等、存量 tenant 部门回填为租户 1、已归属成员 4。
+该路径证明存量库升级可用；库已按要求清理。
+
+### 2.3 仅种子路径独立核对（hotgo_g03_seed，不跑执行器）
+  tables=44  hg_sys_tenant=1  含tenant_id的表数=28
+  租户管理菜单=1  开通续期按钮=2  租户主数据=1
+  成员总数=7 已归属租户=4  timestamptz列=3  版本表=0
+结论：仅导入种子即达 DoD-1「可安装」。
+
+## 3. MySQL 静态核对（用户已同意降级验收，未实跑）
+
+### 3.1 切分语法断言 S01～S09（9 项全绿）
+  S01 普通分号切分  S02 DELIMITER 不产出语句  S03 过程体内分号不切分且 END 完整
+  S04 单引号内分号  S05 成对单引号转义        S06 反引号内分号
+  S07 注释与空行    S08 末尾无分号残余        S09 分隔符恢复后继续切分
+
+### 3.2 真实脚本核对 M1～M6（6 项全绿）
+  M1 p1_multi_tenant_mysql.sql      语句数=17 过程数=2
+  M2 p1_tenant_menu_mysql.sql       语句数=10 过程数=0
+  M3 p2_tenant_columns_mysql.sql    语句数=46 过程数=2
+  M4 p3_tenant_columns_mysql.sql    语句数=60 过程数=4
+  M5 p3_tenant_open_menu_mysql.sql  语句数=4  过程数=1
+  M6 p4_serve_log_tenant_mysql.sql  语句数=8  过程数=2
+每份均断言：无 DELIMITER 残留、CREATE PROCEDURE 与 END 同条完整、无空语句。
+
+### 3.3 过程中发现并修复的真实缺陷
+SplitStatements 命中分隔符时误将首个字符写入缓冲，
+导致 "$$" 残留一个 "$"、过程体尾部变成 "END$"，MySQL 安装必然语法报错。
+由 S03 与 M1/M3/M4/M5/M6 共同暴露，已修正为分隔符全部丢弃。
+这是 MySQL 无法实跑情况下单元测试的核心价值体现。
+
+## 4. 全量回归与环境安全
+全量断言: 250 项全绿，0 失败（原 219 + migrate 包 31）
+  go test hgorm/... casbin/... tenantconf/... hggen/views/ migrate/ -count=1  → exit 0
+  go test storager/ -run TestTenantAttachmentPath -count=1                    → exit 0
+
+一次性验证库已全部清理，实例仅剩开发库 hotgo。
+开发库基线完全未变：
+  member=7 tenant=1 casbin=344 config=109 dict_data=86 order=1
+  hg_sys_migration 表=0（开发库尚未经历执行器，下次启动会幂等应用）
+运行实例 HTTP 200 健康（仍为 G-01 二进制，未重启）。
+
+## 5. 结论与遗留
+G-03 达成 DoD-1「可安装」的 PostgreSQL 侧全部要求，两条路径均验证通过。
+
+遗留（需后续补做，不静默跳过）：
+1. MySQL 全新安装未实跑。切分逻辑与 6 份脚本已静态核对通过，但服务端实际执行
+   （存储过程创建、CALL、幂等守卫）未验证。上线前需在有 MySQL 8 的环境补一次。
+2. 开发库尚未经历执行器。下次重启会幂等应用 6 份脚本并建立版本表，
+   该场景已由 F11/F12（已含结构 + 执行器叠加）覆盖。
+3. 运行实例仍是 G-01 二进制，未包含执行器；需重新编译重启才生效。
