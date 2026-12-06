@@ -355,7 +355,7 @@ type (
 	}
 	ISysServeLog interface {
 		// Model 服务日志Orm模型
-		Model(ctx context.Context) *gdb.Model
+		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
 		// List 获取服务日志列表
 		List(ctx context.Context, in *sysin.ServeLogListInp) (list []*sysin.ServeLogListModel, totalCount int, err error)
 		// Export 导出服务日志
@@ -403,6 +403,26 @@ type (
 		// Option 获取测试分类选项
 		Option(ctx context.Context) (opts []*model.Option, err error)
 	}
+	ISysTenant interface {
+		// List 获取租户列表
+		List(ctx context.Context, in *sysin.TenantListInp) (list []*sysin.TenantListModel, totalCount int, err error)
+		// View 获取指定租户信息
+		View(ctx context.Context, in *sysin.TenantViewInp) (res *sysin.TenantViewModel, err error)
+		// Edit 修改/新增租户
+		Edit(ctx context.Context, in *sysin.TenantEditInp) (err error)
+		// Delete 删除租户
+		Delete(ctx context.Context, in *sysin.TenantDeleteInp) (err error)
+		// Status 更新租户状态
+		Status(ctx context.Context, in *sysin.TenantStatusInp) (err error)
+		// Export 导出租户
+		Export(ctx context.Context, in *sysin.TenantListInp) (err error)
+		// Open 开通租户（编排租户主数据/根部门/管理员角色/菜单授权/负责人账号，单事务）
+		Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sysin.TenantOpenModel, err error)
+		// Renew 租户续期
+		Renew(ctx context.Context, in *sysin.TenantRenewInp) (res *sysin.TenantRenewModel, err error)
+		// Info 获取本租户信息（租户端只读，租户ID 由上下文解析，不接受客户端传入）
+		Info(ctx context.Context) (res *sysin.TenantInfoModel, err error)
+	}
 )
 
 var (
@@ -427,6 +447,7 @@ var (
 	localSysServeLog       ISysServeLog
 	localSysSmsLog         ISysSmsLog
 	localSysTestCategory   ISysTestCategory
+	localSysTenant         ISysTenant
 )
 
 func SysAddons() ISysAddons {
@@ -658,4 +679,15 @@ func SysTestCategory() ISysTestCategory {
 
 func RegisterSysTestCategory(i ISysTestCategory) {
 	localSysTestCategory = i
+}
+
+func SysTenant() ISysTenant {
+	if localSysTenant == nil {
+		panic("implement not found for interface ISysTenant, forgot register?")
+	}
+	return localSysTenant
+}
+
+func RegisterSysTenant(i ISysTenant) {
+	localSysTenant = i
 }

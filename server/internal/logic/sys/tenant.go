@@ -1,0 +1,450 @@
+// Package sys
+// @Link  https://github.com/bufanyun/hotgo
+// @Copyright  Copyright (c) 2024 HotGo CLI
+// @Author  Ms <133814250@qq.com>
+// @License  https://github.com/bufanyun/hotgo/blob/master/LICENSE
+package sys
+
+import (
+	"context"
+	"fmt"
+	"hotgo/internal/consts"
+	"hotgo/internal/dao"
+	"hotgo/internal/library/casbin"
+	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/hgorm"
+	"hotgo/internal/library/hgorm/handler"
+	"hotgo/internal/model/entity"
+	"hotgo/internal/model/input/adminin"
+	"hotgo/internal/model/input/form"
+	"hotgo/internal/model/input/sysin"
+	"hotgo/internal/service"
+	"hotgo/utility/convert"
+	"hotgo/utility/excel"
+	"hotgo/utility/tree"
+
+	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/os/gctx"
+	"github.com/gogf/gf/v2/util/gconv"
+)
+
+type sSysTenant struct{}
+
+func NewSysTenant() *sSysTenant {
+	return &sSysTenant{}
+}
+
+func init() {
+	service.RegisterSysTenant(NewSysTenant())
+}
+
+// Model 租户主数据ORM模型。
+// 租户主数据为平台级数据，本身不含 tenant_id，仅平台角色可访问（由路由 + casbin 菜单权限控制），
+// 因此显式跳过多租户过滤与数据权限过滤；统一经 handler.Model 入口。
+func (s *sSysTenant) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	if len(option) == 0 {
+		option = append(option, &handler.Option{SkipFilterTenant: true})
+	}
+	return handler.Model(dao.SysTenant.Ctx(ctx), option...)
+}
+
+// List 获取租户列表
+func (s *sSysTenant) List(ctx context.Context, in *sysin.TenantListInp) (list []*sysin.TenantListModel, totalCount int, err error) {
+	mod := s.Model(ctx)
+	cols := dao.SysTenant.Columns()
+
+	if in.Name != "" {
+		mod = mod.WhereLike(cols.Name, "%"+in.Name+"%")
+	}
+
+	if in.Code != "" {
+		mod = mod.WhereLike(cols.Code, "%"+in.Code+"%")
+	}
+
+	if in.Status > 0 {
+		mod = mod.Where(cols.Status, in.Status)
+	}
+
+	if len(in.CreatedAt) == 2 {
+		mod = mod.WhereBetween(cols.CreatedAt, in.CreatedAt[0], in.CreatedAt[1])
+	}
+
+	// 到期区间筛选。不限期租户 expire_at IS NULL，不会被区间命中（符合筛选语义）。
+	if len(in.ExpireAt) == 2 {
+		mod = mod.WhereBetween(cols.ExpireAt, in.ExpireAt[0], in.ExpireAt[1])
+	}
+
+	totalCount, err = mod.Count()
+	if err != nil {
+		err = gerror.Wrap(err, "获取租户列表失败！")
+		return
+	}
+
+	if totalCount == 0 {
+		return
+	}
+
+	err = mod.Page(in.Page, in.PerPage).OrderDesc(cols.Id).Scan(&list)
+	return
+}
+
+// View 获取指定租户信息
+func (s *sSysTenant) View(ctx context.Context, in *sysin.TenantViewInp) (res *sysin.TenantViewModel, err error) {
+	if err = s.Model(ctx).WherePri(in.Id).Scan(&res); err != nil {
+		err = gerror.Wrap(err, "获取租户信息失败，请稍后重试！")
+		return
+	}
+	return
+}
+
+// Info 获取本租户信息（租户端只读）。
+// 租户ID 一律以 contexts.GetTenantId(ctx) 为准，忽略任何客户端传入，杜绝越权读取他租户。
+// hg_sys_tenant 为平台主数据（无 tenant_id 列），复用 SkipFilterTenant 的 Model 并显式 WherePri(本租户)；
+// 该表不含 tenant_id，兜底审计不会命中，阻断态下亦可正常读取。
+// 平台身份（tenant_id<=0）无所属租户，返回 IsPlatform=true。
+func (s *sSysTenant) Info(ctx context.Context) (res *sysin.TenantInfoModel, err error) {
+	tenantId := contexts.GetTenantId(ctx)
+	if tenantId <= 0 {
+		return &sysin.TenantInfoModel{IsPlatform: true}, nil
+	}
+	if err = s.Model(ctx).WherePri(tenantId).Scan(&res); err != nil {
+		err = gerror.Wrap(err, "获取本租户信息失败，请稍后重试！")
+		return
+	}
+	if res == nil {
+		err = gerror.New("租户不存在或已被删除！")
+		return
+	}
+	return
+}
+
+// Edit 修改/新增租户
+func (s *sSysTenant) Edit(ctx context.Context, in *sysin.TenantEditInp) (err error) {
+	cols := dao.SysTenant.Columns()
+
+	// 编码唯一性
+	if err = hgorm.IsUnique(ctx, &dao.SysTenant, g.Map{cols.Code: in.Code}, "租户编码已存在，请换一个", in.Id); err != nil {
+		return
+	}
+
+	// 修改
+	if in.Id > 0 {
+		_, err = s.Model(ctx).Fields(sysin.TenantUpdateFields{}).WherePri(in.Id).Data(in).Update()
+		return
+	}
+
+	// 新增
+	_, err = s.Model(ctx).Fields(sysin.TenantInsertFields{}).Data(in).OmitEmptyData().Insert()
+	return
+}
+
+// Delete 删除租户
+func (s *sSysTenant) Delete(ctx context.Context, in *sysin.TenantDeleteInp) (err error) {
+	// 仍存在关联用户时禁止删除，避免产生孤儿数据
+	count, err := dao.AdminMember.Ctx(ctx).Where(dao.AdminMember.Columns().TenantId, in.Id).Count()
+	if err != nil {
+		return gerror.Wrap(err, consts.ErrorORM)
+	}
+	if count > 0 {
+		return gerror.New("该租户下仍有用户，请先解除关联后再删除")
+	}
+
+	if _, err = s.Model(ctx).WherePri(in.Id).Delete(); err != nil {
+		err = gerror.Wrap(err, "删除租户失败，请稍后重试！")
+		return
+	}
+	return
+}
+
+// Status 更新租户状态
+func (s *sSysTenant) Status(ctx context.Context, in *sysin.TenantStatusInp) (err error) {
+	_, err = s.Model(ctx).WherePri(in.Id).Data(dao.SysTenant.Columns().Status, in.Status).Update()
+	return
+}
+
+// Export 导出租户
+func (s *sSysTenant) Export(ctx context.Context, in *sysin.TenantListInp) (err error) {
+	list, totalCount, err := s.List(ctx, in)
+	if err != nil {
+		return
+	}
+
+	tags, err := convert.GetEntityDescTags(sysin.TenantExportModel{})
+	if err != nil {
+		return
+	}
+
+	var (
+		fileName  = "导出租户-" + gctx.CtxId(ctx)
+		sheetName = fmt.Sprintf("索引条件共%v行,共%v页,当前导出是第%v页,本页共%v行", totalCount, form.CalPageCount(totalCount, in.PerPage), in.Page, len(list))
+		exports   []sysin.TenantExportModel
+	)
+
+	if err = gconv.Scan(list, &exports); err != nil {
+		return
+	}
+
+	err = excel.ExportByStructs(ctx, tags, exports, fileName, sheetName)
+	return
+}
+
+// Open 开通租户：单事务编排「租户主数据 + 根部门 + 管理员角色 + 菜单授权 + 负责人账号」。
+//
+// 与 Edit 的分工：Edit 只维护租户主数据行（历史回填/改资料），Open 交付一个可登录的租户。
+// 仅平台超管可执行，原因有二：
+//  1. 开通必然跨租户写入（新 tenant_id 下的部门/角色/成员），平台身份下 SaveTenant 不重写归属，
+//     必须显式赋值，属平台代租户写入；
+//  2. 负责人账号复用 AdminMember().Edit()，其 VerifyRoleId 对非超管会按租户过滤裁剪角色，
+//     看不到刚建的新租户角色。
+//
+// 任一步失败整体回滚（gf 嵌套事务走保存点，内层 Edit 的事务不会独立提交）。
+func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sysin.TenantOpenModel, err error) {
+	if !service.AdminMember().VerifySuperId(ctx, contexts.GetUserId(ctx)) {
+		return nil, gerror.New("开通租户仅限平台超管操作")
+	}
+
+	cols := dao.SysTenant.Columns()
+	if err = hgorm.IsUnique(ctx, &dao.SysTenant, g.Map{cols.Code: in.Code}, "租户编码已存在，请换一个", 0); err != nil {
+		return nil, err
+	}
+
+	// 用户名全局预检：hg_admin_member 的唯一索引是 (tenant_id, username)，租户内唯一即可，
+	// 但登录按 username 跨租户定位账号（site.go 登录路径），重名会造成登录歧义。
+	// 故开通时按全局口径预检。平台身份不受租户过滤与审计限制，此处显式跳过过滤以取得全局视角。
+	exist, err := handler.Model(dao.AdminMember.Ctx(ctx), &handler.Option{SkipFilterTenant: true, FilterAuth: false}).
+		Where(dao.AdminMember.Columns().Username, in.Username).Exist()
+	if err != nil {
+		return nil, gerror.Wrap(err, consts.ErrorORM)
+	}
+	if exist {
+		return nil, gerror.New("负责人用户名已被占用（含其他租户），请换一个")
+	}
+
+	// 菜单授权范围：显式 menuIds 优先，否则从模板角色复制；都没有则不授权（最小权限）。
+	menuIds, err := s.resolveOpenMenuIds(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+
+	res = new(sysin.TenantOpenModel)
+	res.MenuIds = menuIds
+
+	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		// 1. 租户主数据
+		tenantId, err := s.Model(ctx).Data(g.Map{
+			cols.Name:      in.Name,
+			cols.Code:      in.Code,
+			cols.Status:    consts.TenantStatusEnabled,
+			cols.ExpireAt:  in.ExpireAt,
+			cols.PackageId: in.PackageId,
+			cols.Domain:    in.Domain,
+			cols.Remark:    in.Remark,
+		}).OmitEmptyData().InsertAndGetId()
+		if err != nil {
+			return gerror.Wrap(err, "开通租户失败：写入租户主数据出错")
+		}
+		res.TenantId = tenantId
+
+		// 2. 根部门（type=tenant），归属显式指向新租户
+		deptPid := in.DeptPid
+		if deptPid <= 0 {
+			deptPid, err = s.platformRootDeptId(ctx)
+			if err != nil {
+				return err
+			}
+		}
+		deptCols := dao.AdminDept.Columns()
+		pid, level, tr, err := hgorm.AutoUpdateTree(ctx, &dao.AdminDept, 0, deptPid)
+		if err != nil {
+			return gerror.Wrap(err, "开通租户失败：生成部门关系树出错")
+		}
+		deptId, err := handler.Model(dao.AdminDept.Ctx(ctx), &handler.Option{FilterAuth: false}).Data(g.Map{
+			deptCols.Pid:      pid,
+			deptCols.Name:     in.DeptName,
+			deptCols.Type:     consts.DeptTypeTenant,
+			deptCols.Level:    level,
+			deptCols.Tree:     tr,
+			deptCols.Status:   consts.StatusEnabled,
+			deptCols.TenantId: tenantId,
+		}).OmitEmptyData().InsertAndGetId()
+		if err != nil {
+			return gerror.Wrap(err, "开通租户失败：创建根部门出错")
+		}
+		res.DeptId = deptId
+
+		// 3. 租户管理员角色。RoleInsertFields 白名单不含 tenant_id，无法复用 AdminRole().Edit()
+		//    （会落平台归属），故经统一入口显式赋归属。
+		//    pid=0：租户内自治根角色，不挂平台角色下，避免跨租户角色血缘。
+		roleCols := dao.AdminRole.Columns()
+		rolePid, roleLevel, roleTree, err := hgorm.GenSubTree(ctx, &dao.AdminRole, 0)
+		if err != nil {
+			return gerror.Wrap(err, "开通租户失败：生成角色关系树出错")
+		}
+		roleId, err := handler.Model(dao.AdminRole.Ctx(ctx), &handler.Option{FilterAuth: false}).Data(g.Map{
+			roleCols.Pid:       rolePid,
+			roleCols.Name:      in.RoleName,
+			roleCols.Key:       in.RoleKey,
+			roleCols.Level:     roleLevel,
+			roleCols.Tree:      roleTree,
+			roleCols.DataScope: consts.RoleDataSelfAndAllSub,
+			roleCols.Status:    consts.StatusEnabled,
+			roleCols.TenantId:  tenantId,
+		}).OmitEmptyData().InsertAndGetId()
+		if err != nil {
+			return gerror.Wrap(err, "开通租户失败：创建管理员角色出错")
+		}
+		res.RoleId = roleId
+
+		// 4. 菜单授权（hg_admin_role_menu 无 tenant_id，属平台定义表）
+		if len(menuIds) > 0 {
+			list := make(g.List, 0, len(menuIds))
+			for _, v := range menuIds {
+				list = append(list, g.Map{"role_id": roleId, "menu_id": v})
+			}
+			if _, err = handler.Model(dao.AdminRoleMenu.Ctx(ctx)).Data(list).OmitEmptyData().Insert(); err != nil {
+				return gerror.Wrap(err, "开通租户失败：授予菜单权限出错")
+			}
+		}
+
+		// 5. 负责人账号：复用成员 Edit，归属自动按目标部门推导（已被 M01～M03 覆盖），
+		//    密码盐/邀请码/关系树/头像均由其统一处理。内层事务走保存点，随外层一并回滚。
+		memberInp := &adminin.MemberEditInp{
+			Username: in.Username,
+			Password: in.Password,
+			RealName: in.RealName,
+			Mobile:   in.Mobile,
+			DeptId:   deptId,
+			RoleId:   roleId,
+			Status:   consts.StatusEnabled,
+		}
+		if err = service.AdminMember().Edit(ctx, memberInp); err != nil {
+			return gerror.Wrap(err, "开通租户失败：创建负责人账号出错")
+		}
+		res.MemberId = memberInp.Id
+		if res.MemberId <= 0 {
+			// Edit 新增分支不一定回填 Id，按用户名回查（本事务内可见）
+			id, e := handler.Model(dao.AdminMember.Ctx(ctx), &handler.Option{FilterAuth: false}).
+				Fields(dao.AdminMember.Columns().Id).Where(dao.AdminMember.Columns().Username, in.Username).Value()
+			if e != nil {
+				return gerror.Wrap(e, "开通租户失败：回查负责人账号出错")
+			}
+			res.MemberId = id.Int64()
+		}
+		if res.MemberId <= 0 {
+			return gerror.New("开通租户失败：负责人账号未创建成功")
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// 权限刷新放在事务提交后，与 AdminRole().Edit() 口径一致
+	if len(menuIds) > 0 {
+		if err = casbin.Refresh(ctx); err != nil {
+			return nil, gerror.Wrap(err, "租户已开通，但权限刷新失败，请稍后在角色管理中重新保存或联系管理员")
+		}
+	}
+	return res, nil
+}
+
+// resolveOpenMenuIds 解析开通时的菜单授权范围，并剔除平台专属菜单。
+//
+// 安全约束：租户角色不得获得租户管理菜单。SysTenant.Model 显式跳过租户过滤（主数据为平台级），
+// 一旦租户角色拿到 /tenant/* 权限，即可读写全部租户，故在此强制排除该子树。
+func (s *sSysTenant) resolveOpenMenuIds(ctx context.Context, in *sysin.TenantOpenInp) (ids []int64, err error) {
+	if len(in.MenuIds) > 0 {
+		ids = convert.UniqueSlice(in.MenuIds)
+	} else if in.TemplateRoleId > 0 {
+		var role *entity.AdminRole
+		if err = handler.Model(dao.AdminRole.Ctx(ctx), &handler.Option{FilterAuth: false}).
+			WherePri(in.TemplateRoleId).Scan(&role); err != nil {
+			return nil, gerror.Wrap(err, consts.ErrorORM)
+		}
+		if role == nil {
+			return nil, gerror.New("模板角色不存在")
+		}
+		values, err := handler.Model(dao.AdminRoleMenu.Ctx(ctx)).
+			Fields(dao.AdminRoleMenu.Columns().MenuId).
+			Where(dao.AdminRoleMenu.Columns().RoleId, in.TemplateRoleId).Array()
+		if err != nil {
+			return nil, gerror.Wrap(err, consts.ErrorORM)
+		}
+		ids = g.NewVar(values).Int64s()
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	// 排除租户管理菜单及其按钮子树
+	menuCols := dao.AdminMenu.Columns()
+	blocked, err := handler.Model(dao.AdminMenu.Ctx(ctx)).Fields(menuCols.Id).
+		WhereOrLike(menuCols.Permissions, "/tenant/%").
+		WhereOr(menuCols.Name, "system_tenant").Array()
+	if err != nil {
+		return nil, gerror.Wrap(err, consts.ErrorORM)
+	}
+	exclude := make(map[int64]struct{})
+	for _, v := range g.NewVar(blocked).Int64s() {
+		exclude[v] = struct{}{}
+	}
+	// 按钮子级按 tree 整词匹配一并排除
+	for _, v := range g.NewVar(blocked).Int64s() {
+		children, e := handler.Model(dao.AdminMenu.Ctx(ctx)).Fields(menuCols.Id).
+			WhereLike(menuCols.Tree, "%"+tree.GetIdLabel(v)+"%").Array()
+		if e != nil {
+			return nil, gerror.Wrap(e, consts.ErrorORM)
+		}
+		for _, c := range g.NewVar(children).Int64s() {
+			exclude[c] = struct{}{}
+		}
+	}
+
+	kept := make([]int64, 0, len(ids))
+	for _, v := range ids {
+		if _, ok := exclude[v]; ok {
+			continue
+		}
+		kept = append(kept, v)
+	}
+	return kept, nil
+}
+
+// platformRootDeptId 取平台根公司部门ID（type=company 且 pid=0），作为新租户根部门的默认上级。
+func (s *sSysTenant) platformRootDeptId(ctx context.Context) (id int64, err error) {
+	cols := dao.AdminDept.Columns()
+	val, err := handler.Model(dao.AdminDept.Ctx(ctx), &handler.Option{FilterAuth: false}).
+		Fields(cols.Id).Where(cols.Type, consts.DeptTypeCompany).Where(cols.Pid, 0).OrderAsc(cols.Id).Value()
+	if err != nil {
+		return 0, gerror.Wrap(err, consts.ErrorORM)
+	}
+	id = val.Int64()
+	if id <= 0 {
+		return 0, gerror.New("未找到平台根公司部门，请先初始化组织或显式指定 deptPid")
+	}
+	return id, nil
+}
+
+// Renew 租户续期。到期拒绝登录/请求已由 resolveTenant 落地，这里提供运维续期入口。
+// expireAt 留空表示改为不限期（写 NULL）。
+func (s *sSysTenant) Renew(ctx context.Context, in *sysin.TenantRenewInp) (res *sysin.TenantRenewModel, err error) {
+	if !service.AdminMember().VerifySuperId(ctx, contexts.GetUserId(ctx)) {
+		return nil, gerror.New("租户续期仅限平台超管操作")
+	}
+
+	var tenant *entity.SysTenant
+	if err = s.Model(ctx).WherePri(in.Id).Scan(&tenant); err != nil {
+		return nil, gerror.Wrap(err, consts.ErrorORM)
+	}
+	if tenant == nil {
+		return nil, gerror.New("租户不存在或已被删除")
+	}
+
+	// 显式写 NULL 需绕过 OmitEmptyData，故用 Data 指定列
+	if _, err = s.Model(ctx).WherePri(in.Id).Data(dao.SysTenant.Columns().ExpireAt, in.ExpireAt).Update(); err != nil {
+		return nil, gerror.Wrap(err, "租户续期失败，请稍后重试！")
+	}
+	return &sysin.TenantRenewModel{Id: in.Id, ExpireAt: in.ExpireAt}, nil
+}

@@ -43,6 +43,7 @@ func Admin(ctx context.Context, group *ghttp.RouterGroup) {
 			sys.Cron,         // 定时任务
 			sys.CronGroup,    // 定时任务分组
 			sys.Blacklist,    // 黑名单
+			sys.Tenant,       // 租户管理（平台端）
 			sys.Log,          // 访问日志
 			sys.LoginLog,     // 登录日志
 			sys.ServeLog,     // 服务日志
