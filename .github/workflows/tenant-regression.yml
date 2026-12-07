@@ -10,7 +10,7 @@ name: 多租户回归
 
 on:
   push:
-    branches: [master, main]
+    branches: [v2.0, master, main]
     paths:
       - 'server/**'
       - 'web/**'

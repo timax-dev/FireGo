@@ -12,7 +12,8 @@
 |---|---|
 | 工作项 | **13 项 DONE**（G-01～G-12 + 追加 G-16）、**2 项 DEFERRED**（G-13/G-14）、G-15 本文档 |
 | 自动化断言 | **468 项全绿，0 失败**（`--fresh` 全新种子库实跑） |
-| 证据文件 | `evidence/` 下 **48 份**，覆盖 G-01～G-12 与 G-16 |
+| 证据文件 | `evidence/` 下 **51 份**，覆盖 G-01～G-12 与 G-16（含 2026-12-07 复验 3 份） |
+| 2026-12-07 复验 | 对 HEAD `3fc79b0` 只读复验：回归 **PASS=468 / FAIL=0**、前端构建通过；证据为 `evidence/2026-12-07_G-06_kr5-regression-recheck.log`、`evidence/2026-12-07_G-06_kr5-regression-recheck-full.log`、`evidence/2026-12-07_G-06_kr5-web-build-recheck.log` |
 | KR 达成 | KR2、KR3 **达成**；KR1 按 PG 口径达成；**KR4 未达成**；KR5 部分达成（CI 未实跑） |
 | DoD | DoD-2、DoD-3、DoD-4 **达成**；DoD-1 按 PG 口径达成；**DoD-5 未达成** |
 | 阻塞上线的唯一硬缺口 | **预发演练、监控告警、回滚演练、24h 观察**（需预发/生产环境） |
