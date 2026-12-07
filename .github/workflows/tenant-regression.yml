@@ -1,0 +1,102 @@
+name: 多租户回归
+
+# G-06：把多租户隔离/鉴权/迁移回归固化为 CI 门禁。
+# 后端 job 复用 scripts/test-tenant.sh --fresh：由种子新建独立库 + 服务端副本，
+# 因此不依赖任何预置数据，也不改动仓库内配置。
+#
+# 说明：本工作流尚未在真实 runner 上执行过（本地无 GitHub Actions 环境）。
+# 其核心步骤（种子导入 → 副本配置改写 → 全量断言）已在本地等价实跑验证，
+# 见 docs/多租户升级/evidence/2026-12-07_G-06_kr4-ci.log。
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - 'server/**'
+      - 'web/**'
+      - 'scripts/test-tenant.sh'
+      - '.github/workflows/tenant-regression.yml'
+  pull_request:
+    paths:
+      - 'server/**'
+      - 'web/**'
+      - 'scripts/test-tenant.sh'
+      - '.github/workflows/tenant-regression.yml'
+  workflow_dispatch:
+
+jobs:
+  backend:
+    name: 后端多租户回归（PostgreSQL 全新种子）
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: hg123456
+          POSTGRES_DB: hotgo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache-dependency-path: server/go.sum
+
+      - name: 安装 PostgreSQL 客户端
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client
+
+      - name: 下载依赖
+        working-directory: server
+        run: go mod download
+
+      - name: 多租户回归（全新种子库）
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: postgres
+          PGPASSWORD: hg123456
+          VERIFY_DB: hotgo_ci_verify
+        run: bash scripts/test-tenant.sh --fresh
+
+  frontend:
+    name: 前端构建
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: 安装依赖
+        working-directory: web
+        run: pnpm install --no-frozen-lockfile
+
+      - name: 构建
+        working-directory: web
+        run: pnpm run build

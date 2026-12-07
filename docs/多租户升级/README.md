@@ -410,3 +410,36 @@ MySQL 侧因本地无 MySQL 环境，采用切分单元测试 + 6 份真实脚�
 - [租户关系反查](../../server/internal/library/hgorm/dao_tenant.go)
 - [演示模块](../../server/addons/hgexample/logic/sys/tenant_order.go)
 - [代码生成模板](../../server/resource/generate/default/curd)
+
+---
+
+## 14. 回归测试入口（G-06）
+
+统一入口：`scripts/test-tenant.sh`
+
+```bash
+# 推荐：从种子新建独立验证库 + 服务端副本后运行（CI 用此模式）
+bash scripts/test-tenant.sh --fresh
+
+#  against 现有开发库（需已导入种子）
+bash scripts/test-tenant.sh
+
+# 保留验证库与副本便于排查
+bash scripts/test-tenant.sh --fresh --keep
+```
+
+`--fresh` 的隔离保证：由 `storage/data/hotgo-pg.sql` 新建独立数据库，复制 server 树到临时目录，
+**仅改写副本的数据库连接串**；不触碰开发库、不改开发配置、不影响正在运行的实例，退出时自动清理。
+`config.yaml` 被 gitignore，CI 检出时不存在，脚本会由 `config.example.yaml` 初始化副本配置
+（示例默认 MySQL，脚本显式改写为 PostgreSQL）。
+
+覆盖包：`hgorm/...`、`casbin/...`、`tenantconf/...`、`hggen/views/`、`migrate/`、`logic/admin/`、`storager/`。
+当前基线：**302 项断言，全新种子库与开发库双侧全绿**。
+
+CI：`.github/workflows/tenant-regression.yml`（postgres:18.6 + redis:7；backend 走 `--fresh`，frontend 走 `pnpm build`）。
+**该工作流尚未在真实 runner 上执行过**，核心步骤已本地等价实跑，见
+`evidence/2026-12-07_G-06_kr4-ci.log`。
+
+> 注意：测试**不得硬编码菜单 id**。种子 `ALTER SEQUENCE ... RESTART` 后按 `name` 插入菜单且不指定 id，
+> 全新安装与既有开发库的 id 会整体错位；产品侧按 `name`/`component` 定位不受影响，
+> 测试须按 `name` 动态解析（参见 `tenant_guard_test.go` 的 `guardResolveMenuIds`）。

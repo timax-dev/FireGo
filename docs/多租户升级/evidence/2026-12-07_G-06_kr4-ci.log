@@ -1,0 +1,93 @@
+# G-06 测试卫生与 CI 门禁 验收证据
+日期: 2026-12-07 10:38:35 CST
+对应: 改进计划.md G-06 / KR4 / DoD-1「可安装」
+
+## 1. 修复 TestMergePartFile（原测试必然失败且断言形同虚设）
+原缺陷:
+  - 依赖仓库中不存在的 1.zip，os.Open 错误被忽略 -> Stat 空指针
+  - 比对误用源哈希 sum2 := hash.Sum(nil)（应为 hash2）-> 断言恒成立
+  - 向仓库相对目录 tmp/ 与 2.zip 写产物，污染环境
+现改为自包含：t.TempDir() 内生成确定性内容，切分后合并并比对真实哈希。
+
+storager 包不再需要 -run 规避，可整包运行；断言数 4 -> 12。
+仓库内无 1.zip / 2.zip / tmp 遗留。
+
+## 2. 修复守卫测试硬编码菜单 ID（全新安装下误授错菜单）
+根因: 种子 ALTER SEQUENCE hg_admin_menu_id_seq RESTART WITH 2431 后，
+      追加段按 name 插入菜单且不指定 id，故全新库与开发库 id 整体错位。
+      全新库: 页面 2431、按钮 2432~2439
+      开发库: 页面 2432、按钮 2433~2440
+      原测试硬编码 2433~2440，在全新库上漏授 /tenant/list -> G19 假失败。
+结论: 产品侧无缺陷（迁移与前端均按 name/component 定位），属测试脆弱性。
+修法: guardResolveMenuIds 按 name 动态解析，数量不符即致命失败（避免静默少授权）。
+已确认产品代码与前端均未硬编码这些菜单 id。
+
+## 3. 全新种子库基线核验（DoD-1 可安装）
+由 storage/data/hotgo-pg.sql 新建独立库导入，exit=0，无 error。
+基线与开发库一致: member 7 / dept 9 / role 8 / tenant 1 / config 109 / dict_data 86
+关键夹具行一致: admin(1,tid0) test(3,tid0) ameng(8,tid8) ... tenant8=tenant_102,
+                dept100=company/tid0 dept102=tenant/tid8, role1=super role200=tenant
+casbin=0 属预期：策略由运行时 role_menu join 重建，测试自行 InitEnforcer+Refresh。
+
+## 4. 全量回归：全新种子库 与 开发库 双侧
+--- 全新种子库（scripts/test-tenant.sh --fresh）---
+断言 PASS=302  FAIL=0  (go test exit=0)
+ok  	hotgo/internal/library/hgorm	1.998s
+ok  	hotgo/internal/library/hgorm/handler	0.278s
+ok  	hotgo/internal/library/hgorm/hook	0.384s
+ok  	hotgo/internal/library/casbin	1.792s
+ok  	hotgo/internal/library/tenantconf	7.752s
+ok  	hotgo/internal/library/hggen/views	0.027s
+ok  	hotgo/internal/library/migrate	3.740s
+ok  	hotgo/internal/logic/admin	0.109s
+ok  	hotgo/internal/library/storager	0.030s
+全部通过。完整日志: /tmp/tenant-reg-TVhvj7.log
+
+--- 现有开发库（scripts/test-tenant.sh）---
+断言 PASS=302  FAIL=0  (go test exit=0)
+ok  	hotgo/internal/library/hgorm	2.117s
+ok  	hotgo/internal/library/hgorm/handler	0.294s
+ok  	hotgo/internal/library/hgorm/hook	0.464s
+ok  	hotgo/internal/library/casbin	2.183s
+ok  	hotgo/internal/library/tenantconf	7.821s
+ok  	hotgo/internal/library/hggen/views	0.077s
+ok  	hotgo/internal/library/migrate	3.587s
+ok  	hotgo/internal/logic/admin	0.117s
+ok  	hotgo/internal/library/storager	0.088s
+全部通过。完整日志: /tmp/tenant-reg-Mz9nQT.log
+
+## 5. CI 门禁
+新增 scripts/test-tenant.sh：--fresh 由种子建独立库 + 复制服务端树，仅改副本连接串；
+  不触碰开发库、不改开发配置、不影响运行实例；退出前自动清理验证库与副本。
+新增 .github/workflows/tenant-regression.yml：postgres:18.6 + redis:7 服务，
+  backend job 调用 --fresh；frontend job 走 pnpm build。
+bash -n 语法校验: OK
+YAML 解析校验: OK（jobs=backend,frontend；services=postgres,redis；triggers=push,pull_request,workflow_dispatch）
+CI 关键路径专项验证（config.yaml 被 gitignore、示例默认 MySQL）：
+  由 config.example.yaml 初始化副本配置 -> 活动 link 正确改写为 PG 验证库；注释示例行未被误改。
+
+## 6. .temp 清理
+清理被取代的构建产物 hotgo-g03 / hotgo-g04 / hotgo-verify 及过期输出。
+.temp/g01: 369M -> 148M（释放 221M）
+刻意保留: hotgo-new（运行中实例 pid 2781199 的可执行文件）、runtime.log（其日志）、
+          hotgo-g05（最新构建，供重启加载）、迁移前数据库备份（回滚用）。
+运行实例清理后健康: HTTP 200。
+
+## 7. 数据基线与隔离性核验
+member|7
+dept|9
+role|8
+tenant|1
+casbin|344
+config|109
+dict_data|86
+p5uniq_residue|0
+验证库已自动删除（仅剩开发库 hotgo）:
+hotgo
+开发配置连接串未改动:
+251:    link: "pgsql:postgres:hg123456@tcp(127.0.0.1:5432)/hotgo"
+
+## 遗留项（不得静默跳过）
+- CI 工作流未在真实 GitHub Actions runner 上执行过（本地无该环境）；核心步骤已本地等价实跑。
+- frontend job 的 pnpm install / pnpm run build（含 postBuild）未在 runner 验证。
+- MySQL 全新安装仍未实跑（本地无 MySQL 环境）。

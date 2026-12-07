@@ -28,8 +28,34 @@ import (
 	"hotgo/internal/service"
 )
 
-// 租户管理菜单按钮 id（种子 p1_tenant_menu + p3_tenant_open_menu）
-var guardMenuIds = []int64{2433, 2434, 2435, 2436, 2437, 2438, 2439, 2440}
+// guardMenuNames 租户管理按钮菜单 name（种子 p1_tenant_menu + p3_tenant_open_menu）。
+//
+// G-06：刻意不硬编码菜单 id。种子用 ALTER SEQUENCE ... RESTART 后按 name 插入菜单、
+// 不指定 id，故全新安装与既有开发库的 id 可能整体错位（实测全新库页面 2431、
+// 按钮 2432~2439，开发库页面 2432、按钮 2433~2440）。产品侧迁移与前端均按
+// name/component 定位，不受影响；测试若硬编码 id 会在全新库上误授错菜单。
+var guardMenuNames = []string{
+	"/tenant/list", "/tenant/view", "/tenant/edit", "/tenant/delete",
+	"/tenant/status", "/tenant/export", "/tenant/open", "/tenant/renew",
+}
+
+// guardResolveMenuIds 按 name 解析按钮菜单 id，缺失即致命失败（避免静默少授权导致假阴性）。
+func guardResolveMenuIds(ctx context.Context, t *testing.T) []int64 {
+	t.Helper()
+	vals, err := g.DB().Model("hg_admin_menu").Ctx(ctx).
+		Fields("id").WhereIn("name", guardMenuNames).Where("permissions != ''").Array()
+	if err != nil {
+		t.Fatalf("解析租户管理菜单 id 失败: %+v", err)
+	}
+	if len(vals) != len(guardMenuNames) {
+		t.Fatalf("租户管理按钮菜单不全：got=%d want=%d（种子迁移未完整执行？）", len(vals), len(guardMenuNames))
+	}
+	ids := make([]int64, 0, len(vals))
+	for _, v := range vals {
+		ids = append(ids, v.Int64())
+	}
+	return ids
+}
 
 // guardField 读取租户8的指定字段值（夹具核对用，忽略错误时返回零值）。
 func guardField(ctx context.Context, field string) string {
@@ -45,6 +71,7 @@ func TestTenantGuard(t *testing.T) {
 
 	service.AdminMember().LoadSuperAdmin(ctx)
 	casbin.InitEnforcer(ctx)
+	guardMenuIds := guardResolveMenuIds(ctx, t)
 
 	c := &tcChecker{t: t}
 	platform := tcMustBind(t, "admin(1)", 1)

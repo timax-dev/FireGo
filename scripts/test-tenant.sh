@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# 多租户回归测试脚本（G-06）
+#
+# 用法：
+#   scripts/test-tenant.sh            #  against 现有开发库（需已导入种子）
+#   scripts/test-tenant.sh --fresh    #  从种子新建独立验证库并复制服务端树后运行（推荐，CI 用）
+#   scripts/test-tenant.sh --fresh --keep   #  保留验证库与副本，便于排查
+#
+# --fresh 不触碰开发库、不改开发配置、不影响正在运行的实例：
+#   1) 由 storage/data/hotgo-pg.sql 新建独立数据库
+#   2) 复制 server 树到临时目录，仅把副本的数据库连接指向验证库
+#   3) 在副本内运行测试（测试用相对路径定位 server 根，故天然隔离）
+#
+# 环境变量（默认对应 docker-compose.pgsql.yaml）：
+#   PGHOST=127.0.0.1 PGPORT=5432 PGUSER=postgres PGPASSWORD=hg123456
+#   PG_CONTAINER=hotgo-postgres   # 无本地 psql 时回退到 docker exec
+#   VERIFY_DB=hotgo_ci_verify
+#
+# 退出码：0 全部通过；非 0 表示存在失败断言或执行错误。
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PGHOST="${PGHOST:-127.0.0.1}"
+PGPORT="${PGPORT:-5432}"
+PGUSER="${PGUSER:-postgres}"
+PGPASSWORD="${PGPASSWORD:-hg123456}"
+PG_CONTAINER="${PG_CONTAINER:-hotgo-postgres}"
+VERIFY_DB="${VERIFY_DB:-hotgo_ci_verify}"
+
+FRESH=0
+KEEP=0
+for arg in "$@"; do
+  case "$arg" in
+    --fresh) FRESH=1 ;;
+    --keep)  KEEP=1 ;;
+    -h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    *) echo "未知参数: $arg" >&2; exit 2 ;;
+  esac
+done
+
+# 测试包清单：多租户隔离、鉴权、租户配置、代码生成、迁移、成员逻辑、附件
+PKGS=(
+  ./internal/library/hgorm/...
+  ./internal/library/casbin/...
+  ./internal/library/tenantconf/...
+  ./internal/library/hggen/views/
+  ./internal/library/migrate/
+  ./internal/logic/admin/
+  ./internal/library/storager/
+)
+
+command -v go >/dev/null || { echo "缺少 go" >&2; exit 2; }
+
+# psql_exec：优先本地 psql，否则回退 docker exec（本机开发环境常只在容器内有 psql）
+psql_exec() {
+  local db="$1"; shift
+  if command -v psql >/dev/null; then
+    PGPASSWORD="$PGPASSWORD" psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$db" "$@"
+  else
+    command -v docker >/dev/null || { echo "既无 psql 也无 docker，无法访问数据库" >&2; exit 2; }
+    docker exec -i "$PG_CONTAINER" psql -U "$PGUSER" -d "$db" "$@"
+  fi
+}
+
+WORK="$ROOT/server"
+TMPDIR_COPY=""
+cleanup() {
+  if [[ $KEEP -eq 1 ]]; then
+    echo "保留验证库 $VERIFY_DB 与副本 ${TMPDIR_COPY:-无}"
+    return
+  fi
+  [[ -n "$TMPDIR_COPY" ]] && rm -rf "$TMPDIR_COPY"
+  if [[ $FRESH -eq 1 ]]; then
+    psql_exec postgres -c "DROP DATABASE IF EXISTS $VERIFY_DB;" >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup EXIT
+
+LOG="$(mktemp "${TMPDIR:-/tmp}/tenant-reg-XXXXXX.log")"
+
+if [[ $FRESH -eq 1 ]]; then
+  echo "==> 从种子新建验证库 $VERIFY_DB"
+  psql_exec postgres -c "DROP DATABASE IF EXISTS $VERIFY_DB;" >/dev/null
+  psql_exec postgres -c "CREATE DATABASE $VERIFY_DB;" >/dev/null
+  psql_exec "$VERIFY_DB" -v ON_ERROR_STOP=1 < "$ROOT/server/storage/data/hotgo-pg.sql" >/dev/null
+  echo "    种子导入完成"
+
+  TMPDIR_COPY="$(mktemp -d "${TMPDIR:-/tmp}/tenant-ci-server-XXXXXX")"
+  cp -a "$ROOT/server/." "$TMPDIR_COPY/"
+
+  # config.yaml 被 gitignore，CI 检出时不存在，需由示例初始化
+  CFG="$TMPDIR_COPY/manifest/config/config.yaml"
+  if [[ ! -f "$CFG" ]]; then
+    cp "$TMPDIR_COPY/manifest/config/config.example.yaml" "$CFG"
+    echo "    由 config.example.yaml 初始化副本配置"
+  fi
+
+  # 示例配置默认 MySQL，故显式改写活动 link 行为 PG 验证库（不动注释行）。
+  # 仅改副本，开发配置与运行实例不受影响。
+  sed -i -E "s#^([[:space:]]*)link: \"(mysql|pgsql):[^\"]*\"#\1link: \"pgsql:$PGUSER:$PGPASSWORD@tcp($PGHOST:$PGPORT)/$VERIFY_DB\"#" "$CFG"
+  grep -qE "^[[:space:]]*link: \"pgsql:.*/$VERIFY_DB\"" "$CFG" \
+    || { echo "副本数据库连接改写失败" >&2; exit 2; }
+  WORK="$TMPDIR_COPY"
+  echo "    服务端副本: $WORK"
+else
+  echo "==> 使用现有开发库运行（不新建数据库）"
+fi
+
+echo "==> 运行回归测试"
+set +e
+( cd "$WORK" && go test "${PKGS[@]}" -count=1 -v ) > "$LOG" 2>&1
+GO_EXIT=$?
+set -e
+
+# 统计断言：排除含 "fail-closed" 的行被 [FAIL] 误命中
+PASS=$(grep -c '\[PASS\]' "$LOG" || true)
+FAIL=$(grep '\[FAIL\]' "$LOG" | grep -vc 'fail-closed' || true)
+
+echo
+echo "================ 结果 ================"
+echo "断言 PASS=$PASS  FAIL=$FAIL  (go test exit=$GO_EXIT)"
+grep -E '^(ok|FAIL|--- FAIL)' "$LOG" || true
+
+if [[ "$FAIL" != "0" || "$GO_EXIT" != "0" ]]; then
+  echo
+  echo "---------------- 失败断言 ----------------"
+  grep '\[FAIL\]' "$LOG" | grep -v 'fail-closed' || true
+  echo
+  echo "完整日志: $LOG"
+  exit 1
+fi
+
+echo "全部通过。完整日志: $LOG"
