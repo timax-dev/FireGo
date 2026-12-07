@@ -51,8 +51,24 @@ func filterTenant(m *gdb.Model, tenantField string) *gdb.Model {
 		return m
 	}
 
-	// 平台（公司）身份默认跨租户，不做行级过滤
+	// 平台（公司）身份默认跨租户，不做行级过滤。
+	// 例外：平台超管显式代管某租户时，读视图必须收敛到该租户（G-07），
+	// 否则前端显示「正在代管 X」而实际仍返回平台全量数据，比不做代管更危险。
 	if contexts.IsCompanyDept(ctx) {
+		if !contexts.IsImpersonating(ctx) {
+			return m
+		}
+		if !hgorm.GetTenantConfig(ctx).Enable {
+			return m
+		}
+		fields, err := hgorm.TableFieldsSafe(m)
+		if err != nil {
+			g.Log().Errorf(ctx, "FilterTenant 代管态获取表字段元数据失败，已拒绝本次查询: %+v", err)
+			return m.Where("1=0")
+		}
+		if gstr.InArray(fields, consts.TenantId) {
+			m = m.Where(tenantField, contexts.GetViewTenantId(ctx))
+		}
 		return m
 	}
 

@@ -17,11 +17,13 @@ const whitePathList = [LOGIN_PATH]; // no redirect whitelist
  *
  * 租户身份（tenantId > 0）访问 meta.platformOnly 的路由时重定向到首页。
  * 这是纵深防御，不替代后端鉴权：后端 /tenant/* 的写接口本身就限平台超管。
+ * 平台超管代管某租户期间真实身份仍是平台，后端 assertPlatform 认真实身份，
+ * 故代管态同样放行（与前端实施方案 §3.1 一致），否则代管中无法退出或切换其他租户。
  * 返回 true 表示已拦截并接管导航。
  */
 function blockPlatformOnlyRoute(to, userStore, next): boolean {
   if (!to.meta?.platformOnly) return false;
-  if (userStore.isPlatformView) return false;
+  if (userStore.isPlatformView || userStore.isImpersonating) return false;
   window['$message']?.warning('该功能仅平台管理员可用');
   next({ path: PageEnum.BASE_HOME, replace: true });
   return true;

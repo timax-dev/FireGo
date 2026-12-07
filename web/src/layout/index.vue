@@ -56,6 +56,8 @@
             'fluid-header': fixedHeader === 'static',
           }"
         >
+          <!-- 代管常驻警示条：仅代管态呈现，刷新后由持久化 viewTenantId 恢复（G-07） -->
+          <TenantImpersonateBar />
           <TabsView
             v-if="isMultiTabs"
             v-model:collapsed="collapsed"
@@ -86,6 +88,7 @@
   import { AsideMenu } from './components/Menu';
   import DoubleColumnMenu from './components/Menu/DoubleColumnMenu.vue';
   import { PageHeader } from './components/Header';
+  import { TenantImpersonateBar } from '@/components/TenantImpersonateBar';
   import { useProjectSetting } from '@/hooks/setting/useProjectSetting';
   import { useDesignSetting } from '@/hooks/setting/useDesignSetting';
   import { useLoadingBar } from 'naive-ui';

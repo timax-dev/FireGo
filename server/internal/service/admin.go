@@ -253,6 +253,8 @@ type (
 		MobileLogin(ctx context.Context, in *adminin.MobileLoginInp) (res *adminin.LoginModel, err error)
 		// BindUserContext 绑定用户上下文
 		BindUserContext(ctx context.Context, claims *model.Identity) (err error)
+		// ApplyViewTenant 校验并设置平台超管代管的目标租户（G-07）
+		ApplyViewTenant(ctx context.Context, tenantId int64) (err error)
 	}
 )
 

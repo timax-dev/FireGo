@@ -189,6 +189,11 @@ const transform: AxiosTransform = {
         : token;
     }
     config.headers.Locale = i18nStore.getLocale();
+    // 平台超管代管租户（G-07）：仅平台身份且显式切换后携带；租户用户永不携带。
+    // 后端只认平台超管，其余身份携带一律拒绝，故此处守卫是双保险而非唯一防线。
+    if (userStore.isImpersonating) {
+      config.headers['X-Tenant-Id'] = String(userStore.getViewTenantId);
+    }
     return config;
   },
 
@@ -288,13 +293,18 @@ export const jumpExport = function (url, params) {
 
 // 跳转
 export const jump = function (url, params) {
+  const userStore = useUserStoreWidthOut();
+  // 整页跳转无法携带自定义头，代管态下改用 tenantId 查询参数传递租户标识，
+  // 否则导出会绕过代管视图返回平台全量数据（后端仅对 /export 接受该参数）。
+  const viewTenant = userStore.isImpersonating ? { tenantId: userStore.getViewTenantId } : {};
   window.location.href =
     urlPrefix +
     url +
     '?' +
     encodeParams({
       ...delNullProperty(params),
-      ...{ authorization: useUserStoreWidthOut().token },
+      ...viewTenant,
+      ...{ authorization: userStore.token },
     });
 };
 

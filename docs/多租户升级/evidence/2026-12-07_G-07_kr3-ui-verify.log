@@ -1,0 +1,135 @@
+# G-07 平台代管租户 — 浏览器端到端验证记录
+
+日期：2026-12-07
+执行方式：Playwright（Chromium），真实浏览器操作，非模拟断言
+被测环境（隔离，未触碰开发实例）：
+  - 前端 vite dev  http://localhost:8011
+  - 后端 smoke 实例 http://localhost:8002（TCP 8102）
+  - 独立数据库 hotgo_g07_smoke（种子新建；仅本库 loginCaptchaSwitch=2；成员口令统一重置为 123456）
+  - 开发实例 :8000/:8099（pid 2781199）与 :8001（node pid 748390）全程未触碰
+
+数据基线：平台成员 1 admin(super)/3 test(manage,非超管)/9 test_finance 均 tenant_id=0；
+          租户 8「租户」(code=tenant_102) 成员 8 ameng/11 abai/12 asong/13 user123。
+          hg_admin_member 全表 7 行（平台 3 + 租户 4）。
+
+--------------------------------------------------------------------------
+U01 平台超管登录 → 顶栏出现代管入口
+  操作：admin/123456 登录 → /dashboard/console
+  实测：顶栏渲染「代管租户」切换器（.tenant-switch 存在）
+  结论：PASS
+
+U02 打开切换器 → 列出可代管租户
+  操作：点击「代管租户」→ 点击选择框
+  实测：options = ["租户（tenant_102）"]
+        提示文案 = "代管期间所有查询与导出限定为该租户数据，操作会被审计。仅可选择启用且未到期的租户。"
+        /tenant/list 返回 200
+  结论：PASS
+
+U03 本地过滤（租户数未超 200 上限）
+  输入 "zzz"  → options=[]，菜单显示「无数据」
+  输入 "租户" → options=["租户（tenant_102）"]
+  结论：PASS
+
+U04 超限时转后端搜索（代码路径，租户数=1 无法在本环境触发）
+  实现：truncated=(totalCount>200) 时 onSearch 把 name 交给后端过滤；
+        且仅在拉全量（query 为空）时重算 truncated，避免搜索结果的
+        filtered totalCount 把标志错误清掉导致后续搜索漏租户。
+  备注：本环境仅 1 个租户，该分支未获运行态证据，属代码级保障。
+  结论：NOT-EXERCISED（已记录，非失败）
+
+U05 二次确认文案与方案 §4.2 逐字一致
+  实测标题：进入租户代管
+  实测正文：即将以平台身份代管租户「租户」，期间所有查询/导出将限定为该租户数据，操作会被审计。确认进入？
+  实测按钮：取消 / 确认进入
+  结论：PASS
+
+U06 取消不改变任何状态
+  操作：点击「取消」
+  实测：VIEW-TENANT-ID 保持 {"value":0}，无警示条，列表行数不变
+  结论：PASS
+
+U07 确认后全局刷新 + 代管态生效
+  操作：点击「确认进入」→ 整页重载
+  实测：VIEW-TENANT-ID = {"value":8}
+        顶栏标签 = "代管：租户"
+        警示条 = "正在代管租户「租户」（ID: 8）。 当前所有查询与导出均限定为该租户数据，操作会被审计。 退出代管"
+  结论：PASS
+  截图：2026-12-07_G-07_kr3-impersonate-bar.png
+
+U08 代管态下业务列表被限定为该租户（核心隔离断言）
+  操作：代管态访问 /org/user
+  实测：仅 4 行 —— user123 / asong / abai / ameng（全部 tenant_id=8）
+        平台成员 admin/test/test_finance 均不出现
+        请求头确认携带 x-tenant-id: 8
+        JWT 载荷内 viewTenantId 仍为 0 → 证明后端不采信 Token 内的视图值，
+        只认请求头 + 服务端重新校验（与 BindUserContext 口径一致）
+  结论：PASS
+  截图：2026-12-07_G-07_kr3-scoped-memberlist.png
+
+U09 代管态下 /member/info 仍返回真实身份（本轮修复的缺陷）
+  实测：代管态重载后身份不被破坏，tenantId 仍为 0，未退出代管态
+  对应单测：V30~V33；对应 HTTP 断言：S05
+  结论：PASS
+
+U10 退出代管 → 恢复平台跨租户视图
+  操作：点击警示条「退出代管」→ 二次确认 → 整页重载
+  实测：VIEW-TENANT-ID = {"value":0}，警示条消失，顶栏回到「代管租户」
+        /org/user 恢复 7 行（跨租户）
+  结论：PASS
+
+U11 租户管理列表页「进入租户」行操作
+  操作：/system/tenant → 行内点击「进入租户」
+  实测：行操作渲染为 [进入租户, 编辑, 续期, 停用, 删除]
+        弹出与 U05 完全相同的二次确认
+        确认后 VIEW-TENANT-ID={"value":8}、顶栏「代管：租户」、警示条出现
+  结论：PASS
+  截图：2026-12-07_G-07_kr3-row-enter.png
+
+U12 租户用户看不到任何代管入口
+  操作：清空存储 → 以 ameng（租户 8，role 200）登录
+  实测：.tenant-switch 数量 = 0，警示条数量 = 0，VIEW-TENANT-ID = null
+  结论：PASS
+
+U13 租户伪造代管态被后端拒绝（DoD 要求项）
+  攻击手法：以 ameng 身份登录后，手工向 localStorage 植入
+            VIEW-TENANT-ID={"value":0}（伪装平台视图），整页重载，
+            再用该会话真实 token 携带 X-Tenant-Id: 0 请求 /admin/member/list
+  实测：前端仍不渲染切换器（.tenant-switch=0，可见性以后端下发身份为准）
+        后端响应 {"code":62,"message":"你没有访问权限！",
+                  "traceID":"3125dca447e1ee18e682cd1f9a678edb"}
+        未返回任何成员数据 → 无跨租户泄漏
+  结论：PASS（前端伪造无效，隔离由后端强制）
+
+U14 平台非超管伪造被拒
+  覆盖方式：HTTP smoke S10（test，role 2 manage，非超管，携带 X-Tenant-Id: 8）
+  说明：本项在浏览器侧登录 test 未成功（停留登录页，原因未深究，
+        不属 G-07 改动范围），故以 HTTP 层断言为准，见 http-smoke.log S10。
+  结论：PASS（证据在 HTTP 层）
+
+--------------------------------------------------------------------------
+已知限制（非缺陷，与方案一致，记录备查）
+  L1 切换器可见性条件为 isPlatformView || isImpersonating，
+     与《前端实施方案》§4.1 明文规定一致。该条件只判平台身份、不判超管，
+     因此平台非超管（如 test）也会看到入口，但后端 ApplyViewTenant →
+     VerifySuperId 会拒绝（code 62）。即「入口可见 ≠ 有权代管」，
+     安全边界在后端。若后续希望非超管连入口都不显示，需要后端在
+     /member/info 下发超管标识（当前 RoleId 为 json:"-" 未下发），
+     属新增范围，本轮不做。
+  L2 U04 的超限搜索分支缺少运行态证据（环境仅 1 个租户）。
+  L3 控制台既有报错与 G-07 无关：WebSocket 未登录重试、
+     naive-ui "don't wrap n-icon inside n-icon" 告警。
+
+--------------------------------------------------------------------------
+一处自我纠错（留痕，避免后人被误导）
+  过程中曾把 naive-ui 的 .n-base-loading.n-base-suffix 元素误判为
+  「远程模式转圈卡住」，并据此把 remote 改为本地 filterable。
+  后续 DOM 检查证明该元素只是 suffix 容器（内部为 __placeholder →
+  清除按钮 → 箭头 SVG），组件状态 loading=false，从来不存在卡住的 spinner。
+  该错误理由已从代码注释中删除。最终实现为：
+    打开即列出（不用 remote，因 naive-ui remote 模式在输入前不展开菜单，
+    运维人员打开后看不到任何租户）；仅当 totalCount>200 时才把关键字
+    交给后端过滤，保证任意租户可达。
+
+==========================================================================
+汇总：U01~U13 PASS（13 项），U14 由 HTTP 层覆盖，U04 未触发已记录。
+      配合 335 项后端断言 + 18 项 HTTP smoke，G-07 DoD 证据齐备。

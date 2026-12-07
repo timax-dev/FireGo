@@ -42,6 +42,15 @@ func (s *sMiddleware) AdminAuth(r *ghttp.Request) {
 		return
 	}
 
+	// 平台超管代管租户（G-07）：必须在身份绑定之后、业务处理之前应用。
+	// 放在 IsExceptAuth 之前，使 /member/info 等免鉴权接口也处于同一代管视图。
+	if err := s.applyViewTenant(r, path); err != nil {
+		g.Log().Warningf(ctx, "AdminAuth 代管租户被拒 path:%v memberId:%v err:%v",
+			path, contexts.GetUserId(ctx), err)
+		response.JsonExit(r, gcode.CodeSecurityReason.Code(), err.Error())
+		return
+	}
+
 	// 不需要验证权限的路由地址
 	if s.IsExceptAuth(ctx, consts.AppAdmin, path) {
 		r.Middleware.Next()

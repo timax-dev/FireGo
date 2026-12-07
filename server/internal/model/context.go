@@ -36,4 +36,10 @@ type Identity struct {
 	Mobile     string      `json:"mobile"          description:"手机号码"`
 	App        string      `json:"app"             description:"登录应用"`
 	LoginAt    *gtime.Time `json:"loginAt"         description:"登录时间"`
+
+	// ViewTenantId 平台超管显式代管的目标租户ID，0 表示未代管（G-07）。
+	// 与 TenantId 是两个维度：TenantId 始终是 DB 解析出的真实归属（平台恒为0），
+	// 代管只改变「读视图」的有效租户，不改变真实身份，故鉴权与写入归属口径不受影响。
+	// 只能由后端在验证「真实平台超管 + 目标租户有效」后设置，绝不接受前端直接指定身份。
+	ViewTenantId int64 `json:"viewTenantId"    description:"代管目标租户ID，0为未代管"`
 }

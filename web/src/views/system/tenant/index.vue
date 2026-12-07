@@ -82,6 +82,8 @@
   import { BasicForm, useForm } from '@/components/Form/index';
   import { usePermission } from '@/hooks/web/usePermission';
   import { useDictStore } from '@/store/modules/dict';
+  import { useUserStore } from '@/store/modules/user';
+  import { confirmSwitchViewTenant } from '@/utils/tenant/viewTenant';
   import { List, Delete, Status, Export } from '@/api/system/tenant';
   import { PlusOutlined, DeleteOutlined, ExportOutlined } from '@vicons/antd';
   import { columns, schemas, loadOptions, State } from './model';
@@ -92,6 +94,7 @@
   import Renew from './renew.vue';
 
   const dict = useDictStore();
+  const userStore = useUserStore();
   const dialog = useDialog();
   const message = useMessage();
   const { hasPermission } = usePermission();
@@ -104,7 +107,7 @@
   const checkedIds = ref([]);
 
   const actionColumn = reactive({
-    width: 260,
+    width: 320,
     title: '操作',
     key: 'action',
     fixed: 'right',
@@ -112,6 +115,14 @@
       return h(TableAction as any, {
         style: 'button',
         actions: [
+          {
+            label: '进入租户',
+            onClick: handleImpersonate.bind(null, record),
+            // 代管入口仅平台身份可见；后端 ApplyViewTenant 另要求超管且租户有效。
+            ifShow: () =>
+              (userStore.isPlatformView || userStore.isImpersonating) &&
+              record.status === TenantStatusEnum.Enabled,
+          },
           {
             label: '编辑',
             onClick: handleEdit.bind(null, record),
@@ -170,6 +181,11 @@
   // 开通租户：一次性交付可登录的租户（新建统一走此入口，避免产生无部门/无账号的孤儿租户行）
   function handleOpen() {
     openRef.value.openModal();
+  }
+
+  // 进入租户代管（G-07）。强制二次确认，确认后切换读视图并全局刷新。
+  function handleImpersonate(record: Recordable) {
+    confirmSwitchViewTenant({ id: record.id, name: record.name });
   }
 
   function handleEdit(record: Recordable) {

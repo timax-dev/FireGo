@@ -94,9 +94,13 @@ func Invalidate(ctx context.Context, tenantId int64) {
 // currentTenantId 解析当前身份的租户归属。
 // 平台身份与无身份（系统任务/队列）均按平台默认处理；
 // 非平台身份缺租户时返回错误，不猜测归属也不回退平台默认（fail-closed）。
+// 平台超管代管某租户时按目标租户解析，使配置/字典与代管视图一致（G-07）。
 func currentTenantId(ctx context.Context) (int64, error) {
-	if contexts.Get(ctx).User == nil || contexts.IsCompanyDept(ctx) {
+	if contexts.Get(ctx).User == nil {
 		return 0, nil
+	}
+	if contexts.IsCompanyDept(ctx) {
+		return contexts.GetViewTenantId(ctx), nil
 	}
 	tenantId := contexts.GetTenantId(ctx)
 	if tenantId <= 0 {

@@ -734,6 +734,11 @@ func (s *sAdminMember) GenTree(ctx context.Context, pid int64) (level int, newTr
 
 // LoginMemberInfo 获取登录用户信息
 func (s *sAdminMember) LoginMemberInfo(ctx context.Context) (res *adminin.LoginMemberInfoModel, err error) {
+	// 本函数解析的全部是登录者「自身」数据（身份、权限、登录统计、openid），
+	// 一律以真实身份为准。代管态若沿用读视图，平台超管会因 tenant_id=0 查不到自己，
+	// 故此处显式解除代管视图（G-07）。业务数据查询不得套用本处理。
+	ctx = contexts.WithRealIdentity(ctx)
+
 	var memberId = contexts.GetUserId(ctx)
 	if memberId <= 0 {
 		err = gerror.New("用户身份异常，请重新登录！")

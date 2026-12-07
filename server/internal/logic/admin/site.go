@@ -357,19 +357,63 @@ func (s *sAdminSite) resolveTenant(ctx context.Context, mb *entity.AdminMember, 
 		return 0, "", gerror.Wrap(err, consts.ErrorORM)
 	}
 
-	if tenant == nil {
-		return 0, "", gerror.New("租户不存在或已被删除")
-	}
-
-	if tenant.Status != consts.TenantStatusEnabled {
-		return 0, "", gerror.New("租户已被停用，如有疑问请联系管理员")
-	}
-
-	if tenant.ExpireAt != nil && tenant.ExpireAt.Before(gtime.Now()) {
-		return 0, "", gerror.New("租户已到期，请联系管理员续期")
+	if err = checkTenantUsable(tenant); err != nil {
+		return 0, "", err
 	}
 
 	return tenant.Id, tenant.Code, nil
+}
+
+// checkTenantUsable 租户可用性统一校验：存在 + 启用 + 未到期。
+// 登录/每请求身份绑定与平台代管切换共用同一口径，避免两处判断漂移。
+func checkTenantUsable(tenant *entity.SysTenant) error {
+	if tenant == nil {
+		return gerror.New("租户不存在或已被删除")
+	}
+	if tenant.Status != consts.TenantStatusEnabled {
+		return gerror.New("租户已被停用，如有疑问请联系管理员")
+	}
+	if tenant.ExpireAt != nil && tenant.ExpireAt.Before(gtime.Now()) {
+		return gerror.New("租户已到期，请联系管理员续期")
+	}
+	return nil
+}
+
+// ApplyViewTenant 校验并设置平台超管代管的目标租户（G-07）。
+//
+// 安全口径（fail-closed）：
+//  1. 真实身份必须是平台（TenantId=0 且部门类型 company）——租户身份携带一律拒绝，
+//     不静默忽略，避免前端误以为已代管而实际仍看到本租户数据；
+//  2. 必须是超管成员（与「后端只认平台超管」的风险应对一致）；
+//  3. 目标租户必须存在、启用、未到期，与登录校验同口径；
+//  4. 只改变读视图（ViewTenantId），不改真实身份，故鉴权与写入归属不受影响。
+func (s *sAdminSite) ApplyViewTenant(ctx context.Context, tenantId int64) (err error) {
+	user := contexts.GetUser(ctx)
+	if user == nil {
+		return gerror.New("获取用户信息失败，请重新登录！")
+	}
+	if user.TenantId != consts.PlatformTenantId || user.DeptType != consts.DeptTypeCompany {
+		return gerror.New("仅平台管理员可切换租户")
+	}
+	if !service.AdminMember().VerifySuperId(ctx, user.Id) {
+		return gerror.New("仅平台超级管理员可切换租户")
+	}
+	if tenantId <= 0 {
+		return gerror.New("切换租户参数无效")
+	}
+
+	var tenant *entity.SysTenant
+	if err = dao.SysTenant.Ctx(ctx).WherePri(tenantId).Scan(&tenant); err != nil {
+		return gerror.Wrap(err, consts.ErrorORM)
+	}
+	if err = checkTenantUsable(tenant); err != nil {
+		return err
+	}
+
+	if !contexts.SetViewTenant(ctx, tenant.Id) {
+		return gerror.New("设置代管租户失败，请重新登录！")
+	}
+	return nil
 }
 
 // getLoginRoleAndDept 获取登录的角色和部门信息

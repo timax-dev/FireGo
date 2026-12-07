@@ -1,0 +1,24 @@
+=== G-07 运行态 smoke（隔离实例 :8002）===
+  登录成功：admin(平台超管) / ameng(租户8) / test(平台非超管)
+
+  [PASS] S01 平台未代管时成员列表跨租户可见    不同租户数=2 行数=7
+  [PASS] S02 代管租户8后成员列表仅含租户8        不同租户数=1 行数=4
+  [PASS] S03 代管租户8可见其4名成员                 租户8行数=4
+  [PASS] S04 代管态看不到平台成员(tenantId=0)       平台行数=0
+  [PASS] S05 代管态 /member/info 真实身份仍为平台0 tenantId=0
+  [PASS] S06 代管态 /tenant/list 仍可用                 code=0 totalCount=1
+  [PASS] S07 X-Tenant-Id=0 等同未代管，恢复跨租户  不同租户数=2
+  [PASS] S08 租户身份携带 X-Tenant-Id 被拒            code=62 msg=仅平台管理员可切换租户
+  [PASS] S09 租户被拒后 /tenant/info 仍为本租户8    id=8 code=0
+  [PASS] S10 平台非超管携带 X-Tenant-Id 被拒         code=62 msg=仅平台超级管理员可切换租户
+  [PASS] S11 不存在租户被拒                            code=62 msg=租户不存在或已被删除
+  [PASS] S12 非数字 X-Tenant-Id 被拒                     code=62 msg=X-Tenant-Id 格式无效
+  [PASS] S13 多次拒绝后平台仍为跨租户视图       不同租户数=2
+.temp/g07-run/smoke.sh: 行 94: 警告： 命令替换：忽略输入中的 null 字节
+  [PASS] S14 导出携带 tenantId=8 被接受并返回文件 字节数=5832 首字符=P
+  [PASS] S16 导出不存在租户被拒                      code=62 msg=租户不存在或已被删除
+  [PASS] S17 导出非数字 tenantId 被拒                  code=62 msg=X-Tenant-Id 格式无效
+  [PASS] S18 租户身份经导出参数伪造被拒          code=62 msg=仅平台管理员可切换租户
+  [PASS] S15 列表路径忽略 tenantId 查询参数(仍平台视图) 不同租户数=2
+
+=== 合计：通过 18，失败 0 ===

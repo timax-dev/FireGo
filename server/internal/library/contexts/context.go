@@ -148,6 +148,72 @@ func IsPlatform(ctx context.Context) bool {
 	return GetTenantId(ctx) == consts.PlatformTenantId
 }
 
+// SetViewTenant 设置代管目标租户（G-07）。
+// 调用方必须已完成「真实平台超管 + 目标租户存在/启用/未到期」校验，
+// 本函数只做写入，不做授权判断；无身份上下文时拒绝设置（fail-closed）。
+func SetViewTenant(ctx context.Context, tenantId int64) bool {
+	user := GetUser(ctx)
+	if user == nil {
+		return false
+	}
+	if tenantId < 0 {
+		tenantId = 0
+	}
+	user.ViewTenantId = tenantId
+	return true
+}
+
+// GetViewTenantId 获取代管目标租户ID，未代管返回0
+func GetViewTenantId(ctx context.Context) int64 {
+	user := GetUser(ctx)
+	if user == nil {
+		return 0
+	}
+	return user.ViewTenantId
+}
+
+// IsImpersonating 是否处于「平台超管代管某租户」状态。
+// 要求真实身份确为平台（TenantId=0 且部门类型为 company），避免身份未知被误判。
+func IsImpersonating(ctx context.Context) bool {
+	user := GetUser(ctx)
+	if user == nil {
+		return false
+	}
+	return user.TenantId == consts.PlatformTenantId &&
+		user.DeptType == consts.DeptTypeCompany &&
+		user.ViewTenantId > 0
+}
+
+// GetEffectiveTenantId 获取「读视图」的有效租户ID：
+// 代管态返回目标租户，否则返回真实租户。仅用于数据读取范围与租户级配置解析，
+// 不得用于鉴权或写入归属（那两处一律以真实身份为准）。
+func GetEffectiveTenantId(ctx context.Context) int64 {
+	if IsImpersonating(ctx) {
+		return GetViewTenantId(ctx)
+	}
+	return GetTenantId(ctx)
+}
+
+// WithRealIdentity 返回一个「代管读视图被临时解除」的派生上下文（G-07）。
+//
+// 用途仅限解析登录者**自身**的身份/权限/统计等「自我数据」：这类数据归属真实身份，
+// 若被代管视图过滤，平台超管在代管租户8时会查不到自己（tenant_id=0），
+// 导致 /member/info 报「用户不存在」、前端重载后丢失身份而退出代管态。
+//
+// 严禁用于业务数据查询——那会绕过代管隔离，使代管态看到平台全量数据。
+// 采用副本而非原地改写，避免污染同一请求内后续的业务查询。
+func WithRealIdentity(ctx context.Context) context.Context {
+	c := Get(ctx)
+	if c == nil || c.User == nil || c.User.ViewTenantId == 0 {
+		return ctx
+	}
+	userCopy := *c.User
+	userCopy.ViewTenantId = 0
+	ctxCopy := *c
+	ctxCopy.User = &userCopy
+	return context.WithValue(ctx, consts.ContextHTTPKey, &ctxCopy)
+}
+
 // GetModule 获取应用模块
 func GetModule(ctx context.Context) string {
 	c := Get(ctx)

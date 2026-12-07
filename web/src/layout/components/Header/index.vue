@@ -135,6 +135,9 @@
         </n-tooltip>
       </div>
 
+      <!-- 租户代管切换（仅平台身份可见，G-07） -->
+      <TenantSwitch />
+
       <!-- 国际化 -->
       <div
         class="layout-header-trigger layout-header-trigger-min"
@@ -226,6 +229,7 @@
   import { getIcon } from '@/enums/systemMessageEnum';
   import { availableLocales, useI18nStore } from '@/store/modules/i18n';
   import Search from './Search.vue';
+  import TenantSwitch from './TenantSwitch.vue';
 
   export default defineComponent({
     name: 'PageHeader',
@@ -236,6 +240,7 @@
       AsideMenu,
       SystemMessage,
       Search,
+      TenantSwitch,
     },
     props: {
       collapsed: {
