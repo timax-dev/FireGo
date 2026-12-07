@@ -21,58 +21,60 @@ type SysLogDao struct {
 
 // SysLogColumns defines and stores column names for the table hg_sys_log.
 type SysLogColumns struct {
-	Id         string // 日志ID
-	ReqId      string // 对外ID
-	AppId      string // 应用ID
-	MerchantId string // 商户ID
-	MemberId   string // 用户ID
-	Method     string // 提交类型
-	Module     string // 访问模块
-	Url        string // 提交url
-	GetData    string // get数据
-	PostData   string // post数据
-	HeaderData string // header数据
-	Ip         string // IP地址
-	ProvinceId string // 省编码
-	CityId     string // 市编码
-	ErrorCode  string // 报错code
-	ErrorMsg   string // 对外错误提示
-	ErrorData  string // 报错日志
-	UserAgent  string // UA信息
-	TakeUpTime string // 请求耗时
-	Timestamp  string // 响应时间
-	Status     string // 状态
-	CreatedAt  string // 创建时间
-	UpdatedAt  string // 修改时间
-	TenantId   string // 租户ID，0为平台
+	Id           string // 日志ID
+	ReqId        string // 对外ID
+	AppId        string // 应用ID
+	MerchantId   string // 商户ID
+	MemberId     string // 用户ID
+	Method       string // 提交类型
+	Module       string // 访问模块
+	Url          string // 提交url
+	GetData      string // get数据
+	PostData     string // post数据
+	HeaderData   string // header数据
+	Ip           string // IP地址
+	ProvinceId   string // 省编码
+	CityId       string // 市编码
+	ErrorCode    string // 报错code
+	ErrorMsg     string // 对外错误提示
+	ErrorData    string // 报错日志
+	UserAgent    string // UA信息
+	TakeUpTime   string // 请求耗时
+	Timestamp    string // 响应时间
+	Status       string // 状态
+	CreatedAt    string // 创建时间
+	UpdatedAt    string // 修改时间
+	TenantId     string // 租户ID，0为平台
+	ViewTenantId string // 代管目标租户ID，0表示未代管（平台超管跨租户操作审计）
 }
 
 // sysLogColumns holds the columns for the table hg_sys_log.
 var sysLogColumns = SysLogColumns{
-	Id:         "id",
-	ReqId:      "req_id",
-	AppId:      "app_id",
-	MerchantId: "merchant_id",
-	MemberId:   "member_id",
-	Method:     "method",
-	Module:     "module",
-	Url:        "url",
-	GetData:    "get_data",
-	PostData:   "post_data",
-	HeaderData: "header_data",
-	Ip:         "ip",
-	ProvinceId: "province_id",
-	CityId:     "city_id",
-	ErrorCode:  "error_code",
-	ErrorMsg:   "error_msg",
-	ErrorData:  "error_data",
-	UserAgent:  "user_agent",
-	TakeUpTime: "take_up_time",
-	Timestamp:  "timestamp",
-	Status:     "status",
-	CreatedAt:  "created_at",
-	UpdatedAt:  "updated_at",
-	TenantId:   "tenant_id",
+	Id:           "id",
+	ReqId:        "req_id",
+	AppId:        "app_id",
+	MerchantId:   "merchant_id",
+	MemberId:     "member_id",
+	Method:       "method",
+	Module:       "module",
+	Url:          "url",
+	GetData:      "get_data",
+	PostData:     "post_data",
+	HeaderData:   "header_data",
+	Ip:           "ip",
+	ProvinceId:   "province_id",
+	CityId:       "city_id",
+	ErrorCode:    "error_code",
+	ErrorMsg:     "error_msg",
+	ErrorData:    "error_data",
+	UserAgent:    "user_agent",
+	TakeUpTime:   "take_up_time",
+	Timestamp:    "timestamp",
+	Status:       "status",
+	CreatedAt:    "created_at",
+	UpdatedAt:    "updated_at",
+	TenantId:     "tenant_id",
+	ViewTenantId: "view_tenant_id",
 }
 
 // NewSysLogDao creates and returns a new DAO object for table data access.

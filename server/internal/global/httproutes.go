@@ -62,6 +62,13 @@ func GenRouteKey(method, path string) string {
 
 // 并发请求不能读到填充中的 map
 func LoadHTTPRoutes(r *ghttp.Request) map[string]*HTTPRouter {
+	// 无 HTTP 请求上下文时（服务级测试、命令行导出等非请求路径）返回 nil。
+	// 原实现直接解引用 r.Server 会 panic。调用方一律只做 routes[key] 读取，
+	// nil map 读取安全（返回零值），故不改变既有语义；
+	// 也不消费 once，真实请求到来时仍会正常初始化。
+	if r == nil || r.Server == nil {
+		return nil
+	}
 	httpRoutesOnce.Do(func() {
 		httpRoutes = buildHTTPRoutes(r.Server.GetRoutes())
 	})

@@ -41,6 +41,16 @@ export const columns = [
     },
   },
   {
+    title: '代管租户',
+    key: 'viewTenantId',
+    width: 110,
+    render(row) {
+      // G-08：平台超管代管某租户期间的操作，这里标出目标租户，便于跨租户回溯。
+      // 非代管操作显示占位符，避免与「租户ID」列混淆。
+      return h('span', {}, row.viewTenantId > 0 ? `代管 #${row.viewTenantId}` : '—');
+    },
+  },
+  {
     title: '访问时间',
     key: 'createdAt',
     width: 180,

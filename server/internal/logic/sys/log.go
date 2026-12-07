@@ -237,6 +237,18 @@ func (s *sSysLog) AnalysisLog(ctx context.Context) entity.SysLog {
 		}
 	}
 
+	// G-08 跨租户审计：tenant_id 保持真实身份不变，另记代管目标。
+	// 平台超管代管租户8时，操作日志若只有 tenant_id=0，就看不出动的是哪个租户的数据，
+	// 跨租户操作实际不可回溯。view_tenant_id 补上这一维度：
+	// 跨租户操作 = tenant_id=0 AND view_tenant_id>0。
+	// 这些行 tenant_id 仍为 0，租户用户按自身租户过滤天然看不到，审计仅平台可见。
+	// 判定复用 contexts.IsImpersonating（真实平台身份 + company），与 ApplyViewTenant
+	// 同口径，避免身份未知或租户身份被伪造出代管字段。
+	viewTenantId := int64(0)
+	if contexts.IsImpersonating(ctx) {
+		viewTenantId = contexts.GetViewTenantId(ctx)
+	}
+
 	ipData, err := location.GetLocation(ctx, clientIp)
 	if err != nil {
 		g.Log().Debugf(ctx, "location.GetLocation clientIp:%v, err:%+v", clientIp, err)
@@ -254,29 +266,30 @@ func (s *sSysLog) AnalysisLog(ctx context.Context) entity.SysLog {
 	headerData.MustAppend("Enter-Time", request.EnterTime.String())
 
 	data = entity.SysLog{
-		AppId:      appId,
-		TenantId:   tenantId,
-		MerchantId: merchantId,
-		MemberId:   memberId,
-		Method:     request.Method,
-		Module:     module,
-		Url:        request.URL.Path,
-		GetData:    getData,
-		PostData:   postData,
-		HeaderData: s.SimplifyHeaderParams(headerData),
-		Ip:         clientIp,
-		ProvinceId: ipData.ProvinceCode,
-		CityId:     ipData.CityCode,
-		ErrorCode:  errorCode,
-		ErrorMsg:   errorMsg,
-		ErrorData:  errorData,
-		ReqId:      traceID,
-		Timestamp:  timestamp,
-		UserAgent:  request.Header.Get("User-Agent"),
-		Status:     consts.StatusEnabled,
-		TakeUpTime: takeUpTime,
-		UpdatedAt:  gtime.Now(),
-		CreatedAt:  request.EnterTime,
+		AppId:        appId,
+		TenantId:     tenantId,
+		ViewTenantId: viewTenantId,
+		MerchantId:   merchantId,
+		MemberId:     memberId,
+		Method:       request.Method,
+		Module:       module,
+		Url:          request.URL.Path,
+		GetData:      getData,
+		PostData:     postData,
+		HeaderData:   s.SimplifyHeaderParams(headerData),
+		Ip:           clientIp,
+		ProvinceId:   ipData.ProvinceCode,
+		CityId:       ipData.CityCode,
+		ErrorCode:    errorCode,
+		ErrorMsg:     errorMsg,
+		ErrorData:    errorData,
+		ReqId:        traceID,
+		Timestamp:    timestamp,
+		UserAgent:    request.Header.Get("User-Agent"),
+		Status:       consts.StatusEnabled,
+		TakeUpTime:   takeUpTime,
+		UpdatedAt:    gtime.Now(),
+		CreatedAt:    request.EnterTime,
 	}
 	return data
 }
@@ -378,6 +391,16 @@ func (s *sSysLog) List(ctx context.Context, in *sysin.LogListInp) (list []*sysin
 	// 用户
 	if in.MemberId > 0 {
 		mod = mod.Where("member_id", in.MemberId)
+	}
+
+	// G-08 跨租户审计筛选。
+	// 无需额外鉴权：跨租户行的 tenant_id 恒为 0（平台），租户用户的 s.Model
+	// 已按自身租户过滤，天然取不到这些行，故这两个条件对租户是空操作。
+	if in.ViewTenantId > 0 {
+		mod = mod.Where("view_tenant_id", in.ViewTenantId)
+	}
+	if in.CrossTenantOnly {
+		mod = mod.Where("view_tenant_id > 0")
 	}
 
 	// 操作人筛选

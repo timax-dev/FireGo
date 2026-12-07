@@ -33,6 +33,8 @@ export class State {
   tags = '';
   summary = '';
   description = '';
+  // G-08 跨租户审计：代管目标租户ID，0 表示非代管操作
+  viewTenantId = 0;
 }
 
 export const schemas = ref<FormSchema[]>([
@@ -142,6 +144,24 @@ export const schemas = ref<FormSchema[]>([
         console.log(e);
       },
     },
+  },
+  {
+    field: 'viewTenantId',
+    component: 'NInputNumber',
+    label: '代管租户ID',
+    labelMessage: '平台超管代管该租户期间的操作；留空不限',
+    componentProps: {
+      placeholder: '请输入租户ID',
+      min: 1,
+      clearable: true,
+    },
+  },
+  {
+    field: 'crossTenantOnly',
+    component: 'NSwitch',
+    label: '仅跨租户操作',
+    labelMessage: '只看平台超管代管租户期间的操作记录',
+    defaultValue: false,
   },
 ]);
 

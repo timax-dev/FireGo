@@ -1,0 +1,39 @@
+# G-08 审计表结构与落库实证（PostgreSQL）
+日期：2026-12-07  隔离库 hotgo_g08_smoke（真实 HTTP 请求产生）
+
+## 列与索引
+tenant_id|bigint|0
+view_tenant_id|bigint|0
+idx_sys_log_view_tenant_id|CREATE INDEX idx_sys_log_view_tenant_id ON public.hg_sys_log USING btree (view_tenant_id, id)
+
+## 跨租户操作审计行（tenant_id=0 且 view_tenant_id>0）
+ id | member_id | tenant_id | view_tenant_id | method |            url             
+----+-----------+-----------+----------------+--------+----------------------------
+ 33 |         1 |         0 |              8 | GET    | /admin/log/list
+ 32 |         1 |         0 |              8 | GET    | /admin/member/option
+ 31 |         1 |         0 |              8 | GET    | /admin/dictData/options
+ 30 |         1 |         0 |              8 | GET    | /admin/member/list
+ 29 |         1 |         0 |              8 | GET    | /admin/dictData/options
+ 28 |         1 |         0 |              8 | GET    | /admin/role/list
+ 27 |         1 |         0 |              8 | GET    | /admin/dept/option
+ 26 |         1 |         0 |              8 | GET    | /admin/console/stat
+ 25 |         1 |         0 |              8 | GET    | /admin/notice/pullMessages
+ 24 |         1 |         0 |              8 | GET    | /admin/tenant/view
+ 23 |         1 |         0 |              8 | GET    | /admin/role/dynamic
+  4 |         1 |         0 |              8 | GET    | /admin/member/list
+(12 rows)
+
+
+## 对照：未代管平台操作与租户自身操作
+ id | member_id | tenant_id | view_tenant_id |            url             
+----+-----------+-----------+----------------+----------------------------
+ 47 |         8 |         8 |              0 | /admin/log/list
+ 46 |         8 |         8 |              0 | /admin/member/option
+ 45 |         8 |         8 |              0 | /admin/dictData/options
+ 44 |         0 |         0 |              0 | /admin/site/accountLogin
+ 43 |         0 |         0 |              0 | /admin/site/loginConfig
+ 42 |         1 |         0 |              0 | /admin/log/list
+ 41 |         1 |         0 |              0 | /admin/log/list
+ 40 |         1 |         0 |              0 | /admin/notice/pullMessages
+(8 rows)
+

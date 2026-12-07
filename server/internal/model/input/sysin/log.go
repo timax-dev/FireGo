@@ -25,6 +25,11 @@ type LogListInp struct {
 	CreatedAt       []int64  `json:"createdAt"      dc:"创建时间"`
 	Keyword         string   `json:"keyword"        dc:"关键词"`
 	ComplexMemberId []string `json:"complexMemberId" dc:"操作人筛选"`
+	// ViewTenantId 按代管目标租户回溯（G-08）。>0 时精确匹配该租户。
+	ViewTenantId int64 `json:"viewTenantId"    dc:"代管目标租户ID"`
+	// CrossTenantOnly 仅看跨租户操作（平台身份代管某租户期间的操作）。
+	// 可与 ViewTenantId 叠加：后者限定具体目标，前者限定「必须是代管操作」。
+	CrossTenantOnly bool `json:"crossTenantOnly" dc:"仅显示跨租户代管操作"`
 }
 
 type LogListModel struct {
