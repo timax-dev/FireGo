@@ -1,0 +1,78 @@
+# G-04 租户管理接口平台守卫证据
+日期: 2026-12-07 08:10
+任务: G-04（租户管理接口平台/超管守卫 + 越权测试）
+对应: DoD-3「可防越权」、KR2
+
+## 0. 问题定位（审查结论）
+租户主数据 hg_sys_tenant 为平台级，sSysTenant.Model 显式 SkipFilterTenant。
+防护此前仅靠路由 + casbin 菜单授权（隐式）：
+  - Open / Renew 已有 VerifySuperId 超管守卫；
+  - List / View / Edit / Delete / Status / Export 六个接口**无显式守卫**，
+    一旦运维误将 /tenant/* 菜单授给租户角色，casbin 放行后即可读写全部租户。
+另发现 fail-open 陷阱：contexts.IsPlatform 仅判 GetTenantId==0，
+而 GetTenantId 对「身份未加载」(GetUser==nil) 返回 0，会把身份未知误当平台放行。
+
+内部调用核查：SysTenant() 服务全部调用点均来自 controller（HTTP 入口）；
+登录链路 resolveTenant 走裸 dao.SysTenant 直读，不经服务层，故 logic 守卫不影响登录。
+
+## 1. 实现
+server/internal/logic/sys/tenant.go 新增 assertPlatform(ctx)：
+  user := contexts.GetUser(ctx)
+  if user == nil || user.TenantId != consts.PlatformTenantId {
+      return gerror.NewCode(gcode.CodeSecurityReason, "租户管理仅限平台身份操作")
+  }
+- fail-closed：同时要求「身份存在」与「身份为平台」，堵住无身份误判。
+- 错误码 CodeSecurityReason=62，与 casbin 拒绝口径一致（response.go 用 gerror.Code 透传），
+  避免被当成服务器内部错误(50)。
+- 接入 List / View / Edit / Delete / Status / Export 六个方法首行。
+- Open / Renew 维持既有 VerifySuperId（更严，且无身份时 GetUserId=0 不在超管表，天然 fail-closed）。
+- Info 为租户端只读本租户，刻意不加平台守卫（G17/G18 验证不受影响）。
+
+## 2. 越权测试 TestTenantGuard（24 项断言全绿）
+夹具：平台 admin(1)、租户 ameng(8)/角色200(key=tenant)、无身份上下文。
+误授权夹具：把租户管理按钮 2433~2440 授给角色200 并 casbin.Refresh，用完即删并重建策略。
+
+  [PASS] G01 租户调 List 被拒
+  [PASS] G02 List 拒绝码为62(非服务器错误)      code=62:Security Reason
+  [PASS] G03 租户调 View 被拒
+  [PASS] G04 租户调 Edit 被拒
+  [PASS] G05 Edit 被拒后数据未被改动            租户 -> 租户
+  [PASS] G06 租户调 Delete 被拒
+  [PASS] G07 Delete 被拒后租户仍存在
+  [PASS] G08 租户调 Status 被拒
+  [PASS] G09 Status 被拒后状态未变              1 -> 1
+  [PASS] G10 租户调 Export 被拒
+  [PASS] G11 租户调 Open 被拒                   开通租户仅限平台超管操作
+  [PASS] G12 租户调 Renew 被拒                  租户续期仅限平台超管操作
+  [PASS] G13 无身份调 List 被拒(fail-closed)
+  [PASS] G14 无身份调 Edit 被拒(fail-closed)
+  [PASS] G15 平台调 List 成功                   total=1
+  [PASS] G16 平台调 View 成功
+  [PASS] G17 租户调 Info 仍可只读本租户
+  [PASS] G18 平台调 Info 返回 IsPlatform
+  [PASS] G19 误授权已生效(casbin 放行)          allowed=true
+  [PASS] G20 误授权下 List 仍被 logic 守卫拒绝
+  [PASS] G21 误授权下 View 仍被拒绝
+  [PASS] G22 误授权下 Edit 仍被拒绝
+  [PASS] G23 误授权下 Delete 仍被拒绝
+  [PASS] G24 全部越权尝试后租户数据完好         name=租户
+
+核心纵深防御证明：G19 先确认误授权真实生效（casbin.Enforcer.Enforce 放行），
+G20~G23 再证明即便如此 logic 守卫仍拒绝——守卫不依赖菜单授权。
+
+## 3. 全量回归与环境安全
+全量断言: 274 项全绿，0 失败（原 250 + 本轮 24）
+  go test hgorm/... casbin/... tenantconf/... hggen/views/ migrate/ -count=1 → exit 0
+  go test storager/ -run TestTenantAttachmentPath -count=1                   → exit 0
+go build exit 0。
+
+基线复原（误授权夹具清理后）：
+  casbin=344  role_menu(200,2433~2440)=0  tenant=1  member=7  p4guard残留=0
+运行实例未重启（仍为 G-01 二进制）；守卫为 logic 层变更，需重新编译重启后在 HTTP 层生效，
+HTTP 层 casbin 拒绝已由 G-01 R06~R08 证明，本轮守卫为其下层的纵深防御。
+
+## 4. 结论
+G-04 达成 DoD-3 相关部分：租户身份（含 casbin 误授权、身份未加载）调用租户管理接口全部被拒，
+平台身份与租户端只读不受影响，数据完好。证据充分，状态 DONE。
+
+遗留：运行实例需重新编译重启以加载守卫（与 G-03 执行器同批，属部署动作，非本任务代码缺口）。
