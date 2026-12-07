@@ -91,9 +91,8 @@ export interface IUserState {
   config: ConfigState | null;
   loginConfig: LoginConfigState | null;
   // 平台超管显式切换的目标租户ID，0 表示未切换。
-  // ⚠️ 后端 X-Tenant-Id 机制尚未实现，请求层暂未注入该头，故当前无任何 UI 调用 setViewTenantId。
-  // 此处仅先落地状态与判定，待后端切换能力就绪后再接入请求层与代管警示条，
-  // 避免出现「界面显示已代管某租户、实际仍在看平台全量数据」的误导。
+  // G-07 已接入：请求层仅在 isImpersonating 时注入 X-Tenant-Id；
+  // UI 经 applyViewTenant / confirmSwitchViewTenant 在顶部切换器、租户列表行操作与警示条退出中调用 setViewTenantId。
   viewTenantId: number;
 }
 
@@ -214,7 +213,7 @@ export const useUserStore = defineStore({
     },
     // 设置平台超管代管的目标租户。仅平台用户可设置；租户用户一律拒绝，
     // 防止本地存储被篡改后越权切换（后端亦一律忽略/拒绝非平台身份的切换）。
-    // ⚠️ 请求层 X-Tenant-Id 注入待后端机制就绪后接入，当前仅维护状态。
+    // G-07 已接入请求层：仅平台代管态（isImpersonating）由拦截器注入 X-Tenant-Id。
     setViewTenantId(id: number) {
       if (!this.hasTenantIdentity || this.getTenantId !== PLATFORM_TENANT_ID) {
         return;
