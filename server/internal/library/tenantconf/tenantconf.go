@@ -72,9 +72,14 @@ func cacheKey(tenantId int64, group string) string {
 	return cachePrefix + strconv.FormatInt(tenantId, 10) + ":" + group
 }
 
-// Invalidate 失效生效配置缓存。
+// Invalidate 失效生效配置缓存（**仅本进程**）。
 // 租户保存配置后传本租户 ID；平台修改默认值时传 0，
 // 此时所有租户的合并结果都可能变化，故清空本前缀下全部缓存。
+//
+// 集群一致性（G-11）：本函数不发布消息，广播由逻辑层负责
+// （UpdateConfigByGroup 成功后发布 consts.ClusterSyncSysconfig，
+// 各节点 sSysConfig.ClusterSync 收到后调用本函数传 0 全清）。
+// 订阅端不再广播，避免回环。
 func Invalidate(ctx context.Context, tenantId int64) {
 	keys, err := cache.KeyStrings(ctx)
 	if err != nil {

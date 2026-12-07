@@ -1,0 +1,27 @@
+# G-11 全量回归（--fresh 全新种子库实跑，新增 global 包）
+# 463 = 447（G-10）+ CC01~CC05（5）+ CS01~CS06（6）+ MG01~MG05（5）
+==> 从种子新建验证库 hotgo_ci_verify
+NOTICE:  database "hotgo_ci_verify" does not exist, skipping
+NOTICE:  operator ~~ does not exist, skipping
+NOTICE:  operator !~~ does not exist, skipping
+NOTICE:  已新增菜单按钮 /tenant/open
+NOTICE:  已新增菜单按钮 /tenant/renew
+NOTICE:  已新增菜单按钮 /tenant/stats
+    种子导入完成
+    服务端副本: /tmp/tenant-ci-server-zItGSf
+==> 运行回归测试
+
+================ 结果 ================
+断言 PASS=463  FAIL=0  (go test exit=0)
+ok  	hotgo/internal/library/hgorm	2.305s
+ok  	hotgo/internal/library/hgorm/handler	0.284s
+ok  	hotgo/internal/library/hgorm/hook	0.380s
+ok  	hotgo/internal/library/casbin	2.303s
+ok  	hotgo/internal/library/tenantconf	11.684s
+ok  	hotgo/internal/library/hggen/views	0.071s
+ok  	hotgo/internal/library/migrate	7.711s
+ok  	hotgo/internal/logic/admin	1.656s
+ok  	hotgo/internal/logic/middleware	0.171s
+ok  	hotgo/internal/global	0.771s
+ok  	hotgo/internal/library/storager	0.071s
+全部通过。完整日志: /tmp/tenant-reg-pzaGLF.log

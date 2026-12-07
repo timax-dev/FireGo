@@ -273,6 +273,8 @@ multiTenant:
   auditSelect: true                               # Select 兜底审计：非平台身份查询含 tenant_id 的表却缺少租户条件时记录告警
   blockOnMissing: true                            # 审计命中时阻断查询。直连已收编，字典 assertWritable 与角色 super 守卫已补租户范围条件；开启后 219 项断言全绿。若需临时回退为仅告警，改为 false
   usableCacheTTL: 30                              # 租户可用性短时缓存 TTL（秒，G-10）。仅每请求身份绑定使用；登录/代管切换恒查库。到期实时判定，状态变更主动失效；0 或负数关闭缓存，未配置默认 30
+  # 集群部署（多实例）必须开启 system.isCluster 并配置 redis：租户停用/到期/删除/续期与配置变更
+  # 经 redis 发布订阅广播失效（G-11），其他实例立即收敛；未开启集群时其他实例最长陈旧 usableCacheTTL 秒。
 
 
 # 链路追踪

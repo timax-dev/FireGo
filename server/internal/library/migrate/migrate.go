@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/gogf/gf/v2/crypto/gmd5"
 	"github.com/gogf/gf/v2/database/gdb"
@@ -27,6 +28,8 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gfile"
 	"github.com/gogf/gf/v2/text/gstr"
+
+	"hotgo/internal/library/hgrds/lock"
 )
 
 const (
@@ -49,6 +52,12 @@ type file struct {
 
 // Run 执行所有未应用的迁移脚本。
 // 任一脚本失败即返回错误并中断，避免半应用状态被后续启动误判为已完成。
+//
+// 并发启动互斥（G-11 连带修复）：滚动发布时多实例会同时启动，而 PostgreSQL 的
+// CREATE TABLE IF NOT EXISTS 在并发下仍可能撞 pg_type_typname_nsp_index 唯一索引，
+// 使后启动的实例 Fatal 退出。故临界区（建版本表 → 读已应用 → 逐份应用）
+// 必须先拿到跨实例锁；抢不到的实例等待持锁者完成后再进入，此时版本表已就绪、
+// 脚本已被记录，自然跳过，不会重复应用。
 func Run(ctx context.Context) error {
 	if !g.Cfg().MustGet(ctx, "migration.switch", true).Bool() {
 		g.Log().Info(ctx, "数据库迁移：migration.switch=false，跳过")
@@ -73,6 +82,12 @@ func Run(ctx context.Context) error {
 	if len(files) == 0 {
 		return nil
 	}
+
+	release, err := acquireBootLock(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 
 	if err = ensureTable(ctx, dialect); err != nil {
 		return err
@@ -112,6 +127,34 @@ func Run(ctx context.Context) error {
 		g.Log().Infof(ctx, "数据库迁移：本次应用 %d 份脚本(%s)", done, dialect)
 	}
 	return nil
+}
+
+// 迁移启动互斥锁：名称跨实例一致，驱动由 lock 包按数据库方言自动选择
+// （pgsql 会话级 advisory lock / mysql GET_LOCK / redis / 进程内 memory 兜底）。
+const (
+	bootLockName = "hotgo:migrate:boot"
+	bootLockWait = 120 * time.Second
+	bootLockPoll = 200 * time.Millisecond
+)
+
+// acquireBootLock 等待并取得迁移启动锁。
+// 持锁者完成迁移后释放（连接断开也会自动释放，不会因实例崩溃而永久死锁）；
+// 等待超时则返回错误中止启动，绝不绕过互斥直接执行 DDL。
+func acquireBootLock(ctx context.Context) (func(), error) {
+	deadline := time.Now().Add(bootLockWait)
+	for {
+		if release, ok := lock.Try(ctx, bootLockName); ok {
+			return release, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, gerror.Newf("数据库迁移：等待其他实例完成迁移超时(%v)，已中止启动", bootLockWait)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, gerror.Wrap(ctx.Err(), "数据库迁移：等待启动锁时上下文取消")
+		case <-time.After(bootLockPoll):
+		}
+	}
 }
 
 // Dialect 返回当前默认数据库连接的方言（mysql / pgsql）。

@@ -1,0 +1,21 @@
+# G-11 集群缓存一致性·单元断言（CC01～CC05 本地失效语义 + CS01～CS06 广播订阅端）
+# 运行：go test ./internal/library/tenantconf/ -run TestTenantClusterCache -count=1 -v
+#       go test ./internal/global/ -run TestClusterSyncTenantUsable -count=1 -v
+# 库：开发库 hotgo（只读夹具 984/985 p11coh_、986/987 p11gcl_，用完即删）
+
+## CC 系列：订阅端依赖的本地失效语义（tenantconf 包）
+    tenantconf_test.go:45:   [PASS] CC01 ClearTenantCache全清后两租户均回源                       prime=p11coh_a/p11coh_b got=p11coh_a1/p11coh_b1
+    tenantconf_test.go:45:   [PASS] CC02 精确失效只清本租户，他租户仍命中缓存                              got=p11coh_a2/p11coh_b1
+    tenantconf_test.go:45:   [PASS] CC03 InvalidateTenantCache(0/负数)不清任何键                got=p11coh_b2 prime=p11coh_b2（订阅端遇非法载荷须改用ClearTenantCache）
+    tenantconf_test.go:45:   [PASS] CC04 重复全清安全且读到DB现值                                   got=p11coh_a2/p11coh_b3
+    tenantconf_test.go:45:   [PASS] CC05 全清后nil结果不缓存，恢复即时可见                              got=p11coh_b3
+ok  	hotgo/internal/library/tenantconf	0.580s
+
+## CS 系列：广播订阅端载荷解析与失效范围（global 包）
+    cluster_tenant_test.go:48:   [PASS] CS01 合法租户ID只精确失效该租户                                  A回源=true(期望true) B回源=false(期望false)
+    cluster_tenant_test.go:48:   [PASS] CS02 空载荷全清兜底                                         A回源=true(期望true) B回源=true(期望true)
+    cluster_tenant_test.go:48:   [PASS] CS03 非法载荷全清兜底                                        A回源=true(期望true) B回源=true(期望true)
+    cluster_tenant_test.go:48:   [PASS] CS04 载荷0全清兜底                                         A回源=true(期望true) B回源=true(期望true)
+    cluster_tenant_test.go:48:   [PASS] CS05 message为nil不panic且全清                            A回源=true(期望true) B回源=true(期望true)
+    cluster_tenant_test.go:48:   [PASS] CS06 负数载荷全清兜底                                        A回源=true(期望true) B回源=true(期望true)
+ok  	hotgo/internal/global	0.327s

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
+	"hotgo/internal/global"
 	"hotgo/internal/library/casbin"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/hgorm"
@@ -195,8 +196,8 @@ func (s *sSysTenant) Edit(ctx context.Context, in *sysin.TenantEditInp) (err err
 		if _, err = s.Model(ctx).Fields(sysin.TenantUpdateFields{}).WherePri(in.Id).Data(in).Update(); err != nil {
 			return
 		}
-		// 状态/到期等变更可能影响可用性，立即失效短时缓存（G-10）
-		tenantconf.InvalidateTenantCache(ctx, in.Id)
+		// 状态/到期等变更可能影响可用性，立即失效短时缓存并广播至集群（G-10/G-11）
+		s.invalidateUsableCache(ctx, in.Id)
 		return
 	}
 
@@ -256,9 +257,9 @@ func (s *sSysTenant) Delete(ctx context.Context, in *sysin.TenantDeleteInp) (err
 		return nil
 	})
 	if err == nil {
-		// 删除即停用，立即失效可用性缓存，成员下一请求即被拒（G-10）
+		// 删除即停用，立即失效可用性缓存，成员下一请求即被拒（G-10/G-11）
 		for _, id := range ids {
-			tenantconf.InvalidateTenantCache(ctx, id)
+			s.invalidateUsableCache(ctx, id)
 		}
 	}
 	return
@@ -272,8 +273,8 @@ func (s *sSysTenant) Status(ctx context.Context, in *sysin.TenantStatusInp) (err
 	if _, err = s.Model(ctx).WherePri(in.Id).Data(dao.SysTenant.Columns().Status, in.Status).Update(); err != nil {
 		return
 	}
-	// 停用/启用立即生效，不等 TTL（G-10）
-	tenantconf.InvalidateTenantCache(ctx, in.Id)
+	// 停用/启用立即生效，不等 TTL（G-10/G-11）
+	s.invalidateUsableCache(ctx, in.Id)
 	return
 }
 
@@ -563,9 +564,20 @@ func (s *sSysTenant) Renew(ctx context.Context, in *sysin.TenantRenewInp) (res *
 	if _, err = s.Model(ctx).WherePri(in.Id).Data(dao.SysTenant.Columns().ExpireAt, in.ExpireAt).Update(); err != nil {
 		return nil, gerror.Wrap(err, "租户续期失败，请稍后重试！")
 	}
-	// 到期时间变更立即失效缓存，续期/缩短即时生效（G-10）
-	tenantconf.InvalidateTenantCache(ctx, in.Id)
+	// 到期时间变更立即失效缓存，续期/缩短即时生效（G-10/G-11）
+	s.invalidateUsableCache(ctx, in.Id)
 	return &sysin.TenantRenewModel{Id: in.Id, ExpireAt: in.ExpireAt}, nil
+}
+
+// invalidateUsableCache 失效租户可用性缓存：先清本进程，再广播至集群其他节点（G-11）。
+//
+// 本地失效保证处理变更的节点立即生效；广播使其他节点不等 TTL（默认 30 秒）即收敛，
+// 避免「已停用租户在另一节点仍可操作」的安全窗口。
+// 广播沿用既有集群通道（redis 发布订阅，system.isCluster 开启时生效），
+// 未开启集群或 redis 异常时只记 warning，不影响本地失效与鉴权。
+func (s *sSysTenant) invalidateUsableCache(ctx context.Context, tenantId int64) {
+	tenantconf.InvalidateTenantCache(ctx, tenantId)
+	global.PublishClusterSync(ctx, consts.ClusterSyncTenantUsable, tenantId)
 }
 
 // statsAgg 跨租户聚合行（GROUP BY tenant_id）。

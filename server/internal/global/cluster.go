@@ -8,10 +8,15 @@ package global
 import (
 	"context"
 	"fmt"
+
+	"github.com/gogf/gf/v2/database/gredis"
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/util/gconv"
+
 	"hotgo/internal/consts"
 	"hotgo/internal/library/hgrds/lock"
 	"hotgo/internal/library/hgrds/pubsub"
+	"hotgo/internal/library/tenantconf"
 	"hotgo/internal/service"
 	"hotgo/utility/simple"
 )
@@ -26,11 +31,29 @@ func SubscribeClusterSync(ctx context.Context) {
 		consts.ClusterSyncSysconfig:     service.SysConfig().ClusterSync,             // 系统配置
 		consts.ClusterSyncSysBlacklist:  service.SysBlacklist().ClusterSync,          // 系统黑名单
 		consts.ClusterSyncSysSuperAdmin: service.AdminMember().ClusterSyncSuperAdmin, // 超管
+		consts.ClusterSyncTenantUsable:  syncTenantUsable,                            // 租户可用性缓存（G-11）
 	})
 
 	if err != nil {
 		g.Log().Fatal(ctx, err)
 	}
+}
+
+// syncTenantUsable 租户可用性缓存失效广播的订阅端（G-11）。
+//
+// 载荷为租户 ID 字符串；解析失败或 <=0 时清空本节点全部可用性缓存
+// （宁可多清一次重新回源，不可漏清导致已停用租户仍可操作）。
+// 只做本地失效、不再发布消息，避免集群回环。
+func syncTenantUsable(ctx context.Context, message *gredis.Message) {
+	var tenantId int64
+	if message != nil {
+		tenantId = gconv.Int64(message.Payload)
+	}
+	if tenantId > 0 {
+		tenantconf.InvalidateTenantCache(ctx, tenantId)
+		return
+	}
+	tenantconf.ClearTenantCache(ctx)
 }
 
 // PublishClusterSync 推送集群同步消息，如果没有开启集群部署，则不进行推送

@@ -48,6 +48,7 @@ PKGS=(
   ./internal/library/migrate/
   ./internal/logic/admin/
   ./internal/logic/middleware/
+  ./internal/global/
   ./internal/library/storager/
 )
 

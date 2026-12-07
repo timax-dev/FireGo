@@ -1,0 +1,46 @@
+# G-11 连带修复：多实例并发启动迁移互斥（MG01～MG05）
+# 运行：go test ./internal/library/migrate/ -run TestConcurrentBootPg -count=1 -v
+# 库：一次性 hotgo_g11_boot（由种子新建，用后 DROP），与开发库 hotgo 完全隔离
+
+## 缺陷复现（修复前，双实例并发启动实测摘录）
+# 说明：以下为修复前 B 实例 runtime.log 的原文摘录；该文件已被修复后重跑覆盖，
+#       故此处保留摘录作为缺陷证据。A 实例同时启动成功，B 实例 Fatal 退出。
+2026-12-07T18:00:57.205+08:00 [ERRO] migrate.go:182: [102 ms] [default] [hotgo_g11_smoke] [rows:0] CREATE TABLE IF NOT EXISTS hg_sys_migration (
+			name       varchar(128) PRIMARY KEY,
+			checksum   varchar(64)  NOT NULL DEFAULT '',
+			applied_at timestamptz  NOT NULL DEFAULT now()
+		)
+Error: pq: duplicate key value violates unique constraint "pg_type_typname_nsp_index"
+Stack:
+1.  hotgo/internal/library/migrate.ensureTable   migrate.go:182
+2.  hotgo/internal/library/migrate.Run           migrate.go:77
+3.  hotgo/internal/global.Init                   init.go:60
+4.  main.main                                    main.go:23
+2026-12-07T18:00:57.211+08:00 [FATA] init.go:61: 数据库迁移失败，已中止启动：数据库迁移：建立版本表失败
+
+# 根因：PostgreSQL 的 CREATE TABLE IF NOT EXISTS 非并发安全，两实例同时建表会撞
+#       pg_type_typname_nsp_index 唯一索引；滚动发布必然并发启动，故后启动实例必崩。
+# 修复：迁移临界区（建版本表→读已应用→逐份应用）先取跨实例锁 lock.Try("hotgo:migrate:boot")，
+#       pgsql 走会话级 advisory lock、mysql 走 GET_LOCK；抢不到则轮询等待至 120s 超时中止，
+#       绝不绕过互斥直接执行 DDL。持锁者完成后释放，等待者进入时版本表已就绪、脚本已记录，自然跳过。
+
+## 修复后：4 路并发 Run 单元断言
+    migrate_boot_test.go:99:   [PASS] MG01 4路并发启动迁移全部成功                                   全部成功
+    migrate_boot_test.go:103:   [PASS] MG02 每份脚本恰好应用一次                                     applied=10 want=10
+    migrate_boot_test.go:107:   [PASS] MG03 版本记录无重复                                        distinct=10 rows=10
+    migrate_boot_test.go:115:   [PASS] MG04 并发启动后重复启动仍幂等                                   10 -> 10
+    migrate_boot_test.go:122:   [PASS] MG05 并发启动后结构完整                                      租户表=1 归属表=28
+ok  	hotgo/internal/library/migrate	3.602s
+
+## 修复后：双实例真实并发启动（同一二进制、同一库，同时 nohup 启动）
+# B 实例抢到锁并应用 10 份脚本，A 实例等待后判定无待应用脚本，两者均启动成功：
+.temp/g11-run/runtimeA.log:2026-12-07T18:07:26.970+08:00 [DEBU] server/internal/library/migrate/migrate.go:125: 数据库迁移：无待应用脚本(pgsql，共 10 份)
+.temp/g11-run/runtimeB.log:2026-12-07T18:07:26.562+08:00 [INFO] server/internal/library/migrate/migrate.go:121: 数据库迁移：已应用 p1_multi_tenant_pgsql.sql
+.temp/g11-run/runtimeB.log:2026-12-07T18:07:26.895+08:00 [INFO] server/internal/library/migrate/migrate.go:127: 数据库迁移：本次应用 10 份脚本(pgsql)
+2026-12-07T18:07:27.866+08:00 [INFO] pid[1678689]: http server started listening on [:8005]
+2026-12-07T18:07:27.704+08:00 [INFO] pid[1678692]: http server started listening on [:8006]
+# 端口监听确认（8005/8105=A，8006/8106=B）：
+LISTEN 0      4096                    *:8106             *:*          
+LISTEN 0      4096                    *:8105             *:*          
+LISTEN 0      4096                    *:8006             *:*          
+LISTEN 0      4096                    *:8005             *:*          

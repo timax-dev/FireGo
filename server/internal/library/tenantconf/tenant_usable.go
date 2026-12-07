@@ -7,8 +7,11 @@
 //  1. 到期实时判定：缓存的是实体（含 expire_at），每次命中后由调用方
 //     checkTenantUsable 以当前时间重新比较，自然到期即时生效，不受 TTL 影响。
 //  2. 状态变更主动失效：Edit/Status/Delete/Renew 成功后调用 InvalidateTenantCache，
-//     处理变更的实例立即生效；集群其他实例在 TTL 内兜底收敛
-//     （进程级内存缓存的集群一致性属 G-11 范围）。
+//     处理变更的实例立即生效。**集群其他实例由失效广播收敛（G-11）**：
+//     逻辑层在本地失效后发布 consts.ClusterSyncTenantUsable，各节点订阅后调用
+//     本包的本地失效函数。本包刻意只做本地失效、不发布消息——一是避免
+//     library→global→service→logic→library 的导入环，二是避免订阅端再次广播形成回环。
+//     未开启集群（system.isCluster=false）或 redis 不可用时，退化为 TTL 内兜底收敛。
 //  3. fail-closed：缓存未命中回源 DB；DB 失败返回错误且不缓存错误；
 //     缓存读取失败仅降级为 DB 查询，不影响鉴权。租户不存在（nil）不缓存，
 //     避免软删/恢复切换期读到陈旧的空结果。
@@ -22,6 +25,7 @@ package tenantconf
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gogf/gf/v2/errors/gerror"
@@ -89,11 +93,27 @@ func GetTenantCached(ctx context.Context, tenantId int64) (*entity.SysTenant, er
 	return tenant, nil
 }
 
-// InvalidateTenantCache 失效指定租户的可用性缓存。
-// 租户 Edit/Status/Delete/Renew 成功后必须调用，使停用/删除即时生效。
+// InvalidateTenantCache 失效指定租户的可用性缓存（**仅本进程**）。
+// 租户 Edit/Status/Delete/Renew 成功后必须调用，使停用/删除即时生效；
+// 集群广播由调用方（逻辑层）负责，见包注释第 2 条。
+// 本函数也是集群订阅端的落点，故绝不可在其中发布消息。
 func InvalidateTenantCache(ctx context.Context, tenantId int64) {
 	if tenantId <= 0 {
 		return
 	}
 	_, _ = usableCache.Remove(ctx, usableCacheKey(tenantId))
+}
+
+// ClearTenantCache 清空本进程全部租户的可用性缓存（G-11）。
+// 用于集群广播载荷缺失/非法时的兜底：宁可多清一次重新回源，不可漏清导致停用不生效。
+func ClearTenantCache(ctx context.Context) {
+	keys, err := usableCache.KeyStrings(ctx)
+	if err != nil {
+		return
+	}
+	for _, k := range keys {
+		if strings.HasPrefix(k, usableCachePrefix) {
+			_, _ = usableCache.Remove(ctx, k)
+		}
+	}
 }
