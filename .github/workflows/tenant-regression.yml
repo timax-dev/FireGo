@@ -28,6 +28,10 @@ jobs:
   backend:
     name: 后端多租户回归（PostgreSQL 全新种子）
     runs-on: ubuntu-latest
+    env:
+      # 应用数据库配置 timezone=Asia/Shanghai，部署要求进程时区一致；
+      # 回归中的“本地墙钟”断言（T14b）在 runner 默认 UTC 下会出现 8 小时偏差。
+      TZ: Asia/Shanghai
 
     services:
       postgres:
