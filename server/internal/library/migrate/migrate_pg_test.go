@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	_ "github.com/gogf/gf/contrib/drivers/pgsql/v2"
@@ -118,7 +119,9 @@ func TestFreshInstallPg(t *testing.T) {
 	report(t, "F09", "方言识别为 pgsql", err == nil && dialect == "pgsql", "dialect="+dialect)
 
 	applied := countOf(t, ctx, "SELECT count(*) FROM "+migrate.TableMigration)
-	report(t, "F10", "版本表记录 6 份 pgsql 脚本", applied == 6, "applied="+itoa(applied))
+	wantScripts := countPgsqlScripts(t)
+	report(t, "F10", "版本表记录全部 pgsql 脚本", applied == wantScripts,
+		"applied="+itoa(applied)+" want="+itoa(wantScripts))
 
 	after := snapshot(t, ctx)
 	for _, k := range []string{"cols", "tenants", "members", "menus"} {
@@ -160,4 +163,21 @@ func countOf(t *testing.T, ctx context.Context, sql string) int {
 		t.Fatalf("查询失败: %v (sql=%s)", err, sql)
 	}
 	return v.Int()
+}
+
+// countPgsqlScripts 动态统计 pgsql 迁移脚本数，避免新增迁移时硬编码计数失效。
+// 依赖 chdirServerRoot 已切换到运行根。
+func countPgsqlScripts(t *testing.T) int {
+	t.Helper()
+	entries, err := os.ReadDir("storage/data/migrate")
+	if err != nil {
+		t.Fatalf("读取迁移目录失败: %v", err)
+	}
+	n := 0
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), "_pgsql.sql") {
+			n++
+		}
+	}
+	return n
 }

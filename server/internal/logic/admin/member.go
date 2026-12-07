@@ -410,6 +410,30 @@ func (s *sAdminMember) VerifyUnique(ctx context.Context, in *adminin.VerifyUniqu
 	return
 }
 
+// translateMemberUniqueErr 将 username/mobile 全局唯一索引的重复键错误转为友好提示。
+//
+// G-05（决策 D1）：登录按 username/mobile 跨租户解析，故两者全局唯一。
+// 为何不在服务层做全局预检：租户身份下对含 tenant_id 的表发起无租户条件的查询，
+// 会被多租户审计钩子（blockOnMissing）正当拦截——SkipFilterTenant 只跳过过滤、不跳过审计。
+// 为预检而开审计豁免等于自掘隔离绕过口子，与 DoD-3 相背。
+// 因此以 DB 唯一索引为权威保证（并发安全，预检做不到），此处仅做错误语义翻译；
+// 同租户重复仍由 VerifyUnique 的租户内预检提前给出提示。
+// 两种方言的索引名一致（见 p5_member_unique_*.sql），故按约束名识别即可。
+func translateMemberUniqueErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	msg := err.Error()
+	switch {
+	case gstr.Contains(msg, "uk_admin_member_username"):
+		return gerror.New("用户名已被使用（全局唯一），请更换后重试！")
+	case gstr.Contains(msg, "uk_admin_member_mobile"):
+		return gerror.New("手机号已被使用（全局唯一），请更换后重试！")
+	default:
+		return err
+	}
+}
+
 // Delete 删除用户
 func (s *sAdminMember) Delete(ctx context.Context, in *adminin.MemberDeleteInp) (err error) {
 	memberId := contexts.GetUserId(ctx)
@@ -539,6 +563,9 @@ func (s *sAdminMember) Edit(ctx context.Context, in *adminin.MemberEditInp) (err
 
 		return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
 			if _, err = mod.WherePri(in.Id).Data(in).Update(); err != nil {
+				if uErr := translateMemberUniqueErr(err); uErr != err {
+					return uErr
+				}
 				err = gerror.Wrap(err, "修改用户信息失败，请稍后重试！")
 				return
 			}
@@ -585,6 +612,9 @@ func (s *sAdminMember) Edit(ctx context.Context, in *adminin.MemberEditInp) (err
 	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
 		id, err := s.Model(ctx).Data(data).OmitEmptyData().InsertAndGetId()
 		if err != nil {
+			if uErr := translateMemberUniqueErr(err); uErr != err {
+				return uErr
+			}
 			err = gerror.Wrap(err, "新增用户失败，请稍后重试！")
 			return
 		}

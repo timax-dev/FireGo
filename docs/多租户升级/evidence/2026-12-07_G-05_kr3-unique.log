@@ -1,0 +1,71 @@
+# G-05 用户名/手机号全局唯一 验收证据
+日期: 2026-12-07 08:46:41 CST
+对应: 改进计划.md G-05 / 决策 D1 / DoD-3「并发重名被数据库拒绝」
+
+## 设计决策（重要）
+全局唯一的权威在 DB 唯一索引，服务层预检维持租户内口径。
+原因: 租户身份下对含 tenant_id 的表发起无租户条件查询会被审计钩子(blockOnMissing)正当拦截;
+      SkipFilterTenant 只跳过过滤、不跳过审计。为全局预检开审计豁免等于自掘隔离绕过口子。
+      DB 索引同时提供并发安全(预检做不到); logic 层把重复键错误翻译为友好提示。
+
+## 前置事实核查
+- hg_admin_member 无 deleted_at/delete_time -> 硬删, 不存在软删占用用户名问题
+- 旧索引 idx_admin_member_tenant_username/mobile 均为非唯一 CREATE INDEX -> 本次是真实收紧
+- 存量数据: 无全局重名用户名, 无非空重名手机号, 5 个成员 mobile=''
+- 存在 MobileLogin(site.go:195,208 按 mobile 跨租户解析) -> 手机号唯一同样必要
+
+## 迁移脚本
+PG   : p5_member_unique_pgsql.sql  (全局唯一 + 手机号部分唯一索引 WHERE mobile<>'')
+MySQL: p5_member_unique_mysql.sql  (守卫过程幂等 + 生成列 mobile_uniq=NULLIF(mobile,'') STORED + 唯一)
+MySQL 未实跑(本地无环境), 已做静态切分核对, 上线前需补验。
+
+## U01~U12 DB 与服务层断言
+    tenantconf_test.go:45:   [PASS] U01 用户名全局唯一索引存在                                      
+    tenantconf_test.go:45:   [PASS] U02 手机号全局唯一索引存在                                      
+    tenantconf_test.go:45:   [PASS] U03 租户内复合用户名索引已被取代                                   
+    tenantconf_test.go:45:   [PASS] U04 跨租户重名用户名被DB拒绝                                    err=INSERT INTO "hg_admin_member"("dept_id","role_id","username","salt","mobile","pid","status","created_at","updated_at","tenant_id") VALUES(100,200,'p5uniq_u1','p5salt','13900000002',0,1,'2026-12-07 08:46:32','2026-12-07 08:46:32',8)  RETURNING "id": pq: duplicate key value violates unique constraint "uk_admin_member_username"
+    tenantconf_test.go:45:   [PASS] U05 跨租户重名手机号被DB拒绝                                    err=INSERT INTO "hg_admin_member"("dept_id","role_id","username","salt","mobile","pid","status","created_at","updated_at","tenant_id") VALUES(100,200,'p5uniq_u2','p5salt','13900000001',0,1,'2026-12-07 08:46:32','2026-12-07 08:46:32',8)  RETURNING "id": pq: duplicate key value violates unique constraint "uk_admin_member_mobile"
+    tenantconf_test.go:45:   [PASS] U06 多个空手机号可共存                                        e1=<nil> e2=<nil>
+    tenantconf_test.go:45:   [PASS] U07 并发8路重名仅1个成功                                      success=1
+    tenantconf_test.go:45:   [PASS] U08 并发后DB仅存1条                                        
+    tenantconf_test.go:45:   [PASS] U09 跨租户用户名租户内预检放行且不被审计误拦                             err=<nil>
+    tenantconf_test.go:45:   [PASS] U10 全新用户名预检通过(无审计回归)                                 err=<nil>
+    tenantconf_test.go:45:   [PASS] U11 跨租户重名插入错误带username约束名                            err=INSERT INTO "hg_admin_member"("dept_id","role_id","username","salt","mobile","pid","status","created_at","updated_at","tenant_id") VALUES(100,200,'admin','p5salt','13900000009',0,1,'2026-12-07 08:46:33','2026-12-07 08:46:33',8)  RETURNING "id": pq: duplicate key value violates unique constraint "uk_admin_member_username"
+    tenantconf_test.go:45:   [PASS] U12 跨租户重名插入错误带mobile约束名                              err=INSERT INTO "hg_admin_member"("dept_id","role_id","username","salt","mobile","pid","status","created_at","updated_at","tenant_id") VALUES(100,200,'p5uniq_m1','p5salt','15303830571',0,1,'2026-12-07 08:46:33','2026-12-07 08:46:33',8)  RETURNING "id": pq: duplicate key value violates unique constraint "uk_admin_member_mobile"
+
+## U13~U19 重复键错误翻译断言(两种方言)
+    member_unique_test.go:68:   [PASS] U13 PG用户名重复键翻译为友好提示
+    member_unique_test.go:68:   [PASS] U14 MySQL用户名重复键翻译为友好提示
+    member_unique_test.go:68:   [PASS] U15 PG手机号重复键翻译为友好提示
+    member_unique_test.go:68:   [PASS] U16 MySQL手机号重复键翻译为友好提示
+    member_unique_test.go:68:   [PASS] U17 非唯一性错误原样透传
+    member_unique_test.go:68:   [PASS] U18 其他表唯一约束不误翻译
+    member_unique_test.go:80:   [PASS] U19 nil输入返回nil
+
+## MySQL 脚本静态切分核对
+    migrate_split_test.go:173:   [PASS] M7 p5_member_unique_mysql.sql                     语句数=14 过程数=3 DELIMITER残留=false 过程被切碎=false
+
+## 迁移版本表
+    migrate_pg_test.go:123:   [PASS] F10 版本表记录全部 pgsql 脚本                               applied=7 want=7
+
+## 全量回归
+断言 PASS=294 FAIL=0 (原 274 + U01~U19 共19 + M7 新脚本切分1)
+
+## 数据基线核验(与既有基线一致)
+member|7
+dept|9
+role|8
+tenant|1
+casbin|344
+config|109
+dict_data|86
+addon_order|1
+p5uniq_residue|0
+
+## 索引终态
+idx_hg_admin_member_username_trgm
+uk_admin_member_mobile
+uk_admin_member_username
+
+## 编译
+go build -o .temp/g01/hotgo-g05 main.go -> BUILD OK; go vet 无告警
