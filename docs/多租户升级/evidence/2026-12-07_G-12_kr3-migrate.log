@@ -1,0 +1,25 @@
+# G-12 租户软删除迁移实跑记录（PostgreSQL）
+日期：2026-12-07  决策 D3：软删除 + 停用（用户确认）
+
+## 开发库 hotgo 首次执行
+NOTICE:  column "deleted_at" of relation "hg_sys_tenant" already exists, skipping
+ALTER TABLE
+COMMENT
+NOTICE:  relation "idx_sys_tenant_deleted_at" already exists, skipping
+CREATE INDEX
+
+## 幂等复跑（同一脚本再执行一次）
+NOTICE:  column "deleted_at" of relation "hg_sys_tenant" already exists, skipping
+ALTER TABLE
+COMMENT
+NOTICE:  relation "idx_sys_tenant_deleted_at" already exists, skipping
+CREATE INDEX
+
+## 列结构核对
+deleted_at|timestamp with time zone|YES
+
+## 唯一索引保持全局唯一（含已软删行），编码不释放
+uk_sys_tenant_code|CREATE UNIQUE INDEX uk_sys_tenant_code ON public.hg_sys_tenant USING btree (code)
+
+## 种子数据完好（仅租户8，未软删）
+8|tenant_102|1|

@@ -70,7 +70,7 @@ func tdCleanup(ctx context.Context) {
 	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Where("username like ?", tdDeptPrefix+"%").Delete()
 	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Where("id", tdTenantB).Delete()
 	_, _ = g.DB().Model("hg_admin_dept").Ctx(ctx).Where("id", tdTenantB).Delete()
-	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Where("id", tdTenantB).Delete()
+	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().Where("id", tdTenantB).Delete()
 }
 
 // tdTreeIds 展开部门选项树，收集全部节点ID。

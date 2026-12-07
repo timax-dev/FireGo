@@ -190,7 +190,7 @@ func isoCleanup(ctx context.Context) {
 	_, _ = g.DB().Model(isoOrderTable).Ctx(ctx).Where("id", 900).Delete()
 	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).WhereIn("id", []int64{900, 901, 902}).Delete()
 	_, _ = g.DB().Model("hg_admin_dept").Ctx(ctx).WhereIn("id", []int64{900, 901, 902}).Delete()
-	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Where("id", 900).Delete()
+	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().Where("id", 900).Delete()
 }
 
 func TestTenantIsolation(t *testing.T) {
@@ -443,12 +443,12 @@ func TestTenantIsolation(t *testing.T) {
 	c.check("T17d 租户B只见本租户流水(存量已正确回填)", err == nil && n == cB, fmt.Sprintf("count=%d want=%d err=%v", n, cB, err))
 
 	// ---------------- 租户生命周期 ----------------
-	_, err = g.DB().Model("hg_sys_tenant").Ctx(ctx).Where("id", 900).Data("status", consts.TenantStatusDisabled).Update()
+	_, err = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().Where("id", 900).Data("status", consts.TenantStatusDisabled).Update()
 	c.check("停用租户B", err == nil, fmt.Sprintf("err=%v", err))
 	err = isoBind(isoCtx(), 900)
 	c.check("T13 停用后租户B负责人绑定被拒",
 		err != nil && strings.Contains(err.Error(), "停用"), fmt.Sprintf("err=%v", err))
-	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Where("id", 900).Data("status", consts.TenantStatusEnabled).Update()
+	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().Where("id", 900).Data("status", consts.TenantStatusEnabled).Update()
 
 	// ---------------- 时区 ----------------
 	// 夹具租户由 ORM 于数秒前写入，校验绝对时间与本地渲染均无 8 小时偏差

@@ -119,6 +119,12 @@ func (s *sSysTenant) View(ctx context.Context, in *sysin.TenantViewInp) (res *sy
 		err = gerror.Wrap(err, "获取租户信息失败，请稍后重试！")
 		return
 	}
+	// 与 Info 口径一致：查不到必须报错。否则已软删/不存在的租户会返回
+	// res=nil 且 err=nil，HTTP 侧成了「成功但数据为空」，调用方无从分辨。
+	if res == nil {
+		err = gerror.New("租户不存在或已被删除！")
+		return
+	}
 	return
 }
 
@@ -143,15 +149,42 @@ func (s *sSysTenant) Info(ctx context.Context) (res *sysin.TenantInfoModel, err 
 	return
 }
 
+// assertCodeAvailable 租户编码可用性预检（G-12）
+//
+// 软删除后行仍在库中且可恢复，uk_sys_tenant_code 保持全局唯一（含已软删行），
+// 编码必须继续保留、不可复用。而 hgorm.IsUnique 走默认软删过滤看不到已删行，
+// 若只做常规预检会放行，随后撞 DB 唯一键抛出难懂的原始错误。
+// 故这里补一次 Unscoped 预检，把冲突翻译成可操作的提示。
+func (s *sSysTenant) assertCodeAvailable(ctx context.Context, code string, excludeId int64) (err error) {
+	cols := dao.SysTenant.Columns()
+	if err = hgorm.IsUnique(ctx, &dao.SysTenant, g.Map{cols.Code: code}, "租户编码已存在，请换一个", excludeId); err != nil {
+		return
+	}
+
+	m := dao.SysTenant.Ctx(ctx).Unscoped().
+		Where(cols.Code, code).
+		WhereNotNull(cols.DeletedAt)
+	if excludeId > 0 {
+		m = m.WhereNot(cols.Id, excludeId)
+	}
+	deleted, err := m.Count()
+	if err != nil {
+		return gerror.Wrap(err, consts.ErrorORM)
+	}
+	if deleted > 0 {
+		return gerror.New("该编码已被一个已删除的租户占用（数据保留可恢复，编码不再释放），请换一个")
+	}
+	return
+}
+
 // Edit 修改/新增租户
 func (s *sSysTenant) Edit(ctx context.Context, in *sysin.TenantEditInp) (err error) {
 	if err = s.assertPlatform(ctx); err != nil {
 		return
 	}
-	cols := dao.SysTenant.Columns()
 
-	// 编码唯一性
-	if err = hgorm.IsUnique(ctx, &dao.SysTenant, g.Map{cols.Code: in.Code}, "租户编码已存在，请换一个", in.Id); err != nil {
+	// 编码唯一性（含已软删租户占用）
+	if err = s.assertCodeAvailable(ctx, in.Code, in.Id); err != nil {
 		return
 	}
 
@@ -166,24 +199,56 @@ func (s *sSysTenant) Edit(ctx context.Context, in *sysin.TenantEditInp) (err err
 	return
 }
 
-// Delete 删除租户
+// Delete 删除租户（G-12，决策 D3：软删除 + 停用）
+//
+// 语义：只做软删除，数据全部保留、可恢复，不物理删除任何行，因此不会产生孤儿数据。
+// 同事务把 status 置为停用，作为双保险：即便某处漏了软删过滤，
+// checkTenantUsable 仍会因停用而拒绝登录与代管。
+//
+// 与旧实现的差别：旧版是硬删除且「租户下有成员即拒删」。改为软删除后该前置限制取消——
+// 成员数据原样保留，其登录会被 checkTenantUsable 拒绝（租户已停用且已软删），
+// 不存在孤儿数据；若将来需要恢复租户，成员关系仍完整可用。
 func (s *sSysTenant) Delete(ctx context.Context, in *sysin.TenantDeleteInp) (err error) {
 	if err = s.assertPlatform(ctx); err != nil {
 		return
 	}
-	// 仍存在关联用户时禁止删除，避免产生孤儿数据
-	count, err := dao.AdminMember.Ctx(ctx).Where(dao.AdminMember.Columns().TenantId, in.Id).Count()
+	// Id 为 interface{}，单个与批量共用同一入口，统一归一为去重后的 ID 列表。
+	ids := make([]int64, 0)
+	seen := make(map[int64]bool)
+	for _, id := range gconv.Int64s(in.Id) {
+		if id <= 0 {
+			return gerror.New("租户ID不合法")
+		}
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return gerror.New("请选择要删除的租户")
+	}
+
+	cols := dao.SysTenant.Columns()
+	// 存在性校验走默认软删过滤：已删租户不可重复删除。
+	// 要求全部命中，避免批量里混入不存在的 ID 时静默「部分成功」。
+	exists, err := s.Model(ctx).WhereIn(cols.Id, ids).Count()
 	if err != nil {
 		return gerror.Wrap(err, consts.ErrorORM)
 	}
-	if count > 0 {
-		return gerror.New("该租户下仍有用户，请先解除关联后再删除")
+	if exists != len(ids) {
+		return gerror.New("部分租户不存在或已被删除，请刷新后重试！")
 	}
 
-	if _, err = s.Model(ctx).WherePri(in.Id).Delete(); err != nil {
-		err = gerror.Wrap(err, "删除租户失败，请稍后重试！")
-		return
-	}
+	err = dao.SysTenant.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		// 先停用，再软删；两步必须同事务，避免留下「已删但仍启用」的中间态。
+		if _, e := s.Model(ctx).WhereIn(cols.Id, ids).Data(cols.Status, consts.TenantStatusDisabled).Update(); e != nil {
+			return gerror.Wrap(e, "停用租户失败，请稍后重试！")
+		}
+		if _, e := s.Model(ctx).WhereIn(cols.Id, ids).Delete(); e != nil {
+			return gerror.Wrap(e, "删除租户失败，请稍后重试！")
+		}
+		return nil
+	})
 	return
 }
 
@@ -241,13 +306,14 @@ func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sy
 	}
 
 	cols := dao.SysTenant.Columns()
-	if err = hgorm.IsUnique(ctx, &dao.SysTenant, g.Map{cols.Code: in.Code}, "租户编码已存在，请换一个", 0); err != nil {
+	if err = s.assertCodeAvailable(ctx, in.Code, 0); err != nil {
 		return nil, err
 	}
 
-	// 用户名全局预检：hg_admin_member 的唯一索引是 (tenant_id, username)，租户内唯一即可，
-	// 但登录按 username 跨租户定位账号（site.go 登录路径），重名会造成登录歧义。
-	// 故开通时按全局口径预检。平台身份不受租户过滤与审计限制，此处显式跳过过滤以取得全局视角。
+	// 用户名全局预检：G-05（决策 D1）已把唯一索引收口为全局唯一（uk_admin_member_username），
+	// 登录按 username 跨租户定位账号（site.go 登录路径），重名会造成登录歧义。
+	// 此处按全局口径预检；DB 唯一索引才是并发安全的权威，预检只为提前给出友好提示。
+	// 平台身份不受租户过滤与审计限制，此处显式跳过过滤以取得全局视角。
 	exist, err := handler.Model(dao.AdminMember.Ctx(ctx), &handler.Option{SkipFilterTenant: true, FilterAuth: false}).
 		Where(dao.AdminMember.Columns().Username, in.Username).Exist()
 	if err != nil {

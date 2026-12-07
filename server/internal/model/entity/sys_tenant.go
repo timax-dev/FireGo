@@ -22,4 +22,5 @@ type SysTenant struct {
 	Remark    string      `json:"remark"    orm:"remark"     description:"备注"`
 	CreatedAt *gtime.Time `json:"createdAt" orm:"created_at" description:"创建时间"`
 	UpdatedAt *gtime.Time `json:"updatedAt" orm:"updated_at" description:"更新时间"`
+	DeletedAt *gtime.Time `json:"deletedAt" orm:"deleted_at" description:"软删除时间，NULL 表示未删除"`
 }

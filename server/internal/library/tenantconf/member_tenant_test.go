@@ -86,7 +86,7 @@ func tmCleanup(ctx context.Context) {
 	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Where("username like ?", tmMemberPrefix+"%").Delete()
 	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Where("id", tmTenantB).Delete()
 	_, _ = g.DB().Model("hg_admin_dept").Ctx(ctx).Where("id", tmTenantB).Delete()
-	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Where("id", tmTenantB).Delete()
+	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().Where("id", tmTenantB).Delete()
 }
 
 func TestTenantMember(t *testing.T) {

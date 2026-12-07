@@ -33,7 +33,7 @@ const tiTenantB = int64(940)
 func tiCleanup(ctx context.Context) {
 	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Where("id", tiTenantB).Delete()
 	_, _ = g.DB().Model("hg_admin_dept").Ctx(ctx).Where("id", tiTenantB).Delete()
-	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Where("id", tiTenantB).Delete()
+	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().Where("id", tiTenantB).Delete()
 }
 
 func tiFixtureFree(ctx context.Context) bool {
@@ -68,7 +68,7 @@ func tiSetup(ctx context.Context) error {
 
 // tiRow 读取库内指定租户行，作为只读字段一致性的期望值。
 func tiRow(ctx context.Context, id int64) gdb.Record {
-	one, _ := g.DB().Model("hg_sys_tenant").Ctx(ctx).Where("id", id).One()
+	one, _ := g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().Where("id", id).One()
 	return one
 }
 

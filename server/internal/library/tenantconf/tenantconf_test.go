@@ -154,7 +154,7 @@ func tcCleanup(ctx context.Context) {
 	_, _ = g.DB().Model("hg_sys_config").Ctx(ctx).WhereIn("tenant_id", []int64{tcTenantB, tcTenantA}).Delete()
 	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Where("id", tcTenantB).Delete()
 	_, _ = g.DB().Model("hg_admin_dept").Ctx(ctx).Where("id", tcTenantB).Delete()
-	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Where("id", tcTenantB).Delete()
+	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().Where("id", tcTenantB).Delete()
 	tenantconf.Invalidate(ctx, 0)
 }
 

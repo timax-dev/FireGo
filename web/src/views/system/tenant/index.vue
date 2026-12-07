@@ -203,7 +203,7 @@
   function handleDelete(record: Recordable) {
     dialog.warning({
       title: '警告',
-      content: `确定要删除租户「${record.name}」？该租户下仍有用户时后端会拒绝删除。`,
+      content: `确定要删除租户「${record.name}」？删除后该租户立即停用，其全部用户无法登录、也不可被代管。数据不会物理清除（保留可恢复），但租户编码仍被占用、不可复用。`,
       positiveText: '确定',
       negativeText: '取消',
       onPositiveClick: () => {
@@ -222,7 +222,7 @@
     }
     dialog.warning({
       title: '警告',
-      content: '你确定要批量删除？租户下仍有用户时后端会拒绝删除。',
+      content: '确定要批量删除？删除后这些租户立即停用，其全部用户无法登录、也不可被代管。数据不会物理清除（保留可恢复），但租户编码仍被占用、不可复用。',
       positiveText: '确定',
       negativeText: '取消',
       onPositiveClick: () => {

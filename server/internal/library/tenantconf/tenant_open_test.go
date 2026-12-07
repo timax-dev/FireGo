@@ -60,7 +60,7 @@ func toCleanup(ctx context.Context) {
 
 	if len(tids) > 0 {
 		_, _ = g.DB().Model("hg_admin_dept").Ctx(ctx).WhereIn("tenant_id", tids).Delete()
-		_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).WhereIn("id", tids).Delete()
+		_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().WhereIn("id", tids).Delete()
 	}
 }
 
