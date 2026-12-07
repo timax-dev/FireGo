@@ -24,6 +24,7 @@ import (
 	"hotgo/utility/tree"
 
 	"github.com/gogf/gf/v2/database/gdb"
+	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gctx"
@@ -50,8 +51,27 @@ func (s *sSysTenant) Model(ctx context.Context, option ...*handler.Option) *gdb.
 	return handler.Model(dao.SysTenant.Ctx(ctx), option...)
 }
 
+// assertPlatform 平台身份显式守卫（G-04 纵深防御）。
+//
+// 租户主数据为平台级且 Model 显式跳过租户过滤，一旦 casbin 误将 /tenant/* 授给租户角色，
+// 即可读写全部租户。本守卫不依赖菜单授权，在 logic 层兜底拒绝，与路由/casbin 构成两层防线。
+//
+// fail-closed：身份未加载时 GetUser 为 nil，而 GetTenantId 对无身份返回 0（平台值），
+// 若仅判 IsPlatform 会把「身份未知」误当平台放行，故必须同时要求身份存在。
+// 错误码用 CodeSecurityReason(62)，与 casbin 拒绝口径一致，避免被当成服务器内部错误。
+func (s *sSysTenant) assertPlatform(ctx context.Context) error {
+	user := contexts.GetUser(ctx)
+	if user == nil || user.TenantId != consts.PlatformTenantId {
+		return gerror.NewCode(gcode.CodeSecurityReason, "租户管理仅限平台身份操作")
+	}
+	return nil
+}
+
 // List 获取租户列表
 func (s *sSysTenant) List(ctx context.Context, in *sysin.TenantListInp) (list []*sysin.TenantListModel, totalCount int, err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return
+	}
 	mod := s.Model(ctx)
 	cols := dao.SysTenant.Columns()
 
@@ -92,6 +112,9 @@ func (s *sSysTenant) List(ctx context.Context, in *sysin.TenantListInp) (list []
 
 // View 获取指定租户信息
 func (s *sSysTenant) View(ctx context.Context, in *sysin.TenantViewInp) (res *sysin.TenantViewModel, err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return
+	}
 	if err = s.Model(ctx).WherePri(in.Id).Scan(&res); err != nil {
 		err = gerror.Wrap(err, "获取租户信息失败，请稍后重试！")
 		return
@@ -122,6 +145,9 @@ func (s *sSysTenant) Info(ctx context.Context) (res *sysin.TenantInfoModel, err 
 
 // Edit 修改/新增租户
 func (s *sSysTenant) Edit(ctx context.Context, in *sysin.TenantEditInp) (err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return
+	}
 	cols := dao.SysTenant.Columns()
 
 	// 编码唯一性
@@ -142,6 +168,9 @@ func (s *sSysTenant) Edit(ctx context.Context, in *sysin.TenantEditInp) (err err
 
 // Delete 删除租户
 func (s *sSysTenant) Delete(ctx context.Context, in *sysin.TenantDeleteInp) (err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return
+	}
 	// 仍存在关联用户时禁止删除，避免产生孤儿数据
 	count, err := dao.AdminMember.Ctx(ctx).Where(dao.AdminMember.Columns().TenantId, in.Id).Count()
 	if err != nil {
@@ -160,12 +189,18 @@ func (s *sSysTenant) Delete(ctx context.Context, in *sysin.TenantDeleteInp) (err
 
 // Status 更新租户状态
 func (s *sSysTenant) Status(ctx context.Context, in *sysin.TenantStatusInp) (err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return
+	}
 	_, err = s.Model(ctx).WherePri(in.Id).Data(dao.SysTenant.Columns().Status, in.Status).Update()
 	return
 }
 
 // Export 导出租户
 func (s *sSysTenant) Export(ctx context.Context, in *sysin.TenantListInp) (err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return
+	}
 	list, totalCount, err := s.List(ctx, in)
 	if err != nil {
 		return
