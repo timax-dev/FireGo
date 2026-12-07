@@ -12,4 +12,8 @@ const (
 	// ClusterSyncTenantUsable 租户可用性缓存失效广播（G-11）。
 	// 载荷为租户 ID 字符串；解析失败或 <=0 时各节点清空全部可用性缓存（宁可多清，不可漏清）。
 	ClusterSyncTenantUsable = "cluster.sync.tenantUsable" // 租户停用/到期/删除/续期
+
+	// ClusterSyncCasbin casbin 策略缓存重载。无载荷，各节点自行从库表全量重建。
+	// 角色/菜单授权变更后必须广播，否则未处理该请求的节点会一直用旧策略判定权限。
+	ClusterSyncCasbin = "cluster.sync.casbin" // 角色/菜单授权变更、租户开通初始授权
 )

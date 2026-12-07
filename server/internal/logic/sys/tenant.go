@@ -11,7 +11,6 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/global"
-	"hotgo/internal/library/casbin"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
@@ -461,7 +460,7 @@ func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sy
 
 	// 权限刷新放在事务提交后，与 AdminRole().Edit() 口径一致
 	if len(menuIds) > 0 {
-		if err = casbin.Refresh(ctx); err != nil {
+		if err = global.RefreshCasbinCluster(ctx); err != nil {
 			return nil, gerror.Wrap(err, "租户已开通，但权限刷新失败，请稍后在角色管理中重新保存或联系管理员")
 		}
 	}

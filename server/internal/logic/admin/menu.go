@@ -10,7 +10,7 @@ import (
 	"hotgo/api/admin/role"
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
-	"hotgo/internal/library/casbin"
+	"hotgo/internal/global"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
@@ -67,7 +67,7 @@ func (s *sAdminMenu) Delete(ctx context.Context, in *adminin.MenuDeleteInp) (err
 		return
 	}
 	// 事务提交后再刷新，事务内查库读不到未提交的删除
-	if err = casbin.Refresh(ctx); err != nil {
+	if err = global.RefreshCasbinCluster(ctx); err != nil {
 		return gerror.Wrap(err, "数据已删除，但权限刷新失败，请联系管理员")
 	}
 	return
@@ -143,7 +143,7 @@ func (s *sAdminMenu) Edit(ctx context.Context, in *adminin.MenuEditInp) (err err
 		return
 	}
 	// 事务提交后再刷新，事务内查库读不到未提交的修改
-	if err = casbin.Refresh(ctx); err != nil {
+	if err = global.RefreshCasbinCluster(ctx); err != nil {
 		return gerror.Wrap(err, "数据已保存，但权限刷新失败，请稍后重试保存或联系管理员")
 	}
 	return
@@ -268,8 +268,8 @@ func (s *sAdminMenu) LoginPermissions(ctx context.Context, memberId int64) (list
 	var (
 		allPermissions []*Permissions
 		mod            = dao.AdminMenu.Ctx(ctx).Fields(dao.AdminMenu.Columns().Permissions).
-			Where(dao.AdminMenu.Columns().Status, consts.StatusEnabled).
-			WhereNot(dao.AdminMenu.Columns().Permissions, "")
+				Where(dao.AdminMenu.Columns().Status, consts.StatusEnabled).
+				WhereNot(dao.AdminMenu.Columns().Permissions, "")
 	)
 
 	// 非超管验证允许的菜单列表

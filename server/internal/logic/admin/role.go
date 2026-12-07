@@ -9,6 +9,7 @@ import (
 	"context"
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
+	"hotgo/internal/global"
 	"hotgo/internal/library/casbin"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/hgorm"
@@ -222,7 +223,7 @@ func (s *sAdminRole) UpdatePermissions(ctx context.Context, in *adminin.UpdatePe
 	if err != nil {
 		return
 	}
-	return casbin.Refresh(ctx)
+	return global.RefreshCasbinCluster(ctx)
 }
 
 func (s *sAdminRole) Edit(ctx context.Context, in *adminin.RoleEditInp) (err error) {
@@ -293,7 +294,7 @@ func (s *sAdminRole) Edit(ctx context.Context, in *adminin.RoleEditInp) (err err
 			return
 		}
 		// 角色状态影响权限，事务提交后再刷新
-		if err = casbin.Refresh(ctx); err != nil {
+		if err = global.RefreshCasbinCluster(ctx); err != nil {
 			return gerror.Wrap(err, "数据已保存，但权限刷新失败，请稍后重试保存或联系管理员")
 		}
 		return
@@ -379,7 +380,7 @@ func (s *sAdminRole) Delete(ctx context.Context, in *adminin.RoleDeleteInp) (err
 		return
 	}
 	// 角色删除后其权限不该继续生效，事务提交后再刷新
-	if err = casbin.Refresh(ctx); err != nil {
+	if err = global.RefreshCasbinCluster(ctx); err != nil {
 		return gerror.Wrap(err, "数据已删除，但权限刷新失败，请联系管理员")
 	}
 	return

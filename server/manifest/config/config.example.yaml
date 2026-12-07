@@ -11,6 +11,8 @@ system:
   # 是否为演示系统，可选：false|true
   isDemo: false
   # 是否为集群部署，可选：false|true 默认为false。开启集群必须配置redis，通过redis发布订阅进行集群之间的数据同步
+  # 多租户部署注意：未开启时，租户可用性/配置变更只失效本节点（有 TTL 兜底），
+  # 而 casbin 权限策略变更（含撑权）只刷新本节点、其他节点直到重启才生效（无 TTL 兜底，G-16）。
   isCluster: false
   # 全局请求日志
   log:
@@ -275,6 +277,8 @@ multiTenant:
   usableCacheTTL: 30                              # 租户可用性短时缓存 TTL（秒，G-10）。仅每请求身份绑定使用；登录/代管切换恒查库。到期实时判定，状态变更主动失效；0 或负数关闭缓存，未配置默认 30
   # 集群部署（多实例）必须开启 system.isCluster 并配置 redis：租户停用/到期/删除/续期与配置变更
   # 经 redis 发布订阅广播失效（G-11），其他实例立即收敛；未开启集群时其他实例最长陈旧 usableCacheTTL 秒。
+  # 同一前提下，casbin 权限策略变更也经 cluster.sync.casbin 广播重载（G-16）；
+  # 未开启集群时其他节点的权限变更**无 TTL 兜底**，需重启或执行 tools -m casbin -a1 refresh。
 
 
 # 链路追踪

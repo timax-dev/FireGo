@@ -32,6 +32,7 @@ func SubscribeClusterSync(ctx context.Context) {
 		consts.ClusterSyncSysBlacklist:  service.SysBlacklist().ClusterSync,          // 系统黑名单
 		consts.ClusterSyncSysSuperAdmin: service.AdminMember().ClusterSyncSuperAdmin, // 超管
 		consts.ClusterSyncTenantUsable:  syncTenantUsable,                            // 租户可用性缓存（G-11）
+		consts.ClusterSyncCasbin:        syncCasbin,                                  // casbin 策略缓存（G-16）
 	})
 
 	if err != nil {

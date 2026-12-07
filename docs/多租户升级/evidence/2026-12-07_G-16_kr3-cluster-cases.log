@@ -1,0 +1,11 @@
+# G-16 casbin 策略缓存集群广播 —— 订阅端单测（CB00～CB04）
+# 库: hotgo（开发库，夹具角色 988/租户 988，用完即删）
+# 命令: go test ./internal/global/ -run TestCasbinClusterSync -v -count=1
+
+    casbin_cluster_test.go:81:   [PASS] CB00 未授权时拒绝                                  allow=false
+    casbin_cluster_test.go:81:   [PASS] CB01 收到广播后授权即时生效                             allow=true
+    casbin_cluster_test.go:81:   [PASS] CB02 收到广播后撤权即时生效                             allow=false
+    casbin_cluster_test.go:81:   [PASS] CB03 nil 消息不 panic 且完成重载                     allow=true
+    casbin_cluster_test.go:81:   [PASS] CB04 发布端本地刷新后撤权生效                            allow=false
+--- PASS: TestCasbinClusterSync (1.02s)
+ok  	hotgo/internal/global	1.059s

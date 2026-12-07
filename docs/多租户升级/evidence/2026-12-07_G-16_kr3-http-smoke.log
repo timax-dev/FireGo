@@ -1,0 +1,31 @@
+# G-16 casbin 策略缓存集群广播 —— 双实例 HTTP 运行态验证（Y01～Y13）
+# A: :8005(pid 1796012)  B: :8006(pid 1801504)
+# 共用隔离库 hotgo_g16_smoke（种子新建），均 system.isCluster=true，redis db15
+# 角色 2(平台 manage) / 菜单 2066(唯一授予 /menu/list) / test 用户探测
+# 对照组 Y09：直改库不广播 -> B 仍放行已撤销权限，证明差异确由广播带来
+# 说明：本轮两实例为先后启动（非并发），并发启动互斥由 G-11 boot-race.log 覆盖
+
+==> Y01～Y03 双实例登录与基线
+  [PASS] Y01 A实例admin登录成功                               True
+  [PASS] Y02 B实例admin登录成功                               True
+  [PASS] Y03 B实例test(role2)登录成功                         True
+  [PASS] Y04 基线：B实例test可访问/menu/list                0
+  [PASS] Y05 角色2当前含菜单2066                             True
+==> Y06～Y08 撤权跨实例广播（安全敏感方向）
+  [PASS] Y06 A撤权→B立即拒绝(62)                            0/62
+         收敛耗时 356ms（修复前需等B重启）
+  [PASS] Y07 A本地也已拒绝                                    62
+==> Y08～Y09 授权恢复跨实例广播
+  [PASS] Y08 A恢复授权→B立即放行                          0/0
+         收敛耗时 258ms
+==> Y09～Y10 对照组：直改库不广播，B 仍放行已撤销权限
+  [PASS] Y09 直改撤权后B仍放行（陈旧窗口存在，证明广播是差异来源） 0
+==> Y10～Y11 运维手段：CLI tools casbin refresh 广播全集群
+  [PASS] Y10 CLI刷新→B重载后拒绝                           62
+         收敛耗时 686ms
+  [PASS] Y11 恢复授权+CLI刷新→B放行                       0
+==> Y12～Y13 收尾核对
+  [PASS] Y12 超管不受角色策略影响仍可访问             0
+  [PASS] Y13 角色2菜单数已复原                              154
+
+==== G-16 双实例验证：PASS=13 FAIL=0 ====

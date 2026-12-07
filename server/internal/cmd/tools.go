@@ -12,6 +12,8 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gcmd"
 	"github.com/gogf/gf/v2/os/gres"
+	"hotgo/internal/consts"
+	"hotgo/internal/global"
 	"hotgo/internal/library/casbin"
 )
 
@@ -67,6 +69,13 @@ func handleCasbin(ctx context.Context, args map[string]string) (err error) {
 		err = casbin.Refresh(ctx)
 	default:
 		err = gerror.Newf("casbin a1 is invalid, a1:%v", a1)
+	}
+
+	// 本命令是独立进程，自身 enforcer 随进程退出即丢弃；
+	// 操作意图是让运行中的各节点重载策略，故成功后必须广播（G-16）。
+	// 不广播时本命令在集群下几乎等于空操作，运维会误以为已修复陈旧节点。
+	if err == nil {
+		global.PublishClusterSync(ctx, consts.ClusterSyncCasbin, nil)
 	}
 	return
 }
