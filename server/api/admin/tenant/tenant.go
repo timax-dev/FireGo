@@ -92,3 +92,14 @@ type RenewReq struct {
 type RenewRes struct {
 	*sysin.TenantRenewModel
 }
+
+// StatsReq 租户维度统计（平台端，G-09）
+type StatsReq struct {
+	g.Meta `path:"/tenant/stats" method:"get" tags:"租户" summary:"租户维度统计"`
+	sysin.TenantStatsInp
+}
+
+type StatsRes struct {
+	List    []*sysin.TenantStatsModel  `json:"list"    description:"分租户统计行（含平台自身行）"`
+	Summary *sysin.TenantStatsSummary  `json:"summary" description:"租户维度汇总（不含平台行）"`
+}

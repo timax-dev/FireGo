@@ -1,0 +1,10 @@
+== p8 PG 开发库首执 ==
+NOTICE:  已新增菜单按钮 /tenant/stats
+DO
+exit=0
+== 幂等复跑 ==
+NOTICE:  菜单按钮 /tenant/stats 已存在，跳过
+DO
+exit=0
+== 按钮落库核验 ==
+2441|2432|/tenant/stats|租户统计|3|90

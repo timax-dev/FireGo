@@ -234,3 +234,42 @@ type TenantRenewModel struct {
 	Id       int64       `json:"id"       dc:"租户ID"`
 	ExpireAt *gtime.Time `json:"expireAt" dc:"续期后的到期时间"`
 }
+
+// TenantStatsInp 租户维度统计入参（G-09，平台端）。
+// TenantId=0 返回全部租户并附平台自身行（tenantId=0）；>0 只返回指定租户。
+// 本接口为平台运营数据，assertPlatform 守卫；代管态下与 /tenant/list 同口径仍看全量。
+type TenantStatsInp struct {
+	TenantId int64 `json:"tenantId" dc:"指定租户ID，0 表示全部（含平台行）"`
+}
+
+func (in *TenantStatsInp) Filter(ctx context.Context) (err error) {
+	if in.TenantId < 0 {
+		return gerror.New("租户ID不正确")
+	}
+	return
+}
+
+// TenantStatsModel 单租户统计行。
+// MemberCount 为现存成员行（成员表无软删列，删除即物理删除）；OrderCount 为充值订单（hg_admin_order）；
+// StorageSize 为附件字节数合计（hg_sys_attachment.size），AttachmentCount 为附件件数。
+type TenantStatsModel struct {
+	TenantId        int64       `json:"tenantId"        dc:"租户ID，0 为平台自身"`
+	TenantName      string      `json:"tenantName"      dc:"租户名称"`
+	TenantCode      string      `json:"tenantCode"      dc:"租户编码"`
+	Status          int         `json:"status"          dc:"状态：1启用 2停用"`
+	ExpireAt        *gtime.Time `json:"expireAt"        dc:"到期时间，NULL 表示不限"`
+	MemberCount     int64       `json:"memberCount"     dc:"成员数（现存行）"`
+	OrderCount      int64       `json:"orderCount"      dc:"充值订单数"`
+	AttachmentCount int64       `json:"attachmentCount" dc:"附件件数"`
+	StorageSize     int64       `json:"storageSize"     dc:"附件存储字节数"`
+}
+
+// TenantStatsSummary 汇总口径：仅租户行（tenantId>0），不含平台自身行。
+type TenantStatsSummary struct {
+	TenantCount     int   `json:"tenantCount"     dc:"租户数（不含软删）"`
+	EnabledCount    int   `json:"enabledCount"    dc:"启用状态租户数"`
+	MemberCount     int64 `json:"memberCount"     dc:"租户成员总数"`
+	OrderCount      int64 `json:"orderCount"      dc:"租户订单总数"`
+	AttachmentCount int64 `json:"attachmentCount" dc:"租户附件总件数"`
+	StorageSize     int64 `json:"storageSize"     dc:"租户附件存储总字节数"`
+}

@@ -1,0 +1,13 @@
+# G-09 租户概览统计卡 浏览器端到端验证（隔离实例 :8004 + vite :8013，独立库 hotgo_g09_smoke）
+
+U01 平台超管 admin 登录 → 主控台(console_company) 出现「租户概览」卡
+    汇总：租户数 1（启用 1）/ 成员总数 4 / 订单总数 2 / 附件总数 2 / 存储总量 3.42 KB
+    明细：平台行(platform, 成员3/订单0/附件1/777 B)；租户行(tenant_102, 启用/不限期, 成员4/订单2/附件2/3.42 KB)
+    与 smoke 夹具及裸 SQL 完全一致 → 截图 kr3-console-stats.png
+U02 租户负责人 ameng 登录 → 租户首页(console_tenant)，无「租户概览」卡（hasStatsCard=false）
+    「本租户」只读卡正常 → 截图 kr3-tenant-no-stats.png
+U03 平台非超管 test 登录 → 公司控制台(console_company)，无「租户概览」卡（hasPermission(['/tenant/stats']) 门控）
+    与 HTTP C11（casbin 拒绝未授权非超管）一致 → 截图 kr3-nonsuper-no-stats.png
+
+结论：统计卡仅对拥有 /tenant/stats 权限者可见；超管自动可见，非超管需角色授权，租户天然隐藏。
+后端 assertPlatform 兜底（C10/C11），前端门控为纵深防御第一层。

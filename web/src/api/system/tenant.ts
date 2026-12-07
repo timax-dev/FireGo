@@ -86,3 +86,14 @@ export function Renew(params) {
     params,
   });
 }
+
+// 租户维度统计（平台端，G-09）：成员数/订单数/附件存储。
+// tenantId=0 返回全部租户（含平台自身行 tenantId=0）；>0 只返回指定租户。
+// 汇总 summary 仅统计租户行（不含平台）。隔离与守卫由后端 assertPlatform 决定。
+export function Stats(params?: { tenantId?: number }) {
+  return http.request({
+    url: '/tenant/stats',
+    method: 'GET',
+    params,
+  });
+}

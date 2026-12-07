@@ -105,3 +105,20 @@ func (c *cTenant) Renew(ctx context.Context, req *tenant.RenewReq) (res *tenant.
 	res.TenantRenewModel = data
 	return
 }
+
+// Stats 租户维度统计（平台端，G-09）
+func (c *cTenant) Stats(ctx context.Context, req *tenant.StatsReq) (res *tenant.StatsRes, err error) {
+	list, summary, err := service.SysTenant().Stats(ctx, &req.TenantStatsInp)
+	if err != nil {
+		return
+	}
+
+	if list == nil {
+		list = []*sysin.TenantStatsModel{}
+	}
+
+	res = new(tenant.StatsRes)
+	res.List = list
+	res.Summary = summary
+	return
+}

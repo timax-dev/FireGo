@@ -224,6 +224,9 @@
       </n-grid>
     </div>
 
+    <!--租户概览统计（G-09，仅拥有 /tenant/stats 权限者可见；后端 assertPlatform 兑底）-->
+    <TenantStats v-if="hasPermission(['/tenant/stats'])" />
+
     <!--访问量 | 流量趋势-->
     <VisiTab />
   </div>
@@ -231,6 +234,8 @@
 <script lang="ts" setup>
   import { getConsoleInfo } from '@/api/dashboard/console';
   import VisiTab from './components/VisiTab.vue';
+  import TenantStats from './components/TenantStats.vue';
+  import { usePermission } from '@/hooks/web/usePermission';
   import { CountTo } from '@/components/CountTo';
   import {
     CaretUpOutlined,
@@ -251,6 +256,7 @@
   const orderLarge = ref<any>({});
   const volume = ref({});
   const router = useRouter();
+  const { hasPermission } = usePermission();
 
   // 图标列表
   const iconList = computed(() => {

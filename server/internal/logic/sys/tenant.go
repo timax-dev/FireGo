@@ -28,6 +28,7 @@ import (
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gctx"
+	"github.com/gogf/gf/v2/os/gtime"
 	"github.com/gogf/gf/v2/util/gconv"
 )
 
@@ -548,4 +549,119 @@ func (s *sSysTenant) Renew(ctx context.Context, in *sysin.TenantRenewInp) (res *
 		return nil, gerror.Wrap(err, "租户续期失败，请稍后重试！")
 	}
 	return &sysin.TenantRenewModel{Id: in.Id, ExpireAt: in.ExpireAt}, nil
+}
+
+// statsAgg 跨租户聚合行（GROUP BY tenant_id）。
+type statsAgg struct {
+	TenantId int64 `orm:"tenant_id"`
+	Cnt      int64 `orm:"cnt"`
+	Size     int64 `orm:"size"`
+}
+
+// Stats 租户维度基础统计（G-09：成员数/订单数/附件存储）。
+//
+// 口径：
+//   - 平台运营数据，assertPlatform 守卫（与 List 同级）；代管态下与 /tenant/list 一致仍看全量。
+//   - 成员数为现存成员行（hg_admin_member 无软删列，删除即物理删除）；租户列表排除软删（G-12）；
+//     订单为 hg_admin_order 充值订单；存储为 hg_sys_attachment.size 字节合计。
+//   - 汇总（summary）仅统计租户行（tenantId>0），平台自身行单列供参照。
+//   - 三条 GROUP BY 聚合一次取回，避免逐租户 N+1 查询。
+//
+// 跨租户聚合必须显式 SkipFilterTenant（同时关闭 FilterAuth 数据权限裁剪），
+// 与租户主数据 Model 同口径；assertPlatform 已保证平台身份，审计钩子对平台永不触发，
+// 不存在隔离绕过（G-04/G-05 口径）。
+func (s *sSysTenant) Stats(ctx context.Context, in *sysin.TenantStatsInp) (list []*sysin.TenantStatsModel, summary *sysin.TenantStatsSummary, err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return
+	}
+	summary = new(sysin.TenantStatsSummary)
+	list = make([]*sysin.TenantStatsModel, 0)
+
+	opt := &handler.Option{SkipFilterTenant: true}
+	scope := func(m *gdb.Model) *gdb.Model {
+		if in.TenantId > 0 {
+			return m.Where("tenant_id", in.TenantId)
+		}
+		return m
+	}
+
+	// 1. 成员数（hg_admin_member 无软删列，删除即物理删除，现存行即有效成员）
+	var memberAggs []*statsAgg
+	if err = scope(handler.Model(dao.AdminMember.Ctx(ctx), opt)).
+		Fields("tenant_id, COUNT(*) AS cnt").
+		Group("tenant_id").Scan(&memberAggs); err != nil {
+		return nil, nil, gerror.Wrap(err, "统计租户成员数失败")
+	}
+	memberMap := make(map[int64]int64, len(memberAggs))
+	for _, a := range memberAggs {
+		memberMap[a.TenantId] = a.Cnt
+	}
+
+	// 2. 充值订单数（hg_admin_order 无软删列）
+	var orderAggs []*statsAgg
+	if err = scope(handler.Model(dao.AdminOrder.Ctx(ctx), opt)).
+		Fields("tenant_id, COUNT(*) AS cnt").
+		Group("tenant_id").Scan(&orderAggs); err != nil {
+		return nil, nil, gerror.Wrap(err, "统计租户订单数失败")
+	}
+	orderMap := make(map[int64]int64, len(orderAggs))
+	for _, a := range orderAggs {
+		orderMap[a.TenantId] = a.Cnt
+	}
+
+	// 3. 附件件数与存储字节（hg_sys_attachment 无软删列）
+	var attachAggs []*statsAgg
+	if err = scope(handler.Model(dao.SysAttachment.Ctx(ctx), opt)).
+		Fields("tenant_id, COUNT(*) AS cnt, COALESCE(SUM(size), 0) AS size").
+		Group("tenant_id").Scan(&attachAggs); err != nil {
+		return nil, nil, gerror.Wrap(err, "统计租户附件存储失败")
+	}
+	attachCntMap := make(map[int64]int64, len(attachAggs))
+	attachSizeMap := make(map[int64]int64, len(attachAggs))
+	for _, a := range attachAggs {
+		attachCntMap[a.TenantId] = a.Cnt
+		attachSizeMap[a.TenantId] = a.Size
+	}
+
+	buildRow := func(id int64, name, code string, status int, expireAt *gtime.Time) *sysin.TenantStatsModel {
+		return &sysin.TenantStatsModel{
+			TenantId:        id,
+			TenantName:      name,
+			TenantCode:      code,
+			Status:          status,
+			ExpireAt:        expireAt,
+			MemberCount:     memberMap[id],
+			OrderCount:      orderMap[id],
+			AttachmentCount: attachCntMap[id],
+			StorageSize:     attachSizeMap[id],
+		}
+	}
+
+	// 4. 平台自身行（仅全量统计时返回）
+	if in.TenantId == 0 {
+		list = append(list, buildRow(consts.PlatformTenantId, "平台", "platform", consts.TenantStatusEnabled, nil))
+	}
+
+	// 5. 租户行（软删由 gf 软删机制自动排除），并累计租户维度汇总
+	var tenants []*entity.SysTenant
+	tmod := s.Model(ctx)
+	if in.TenantId > 0 {
+		tmod = tmod.Where(dao.SysTenant.Columns().Id, in.TenantId)
+	}
+	if err = tmod.OrderAsc(dao.SysTenant.Columns().Id).Scan(&tenants); err != nil {
+		return nil, nil, gerror.Wrap(err, "获取租户列表失败")
+	}
+	for _, t := range tenants {
+		row := buildRow(t.Id, t.Name, t.Code, t.Status, t.ExpireAt)
+		list = append(list, row)
+		summary.TenantCount++
+		if t.Status == consts.TenantStatusEnabled {
+			summary.EnabledCount++
+		}
+		summary.MemberCount += row.MemberCount
+		summary.OrderCount += row.OrderCount
+		summary.AttachmentCount += row.AttachmentCount
+		summary.StorageSize += row.StorageSize
+	}
+	return
 }

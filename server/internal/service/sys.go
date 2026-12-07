@@ -422,6 +422,8 @@ type (
 		Renew(ctx context.Context, in *sysin.TenantRenewInp) (res *sysin.TenantRenewModel, err error)
 		// Info 获取本租户信息（租户端只读，租户ID 由上下文解析，不接受客户端传入）
 		Info(ctx context.Context) (res *sysin.TenantInfoModel, err error)
+		// Stats 租户维度统计（平台端，G-09：成员数/订单数/附件存储）
+		Stats(ctx context.Context, in *sysin.TenantStatsInp) (list []*sysin.TenantStatsModel, summary *sysin.TenantStatsSummary, err error)
 	}
 )
 

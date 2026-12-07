@@ -1,0 +1,32 @@
+# G-09 租户维度统计 服务级断言（ST01～ST28，--fresh 全新种子库实跑）
+# 来源：scripts/test-tenant.sh --fresh 完整回归日志摘录
+=== RUN   TestTenantStats
+    tenantconf_test.go:45:   [PASS] ST01 平台全量统计成功                                        err=<nil>
+    tenantconf_test.go:45:   [PASS] ST02 含平台自身行(tenantId=0)                              
+    tenantconf_test.go:45:   [PASS] ST03 夹具租户A/B与种子租户8均在列                                
+    tenantconf_test.go:45:   [PASS] ST04 租户A成员数=3                                        3
+    tenantconf_test.go:45:   [PASS] ST05 租户A订单数=2                                        2
+    tenantconf_test.go:45:   [PASS] ST06 租户A附件件数=2                                       2
+    tenantconf_test.go:45:   [PASS] ST07 租户A存储字节=3500                                    3500
+    tenantconf_test.go:45:   [PASS] ST08 无数据租户B各项为0                                      
+    tenantconf_test.go:45:   [PASS] ST09 平台行成员数与裸SQL一致                                   4
+    tenantconf_test.go:45:   [PASS] ST10 平台行存储与裸SQL一致                                    777
+    tenantconf_test.go:45:   [PASS] ST11 汇总租户数与裸SQL一致(不含平台)                              3
+    tenantconf_test.go:45:   [PASS] ST12 汇总成员数与裸SQL一致(不含平台)                              7
+    tenantconf_test.go:45:   [PASS] ST13 汇总订单数与裸SQL一致(不含平台)                              2
+    tenantconf_test.go:45:   [PASS] ST14 汇总存储与裸SQL一致(不含平台)                               3500
+    tenantconf_test.go:45:   [PASS] ST15 汇总启用租户数与裸SQL一致                                  3
+    tenantconf_test.go:45:   [PASS] ST16 已删成员不计入成员数                                      err=<nil>
+    tenantconf_test.go:45:   [PASS] ST17 单租户过滤只返回该行(无平台行)                                err=<nil>
+    tenantconf_test.go:45:   [PASS] ST18 单租户汇总只含该租户                                      2
+    tenantconf_test.go:45:   [PASS] ST19 不存在租户返回空列表与零汇总                                  err=<nil>
+    tenantconf_test.go:45:   [PASS] ST20 负数租户ID被Filter拒绝                                 
+    tenantconf_test.go:45:   [PASS] ST21 租户身份调用被拒(fail-closed)                           租户管理仅限平台身份操作
+    tenantconf_test.go:45:   [PASS] ST22 身份未知调用被拒(fail-closed)                           租户管理仅限平台身份操作
+    tenantconf_test.go:45:   [PASS] ST23 平台非超管可用(与List同级守卫)                              err=<nil>
+    tenantconf_test.go:45:   [PASS] ST24 软删租户不出现在统计列表                                    err=<nil>
+    tenantconf_test.go:45:   [PASS] ST25 软删租户后汇总租户数减1                                    2
+    tenantconf_test.go:45:   [PASS] ST26 单查软删租户返回空                                       err=<nil>
+    tenantconf_test.go:45:   [PASS] ST27 代管态统计仍看全量(与tenant/list同口径)                      err=<nil>
+    tenantconf_test.go:45:   [PASS] ST28 清理后仅剩平台行与种子租户                                   err=<nil>
+--- PASS: TestTenantStats (0.35s)
