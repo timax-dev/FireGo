@@ -39,7 +39,7 @@ for arg in "$@"; do
   esac
 done
 
-# 测试包清单：多租户隔离、鉴权、租户配置、代码生成、迁移、成员逻辑、附件
+# 测试包清单：多租户隔离、鉴权、租户配置、代码生成、迁移、成员逻辑、附件、中间件链路
 PKGS=(
   ./internal/library/hgorm/...
   ./internal/library/casbin/...
@@ -47,6 +47,7 @@ PKGS=(
   ./internal/library/hggen/views/
   ./internal/library/migrate/
   ./internal/logic/admin/
+  ./internal/logic/middleware/
   ./internal/library/storager/
 )
 

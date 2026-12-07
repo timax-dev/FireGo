@@ -1,0 +1,21 @@
+# G-10 短时缓存与链路租户属性 HTTP 运行态验证（E01～E11）
+# 隔离实例 :8005 + 独立库 hotgo_g10_smoke，jaeger.switch=true（UDP 上报，无 collector）
+# 不触碰开发库与 :8000 开发实例
+==> 登录（jaeger=on 实例启动与登录链路正常）
+  [PASS] E01 admin登录成功                                True
+  [PASS] E02 ameng登录成功                                True
+==> 每请求路径（短时缓存）
+  [PASS] E03 ameng首次请求成功（缓存填充）        0
+  [PASS] E04 ameng二次请求成功（缓存命中路径）  0
+  [PASS] E05 直改停用后TTL内仍命中缓存（缓存生效证明） 0
+==> 服务变更主动失效
+  [PASS] E06 平台经接口停用租户8成功               0
+  [PASS] E07 停用后ameng下一请求立即被拒(code 61)  61
+  [PASS] E08 停用后重新登录被拒（登录恒查库） True/True
+  [PASS] E09 重新启用后ameng请求恢复                 0/0
+==> 代管链路（view span 路径）与伪造拒绝
+  [PASS] E10 admin代管请求成功（jaeger=on不破坏代管） 0
+  [PASS] E11 租户伪造X-Tenant-Id被拒(code 62)           62
+
+================ 结果 ================
+断言 PASS=11  FAIL=0

@@ -178,7 +178,28 @@ func (s *sMiddleware) DeliverUserContext(r *ghttp.Request) (err error) {
 	default:
 		contexts.SetUser(r.Context(), user)
 	}
+	// 链路附加真实租户身份（G-10）；代管视图在 AdminAuth 应用后另行记录
+	s.traceTenant(r, "middleware.tenant")
 	return
+}
+
+// traceTenant 为请求链路附加租户身份属性（G-10）。
+// 沿用 middleware.ctx 的既有模式：创建子 span、写入属性后立即结束。
+// tenant_id 记真实身份（平台 0），view_tenant_id 记代管目标（未代管为 0），
+// 与审计日志口径（G-08）一致，使链路可按租户检索。
+// jaeger.switch 关闭时直接返回，不产生 span。
+func (s *sMiddleware) traceTenant(r *ghttp.Request, name string) {
+	ctx := r.Context()
+	if !g.Cfg().MustGet(ctx, "jaeger.switch").Bool() {
+		return
+	}
+	_, span := gtrace.NewSpan(ctx, name)
+	span.SetAttributes(
+		attribute.Int64("tenant_id", contexts.GetTenantId(ctx)),
+		attribute.Int64("view_tenant_id", contexts.GetViewTenantId(ctx)),
+		attribute.Int64("member_id", contexts.GetUserId(ctx)),
+	)
+	span.End()
 }
 
 // IsExceptAuth 是否是不需要验证权限的路由地址

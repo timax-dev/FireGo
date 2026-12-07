@@ -14,6 +14,7 @@ import (
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
+	"hotgo/internal/library/tenantconf"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/adminin"
 	"hotgo/internal/model/input/form"
@@ -191,7 +192,11 @@ func (s *sSysTenant) Edit(ctx context.Context, in *sysin.TenantEditInp) (err err
 
 	// 修改
 	if in.Id > 0 {
-		_, err = s.Model(ctx).Fields(sysin.TenantUpdateFields{}).WherePri(in.Id).Data(in).Update()
+		if _, err = s.Model(ctx).Fields(sysin.TenantUpdateFields{}).WherePri(in.Id).Data(in).Update(); err != nil {
+			return
+		}
+		// 状态/到期等变更可能影响可用性，立即失效短时缓存（G-10）
+		tenantconf.InvalidateTenantCache(ctx, in.Id)
 		return
 	}
 
@@ -250,6 +255,12 @@ func (s *sSysTenant) Delete(ctx context.Context, in *sysin.TenantDeleteInp) (err
 		}
 		return nil
 	})
+	if err == nil {
+		// 删除即停用，立即失效可用性缓存，成员下一请求即被拒（G-10）
+		for _, id := range ids {
+			tenantconf.InvalidateTenantCache(ctx, id)
+		}
+	}
 	return
 }
 
@@ -258,7 +269,11 @@ func (s *sSysTenant) Status(ctx context.Context, in *sysin.TenantStatusInp) (err
 	if err = s.assertPlatform(ctx); err != nil {
 		return
 	}
-	_, err = s.Model(ctx).WherePri(in.Id).Data(dao.SysTenant.Columns().Status, in.Status).Update()
+	if _, err = s.Model(ctx).WherePri(in.Id).Data(dao.SysTenant.Columns().Status, in.Status).Update(); err != nil {
+		return
+	}
+	// 停用/启用立即生效，不等 TTL（G-10）
+	tenantconf.InvalidateTenantCache(ctx, in.Id)
 	return
 }
 
@@ -548,6 +563,8 @@ func (s *sSysTenant) Renew(ctx context.Context, in *sysin.TenantRenewInp) (res *
 	if _, err = s.Model(ctx).WherePri(in.Id).Data(dao.SysTenant.Columns().ExpireAt, in.ExpireAt).Update(); err != nil {
 		return nil, gerror.Wrap(err, "租户续期失败，请稍后重试！")
 	}
+	// 到期时间变更立即失效缓存，续期/缩短即时生效（G-10）
+	tenantconf.InvalidateTenantCache(ctx, in.Id)
 	return &sysin.TenantRenewModel{Id: in.Id, ExpireAt: in.ExpireAt}, nil
 }
 

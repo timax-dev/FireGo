@@ -1,0 +1,13 @@
+# G-10 租户解析路径缓存语义断言（TU12～TU17，开发库实跑，夹具 982/983 用完即删）
+# 来源：go test ./internal/logic/admin/ -run TestResolveTenantCache -v 摘录
+=== RUN   TestResolveTenantCache
+    tenant_resolve_test.go:45:   [PASS] TU12a 请求路径首次解析成功（填充缓存）                               err=<nil>
+    tenant_resolve_test.go:45:   [PASS] TU12b 请求路径命中短时缓存（直改停用后仍解析）                           err=<nil>
+    tenant_resolve_test.go:45:   [PASS] TU13 登录路径恒查库（停用立即拒绝）                                 err=租户已被停用，如有疑问请联系管理员
+    tenant_resolve_test.go:45:   [PASS] TU14 失效后请求路径同样拒绝                                     err=租户已被停用，如有疑问请联系管理员
+    tenant_resolve_test.go:45:   [PASS] TU15a 到期前解析成功（填充缓存）                                  err=<nil>
+    tenant_resolve_test.go:45:   [PASS] TU15b 到期实时判定（缓存命中仍拒绝到期）                              err=租户已到期，请联系管理员续期
+    tenant_resolve_test.go:45:   [PASS] TU16 平台身份短路返回0（不查库不走缓存）                              err=<nil>
+    tenant_resolve_test.go:45:   [PASS] TU17 未关联租户拒绝（fail-closed）                            err=账号未关联租户，请联系管理员
+    tenant_resolve_test.go:147: G-10 租户解析路径断言：通过 8，失败 0
+ok  	hotgo/internal/logic/admin	1.376s

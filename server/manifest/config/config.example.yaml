@@ -272,6 +272,7 @@ multiTenant:
   enable: true                                    # 总开关。关闭后回滚为单租户行为：不做行级过滤、不自动填充归属、不做兜底审计
   auditSelect: true                               # Select 兜底审计：非平台身份查询含 tenant_id 的表却缺少租户条件时记录告警
   blockOnMissing: true                            # 审计命中时阻断查询。直连已收编，字典 assertWritable 与角色 super 守卫已补租户范围条件；开启后 219 项断言全绿。若需临时回退为仅告警，改为 false
+  usableCacheTTL: 30                              # 租户可用性短时缓存 TTL（秒，G-10）。仅每请求身份绑定使用；登录/代管切换恒查库。到期实时判定，状态变更主动失效；0 或负数关闭缓存，未配置默认 30
 
 
 # 链路追踪

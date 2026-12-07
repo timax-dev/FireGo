@@ -1,0 +1,9 @@
+# G-10 链路租户属性注入断言（TR01～TR04，otel 内存 span 记录器，无需外部 collector）
+# 来源：go test ./internal/logic/middleware/ -run TestTraceTenant -v 摘录
+=== RUN   TestTraceTenant
+    tenant_trace_test.go:37:   [PASS] TR01 开关开启产出租户span                                    n=1
+    tenant_trace_test.go:37:   [PASS] TR02 租户身份属性正确（真实归属）                                  map[member_id:8 tenant_id:8 view_tenant_id:0]
+    tenant_trace_test.go:37:   [PASS] TR03 代管视图属性正确（真实0+视图8）                               n=2
+    tenant_trace_test.go:37:   [PASS] TR04 开关关闭不产生span                                     n=2
+    tenant_trace_test.go:116: G-10 链路租户属性断言：通过 4，失败 0
+ok  	hotgo/internal/logic/middleware	0.032s

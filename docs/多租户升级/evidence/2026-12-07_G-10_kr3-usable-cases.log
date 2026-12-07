@@ -1,0 +1,16 @@
+# G-10 租户可用性短时缓存 服务级断言（TU01～TU11，开发库实跑，夹具 980/981 用完即删）
+# 来源：go test ./internal/library/tenantconf/ -run TestTenantUsableCache -v 摘录
+=== RUN   TestTenantUsableCache
+    tenantconf_test.go:45:   [PASS] TU01 首次读取返回DB行                                       err=<nil>
+    tenantconf_test.go:45:   [PASS] TU02 二次读取命中缓存（DB已改仍返回旧值）                             code=p10use_a status=1 name=p10use_a expire=
+    tenantconf_test.go:45:   [PASS] TU03 主动失效后读到新值                                       code=p10use_a2 status=1 name=p10use_a expire=
+    tenantconf_test.go:45:   [PASS] TU04 TTL=0关闭缓存立即读新值                                  code=p10use_a3 status=1 name=p10use_a expire=
+    tenantconf_test.go:45:   [PASS] TU05 不存在租户返回nil且无错误                                  err=<nil>
+    tenantconf_test.go:45:   [PASS] TU06 无效ID返回错误                                        租户ID无效
+    tenantconf_test.go:45:   [PASS] TU07 软删租户返回nil（默认软删过滤）                               err=<nil>
+    tenantconf_test.go:45:   [PASS] TU08 Status停用立即失效缓存                                  code=p10use_b status=2 name=p10use_b expire=
+    tenantconf_test.go:45:   [PASS] TU09 Renew续期立即失效缓存                                   code=p10use_b status=1 name=p10use_b expire=2027-01-06 17:31:12
+    tenantconf_test.go:45:   [PASS] TU10 Edit修改立即失效缓存                                    code=p10use_b status=1 name=p10use_b_edit expire=
+    tenantconf_test.go:45:   [PASS] TU11 Delete失效缓存且软删后返回nil                             err=<nil>
+    tenant_usable_test.go:180: G-10 租户可用性缓存断言：通过 11，失败 0
+ok  	hotgo/internal/library/tenantconf	0.425s

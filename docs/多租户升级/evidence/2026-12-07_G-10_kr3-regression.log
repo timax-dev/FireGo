@@ -1,0 +1,26 @@
+# G-10 全量回归（--fresh 全新种子库实跑，含 middleware 新包）
+# 447 = 424（G-09）+ TU01~TU11（11）+ TU12~TU17含a/b（8）+ TR01~TR04（4）
+==> 从种子新建验证库 hotgo_ci_verify
+NOTICE:  database "hotgo_ci_verify" does not exist, skipping
+NOTICE:  operator ~~ does not exist, skipping
+NOTICE:  operator !~~ does not exist, skipping
+NOTICE:  已新增菜单按钮 /tenant/open
+NOTICE:  已新增菜单按钮 /tenant/renew
+NOTICE:  已新增菜单按钮 /tenant/stats
+    种子导入完成
+    服务端副本: /tmp/tenant-ci-server-grnE33
+==> 运行回归测试
+
+================ 结果 ================
+断言 PASS=447  FAIL=0  (go test exit=0)
+ok  	hotgo/internal/library/hgorm	0.911s
+ok  	hotgo/internal/library/hgorm/handler	0.143s
+ok  	hotgo/internal/library/hgorm/hook	0.222s
+ok  	hotgo/internal/library/casbin	0.874s
+ok  	hotgo/internal/library/tenantconf	5.529s
+ok  	hotgo/internal/library/hggen/views	0.021s
+ok  	hotgo/internal/library/migrate	2.792s
+ok  	hotgo/internal/logic/admin	1.396s
+ok  	hotgo/internal/logic/middleware	0.033s
+ok  	hotgo/internal/library/storager	0.032s
+全部通过。完整日志: /tmp/tenant-reg-aUhrmi.log

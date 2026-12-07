@@ -50,6 +50,11 @@ func (s *sMiddleware) AdminAuth(r *ghttp.Request) {
 		response.JsonExit(r, gcode.CodeSecurityReason.Code(), err.Error())
 		return
 	}
+	// 代管生效时补记视图 span（G-10）：DeliverUserContext 阶段视图尚未应用，
+	// 此处的 view_tenant_id 才是本次请求实际生效的代管目标。
+	if contexts.GetViewTenantId(ctx) > 0 {
+		s.traceTenant(r, "middleware.view_tenant")
+	}
 
 	// 不需要验证权限的路由地址
 	if s.IsExceptAuth(ctx, consts.AppAdmin, path) {

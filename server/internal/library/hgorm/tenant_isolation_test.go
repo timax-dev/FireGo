@@ -27,6 +27,7 @@ import (
 	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/library/hgorm/hook"
+	"hotgo/internal/library/tenantconf"
 	"hotgo/internal/model"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/service"
@@ -445,10 +446,14 @@ func TestTenantIsolation(t *testing.T) {
 	// ---------------- 租户生命周期 ----------------
 	_, err = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().Where("id", 900).Data("status", consts.TenantStatusDisabled).Update()
 	c.check("停用租户B", err == nil, fmt.Sprintf("err=%v", err))
+	// 直改库绕过租户服务的主动失效钩子，需手动失效短时缓存（G-10），
+	// 否则 TTL 内身份绑定仍命中旧缓存。生产路径经 service.Status 自动失效。
+	tenantconf.InvalidateTenantCache(ctx, 900)
 	err = isoBind(isoCtx(), 900)
 	c.check("T13 停用后租户B负责人绑定被拒",
 		err != nil && strings.Contains(err.Error(), "停用"), fmt.Sprintf("err=%v", err))
 	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().Where("id", 900).Data("status", consts.TenantStatusEnabled).Update()
+	tenantconf.InvalidateTenantCache(ctx, 900)
 
 	// ---------------- 时区 ----------------
 	// 夹具租户由 ORM 于数秒前写入，校验绝对时间与本地渲染均无 8 小时偏差

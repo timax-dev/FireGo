@@ -11,6 +11,7 @@ import (
 	"hotgo/internal/dao"
 	"hotgo/internal/library/cache"
 	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/tenantconf"
 	"hotgo/internal/library/token"
 	"hotgo/internal/model"
 	"hotgo/internal/model/entity"
@@ -300,7 +301,7 @@ func (s *sAdminSite) handleLogin(ctx context.Context, mb *entity.AdminMember) (r
 		return nil, err
 	}
 
-	tenantId, tenantCode, err := s.resolveTenant(ctx, mb, dept.Type)
+	tenantId, tenantCode, err := s.resolveTenant(ctx, mb, dept.Type, false)
 	if err != nil {
 		return nil, err
 	}
@@ -341,7 +342,11 @@ func (s *sAdminSite) handleLogin(ctx context.Context, mb *entity.AdminMember) (r
 // 平台（公司部门）用户固定 tenantId=0；非平台用户必须关联有效租户，
 // 否则拒绝登录/请求，避免历史回填遗漏时被误判为平台身份而越权。
 // 每次请求均以数据库解析为准，Token 中携带的租户仅作辅助。
-func (s *sAdminSite) resolveTenant(ctx context.Context, mb *entity.AdminMember, deptType string) (tenantId int64, tenantCode string, err error) {
+//
+// useCache（G-10）：仅每请求身份绑定路径传 true，走短时缓存降低 DB 压力；
+// 登录等低频敏感路径恒传 false 直查 DB。缓存命中后 checkTenantUsable 仍每次执行，
+// 到期按当前时间实时判定；状态变更由租户服务主动失效缓存。
+func (s *sAdminSite) resolveTenant(ctx context.Context, mb *entity.AdminMember, deptType string, useCache bool) (tenantId int64, tenantCode string, err error) {
 	// 平台用户
 	if deptType == consts.DeptTypeCompany {
 		return consts.PlatformTenantId, "", nil
@@ -353,8 +358,15 @@ func (s *sAdminSite) resolveTenant(ctx context.Context, mb *entity.AdminMember, 
 	}
 
 	var tenant *entity.SysTenant
-	if err = dao.SysTenant.Ctx(ctx).WherePri(mb.TenantId).Scan(&tenant); err != nil {
-		return 0, "", gerror.Wrap(err, consts.ErrorORM)
+	if useCache {
+		tenant, err = tenantconf.GetTenantCached(ctx, mb.TenantId)
+		if err != nil {
+			return 0, "", err
+		}
+	} else {
+		if err = dao.SysTenant.Ctx(ctx).WherePri(mb.TenantId).Scan(&tenant); err != nil {
+			return 0, "", gerror.Wrap(err, consts.ErrorORM)
+		}
 	}
 
 	if err = checkTenantUsable(tenant); err != nil {
@@ -477,7 +489,7 @@ func (s *sAdminSite) BindUserContext(ctx context.Context, claims *model.Identity
 		return err
 	}
 
-	tenantId, tenantCode, err := s.resolveTenant(ctx, mb, dept.Type)
+	tenantId, tenantCode, err := s.resolveTenant(ctx, mb, dept.Type, true)
 	if err != nil {
 		return err
 	}
