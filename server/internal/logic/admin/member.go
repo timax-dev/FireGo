@@ -899,6 +899,22 @@ func (s *sAdminMember) Status(ctx context.Context, in *adminin.MemberStatusInp) 
 		return
 	}
 
+	// 越权修复：先按数据权限确认目标可见，再更新。
+	//
+	// 原实现直接 Update 且不检查影响行数——越权目标命中 0 行也被当作成功，
+	// 随后又用裸 tx.Model 按 ID 把对方成员读出来双写账号，等于「什么都能改」。
+	// 实测：租户 B 用租户 A 的成员 ID 调本接口会返回成功并禁用对方账号。
+	// 这里强制要求目标在当前身份的数据权限范围内，否则直接拒绝。
+	var visible *entity.AdminMember
+	if err = s.FilterAuthModel(ctx, contexts.GetUserId(ctx)).WherePri(in.Id).Scan(&visible); err != nil {
+		err = gerror.Wrap(err, "获取用户信息失败，请稍后重试！")
+		return
+	}
+	if visible == nil {
+		err = gerror.New("需要操作的用户不存在或已删除！")
+		return
+	}
+
 	// P1-03：状态变更属凭据类变更，需同事务双写账号并递增版本使旧会话失效。
 	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
 		if _, err = s.FilterAuthModel(ctx, contexts.GetUserId(ctx)).WherePri(in.Id).
@@ -1282,6 +1298,16 @@ func (s *sAdminMember) FilterAuthModel(ctx context.Context, memberId int64) *gdb
 			return nil
 		}
 		roleId = ro.Int64()
+	}
+
+	// 租户身份：本租户内的成员都应可见（再叠加角色数据权限做行级收敛）。
+	//
+	// 原实现只按「下级角色」过滤，而租户管理员的角色是 pid=0 的自治根角色、
+	// tree 为空，它不在自己的下级集合里，导致租户管理员的成员列表恒为空
+	// （能建成员但看不到）。租户边界由 m（s.Model）的租户过滤保证，
+	// 「本租户成员之间」不构成越权；行级范围仍由 FilterAuthWithField 按角色数据权限收敛。
+	if mb := contexts.GetUser(ctx); mb != nil && mb.TenantId > 0 {
+		return m.Where("id <> ?", memberId).Handler(handler.FilterAuthWithField("id"))
 	}
 
 	roleIds, err := service.AdminRole().GetSubRoleIds(ctx, roleId, false)

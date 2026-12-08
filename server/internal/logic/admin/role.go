@@ -281,10 +281,14 @@ func (s *sAdminRole) Edit(ctx context.Context, in *adminin.RoleEditInp) (err err
 	if in.Id > 0 {
 		err = dao.AdminRole.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 			// 更新数据
-			_, err = s.Model(ctx).Fields(adminin.RoleUpdateFields{}).WherePri(in.Id).Data(in).Update()
-			if err != nil {
-				err = gerror.Wrap(err, consts.ErrorORM)
-				return err
+			n, e := s.Model(ctx).Fields(adminin.RoleUpdateFields{}).WherePri(in.Id).Data(in).Update()
+			if e != nil {
+				return gerror.Wrap(e, consts.ErrorORM)
+			}
+			// 跨租户目标命中 0 行时 Update 仍返回 nil，须显式校验，
+			// 否则接口会返回「操作成功」但实际未改动（且随后还会去改子级角色树）。
+			if e = hgorm.AssertAffected(n, "角色不存在或无权操作"); e != nil {
+				return e
 			}
 
 			// 如果当前角色有子级,更新子级tree关系树
@@ -371,8 +375,12 @@ func (s *sAdminRole) Delete(ctx context.Context, in *adminin.RoleDeleteInp) (err
 		if _, err = dao.AdminRoleMenu.Ctx(ctx).Where(dao.AdminRoleMenu.Columns().RoleId, in.Id).Delete(); err != nil {
 			return gerror.Wrap(err, consts.ErrorORM)
 		}
-		if _, err = s.Model(ctx).Where(dao.AdminRole.Columns().Id, in.Id).Delete(); err != nil {
-			return gerror.Wrap(err, consts.ErrorORM)
+		n, e := s.Model(ctx).Where(dao.AdminRole.Columns().Id, in.Id).Delete()
+		if e != nil {
+			return gerror.Wrap(e, consts.ErrorORM)
+		}
+		if e = hgorm.AssertAffected(n, "角色不存在或无权操作"); e != nil {
+			return e
 		}
 		return nil
 	})
@@ -519,7 +527,28 @@ func (s *sAdminRole) VerifyRoleId(ctx context.Context, id int64) (err error) {
 		return
 	}
 
-	ids, err := s.GetSubRoleIds(ctx, mb.RoleId, service.AdminMember().VerifySuperId(ctx, mb.Id))
+	isSuper := service.AdminMember().VerifySuperId(ctx, mb.Id)
+
+	// 租户身份：本租户内的角色均可选。
+	//
+	// 原实现只允许「下级角色」（按角色树 tree 包含关系判定），但开通租户时创建的
+	// 租户管理员角色是 pid=0 的自治根角色、tree 为空，它自己不在自己的下级集合里，
+	// 导致租户管理员连给自己建成员都做不到（新建成员必填 roleId，恒报「角色ID是无效的」）。
+	// 租户范围由 Model 的租户过滤保证，本租户角色之间不构成越权。
+	if !isSuper && mb.TenantId > 0 {
+		exist, e := s.Model(ctx).Fields(dao.AdminRole.Columns().Id).WherePri(id).Count()
+		if e != nil {
+			err = gerror.New("验证角色信息失败！")
+			return
+		}
+		if exist == 0 {
+			err = gerror.New("角色ID是无效的")
+			return
+		}
+		return nil
+	}
+
+	ids, err := s.GetSubRoleIds(ctx, mb.RoleId, isSuper)
 	if err != nil {
 		err = gerror.New("验证角色信息失败！")
 		return

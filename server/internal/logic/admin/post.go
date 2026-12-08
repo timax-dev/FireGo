@@ -53,8 +53,11 @@ func (s *sAdminPost) Delete(ctx context.Context, in *adminin.PostDeleteInp) (err
 		return gerror.New("请先解除该岗位下所有已关联用户关联关系！")
 	}
 
-	_, err = s.Model(ctx).WherePri(in.Id).Delete()
-	return
+	n, err := s.Model(ctx).WherePri(in.Id).Delete()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "岗位不存在或无权操作")
 }
 
 // VerifyUnique 验证部门唯一属性
@@ -101,8 +104,11 @@ func (s *sAdminPost) Edit(ctx context.Context, in *adminin.PostEditInp) (err err
 
 	// 修改
 	if in.Id > 0 {
-		_, err = s.Model(ctx).WherePri(in.Id).Data(in).Update()
-		return
+		n, e := s.Model(ctx).WherePri(in.Id).Data(in).Update()
+		if e != nil {
+			return e
+		}
+		return hgorm.AssertAffected(n, "岗位不存在或无权操作")
 	}
 
 	// 新增
@@ -208,6 +214,9 @@ func (s *sAdminPost) GetMemberByStartName(ctx context.Context, memberId int64) (
 
 // Status 更新状态
 func (s *sAdminPost) Status(ctx context.Context, in *adminin.PostStatusInp) (err error) {
-	_, err = s.Model(ctx).WherePri(in.Id).Data(dao.AdminPost.Columns().Status, in.Status).Update()
-	return
+	n, err := s.Model(ctx).WherePri(in.Id).Data(dao.AdminPost.Columns().Status, in.Status).Update()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "岗位不存在或无权操作")
 }

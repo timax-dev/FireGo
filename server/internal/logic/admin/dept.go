@@ -64,8 +64,11 @@ func (s *sAdminDept) Delete(ctx context.Context, in *adminin.DeptDeleteInp) (err
 		return gerror.New("请先删除该部门下得所有子级！")
 	}
 
-	_, err = s.Model(ctx).WherePri(in.Id).Delete()
-	return
+	n, err := s.Model(ctx).WherePri(in.Id).Delete()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "部门不存在或无权操作")
 }
 
 // VerifyUnique 验证部门唯一属性
@@ -281,10 +284,21 @@ func (s *sAdminDept) VerifyDeptId(ctx context.Context, id int64) (err error) {
 		return
 	}
 
-	// 非超管只获取下级
+	// 非超管只能选自己管辖范围内的部门。
+	//
+	// 原实现只按 tree 包含关系取「下级」，把自己所在部门排除在外。但租户的根部门
+	// 是 pid=平台根,tree 不含自身 id 的顶层节点：租户管理员自己就挂在它下面，
+	// 结果连自己所在部门都不可选，建成员恒报「部门ID是无效的」。
+	// 这里改为：本租户内「自己所在部门 + 其所有下级」都可选。
+	// 越权风险由 Model 的租户过滤兜住（跨租户部门根本查不到）。
 	if !service.AdminMember().VerifySuperId(ctx, mb.Id) {
 		pid = mb.DeptId
-		mod = mod.WhereNot(dao.AdminDept.Columns().Id, pid).WhereLike(dao.AdminDept.Columns().Tree, "%"+tree.GetIdLabel(pid)+"%")
+		if mb.TenantId > 0 {
+			mod = mod.Where("("+dao.AdminDept.Columns().Id+" = ? OR "+dao.AdminDept.Columns().Tree+" LIKE ?)",
+				pid, "%"+tree.GetIdLabel(pid)+"%")
+		} else {
+			mod = mod.WhereNot(dao.AdminDept.Columns().Id, pid).WhereLike(dao.AdminDept.Columns().Tree, "%"+tree.GetIdLabel(pid)+"%")
+		}
 	}
 
 	columns, err := mod.Array()

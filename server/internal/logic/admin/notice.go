@@ -11,6 +11,7 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/adminin"
@@ -59,9 +60,18 @@ func applyNoticeVisible(ctx context.Context, m *gdb.Model, col string) *gdb.Mode
 }
 
 // Delete 删除
+//
+// 必须检查影响行数：s.Model 已带租户过滤，越权目标会命中 0 行。
+// 若不校验，删除他租户公告会「返回成功但什么也没删」，调用方误以为操作生效。
 func (s *sAdminNotice) Delete(ctx context.Context, in *adminin.NoticeDeleteInp) (err error) {
-	_, err = s.Model(ctx).Where("id", in.Id).Delete()
-	return
+	n, err := s.Model(ctx).Where("id", in.Id).Delete()
+	if err != nil {
+		return err
+	}
+	if aff, _ := n.RowsAffected(); aff != 1 {
+		return gerror.New("公告不存在或无权操作")
+	}
+	return nil
 }
 
 // Edit 修改/新增
@@ -100,10 +110,15 @@ func (s *sAdminNotice) Edit(ctx context.Context, in *adminin.NoticeEditInp) (err
 	// 修改
 	if in.Id > 0 {
 		in.UpdatedBy = member.Id
-		_, err = s.Model(ctx).Where("id", in.Id).Data(in).Update()
-		if err != nil {
-			err = gerror.Wrap(err, consts.ErrorORM)
+		n, e := s.Model(ctx).Where("id", in.Id).Data(in).Update()
+		if e != nil {
+			err = gerror.Wrap(e, consts.ErrorORM)
 			return err
+		}
+		// 同样必须校验影响行数：跨租户目标命中 0 行却返回成功，
+		// 会让调用方误以为改成功（实测租户 B 改租户 A 的公告即如此）。
+		if aff, _ := n.RowsAffected(); aff != 1 {
+			return gerror.New("公告不存在或无权操作")
 		}
 		return nil
 	}
@@ -152,8 +167,11 @@ func (s *sAdminNotice) Status(ctx context.Context, in *adminin.NoticeStatusInp) 
 	}
 
 	// 修改
-	_, err = s.Model(ctx).Where("id", in.Id).Data("status", in.Status).Update()
-	return
+	n, err := s.Model(ctx).Where("id", in.Id).Data("status", in.Status).Update()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "公告不存在或无权操作")
 }
 
 // MaxSort 最大排序

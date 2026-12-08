@@ -11,6 +11,7 @@ package hgorm
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/errors/gerror"
@@ -30,6 +31,28 @@ func RequirePlatformIdentity(ctx context.Context, action string) error {
 	user := contexts.GetUser(ctx)
 	if user == nil || user.TenantId != consts.PlatformTenantId || user.DeptType != consts.DeptTypeCompany {
 		return gerror.NewCode(gcode.CodeSecurityReason, action+"仅限平台身份操作")
+	}
+	return nil
+}
+
+// AssertAffected 校验一次写操作确实命中了目标行。
+//
+// 背景：本项目所有业务查询都经 handler.Model 带租户过滤，因此「操作他租户的数据」
+// 会命中 0 行。但 gf 的 Update/Delete 在 0 行时仍返回 nil error，
+// 于是接口对越权操作返回「操作成功」——数据没被改动，调用方却被误导。
+// 个别接口（如成员状态变更）后续还会用裸 ID 继续双写，把「假成功」升级成真实越权。
+//
+// 所有按 id 更新/删除的写操作都应经本函数校验；affected != 1 时返回 notFoundMsg。
+func AssertAffected(n sql.Result, notFoundMsg string) error {
+	if n == nil {
+		return gerror.New(notFoundMsg)
+	}
+	aff, err := n.RowsAffected()
+	if err != nil {
+		return gerror.Wrap(err, "获取写操作结果失败")
+	}
+	if aff != 1 {
+		return gerror.New(notFoundMsg)
 	}
 	return nil
 }
