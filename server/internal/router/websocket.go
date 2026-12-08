@@ -9,12 +9,11 @@ import (
 	"context"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"hotgo/internal/consts"
-	controller "hotgo/internal/controller/websocket"
 	"hotgo/internal/controller/websocket/handler/admin"
 	"hotgo/internal/controller/websocket/handler/common"
+	"hotgo/internal/library/token"
 	"hotgo/internal/model"
 	"hotgo/internal/service"
-	"hotgo/internal/library/token"
 	"hotgo/internal/websocket"
 	"hotgo/utility/simple"
 )
@@ -22,10 +21,10 @@ import (
 // WebSocket ws路由配置
 func WebSocket(ctx context.Context, group *ghttp.RouterGroup) {
 	group.Group(simple.RouterPrefix(ctx, consts.AppWebSocket), func(group *ghttp.RouterGroup) {
-		group.Middleware()
-		group.Bind(
-			controller.Send, // 通过http发送ws消息。方便测试没有放权限中间件，实际使用时请自行调整
-		)
+		// 注意：曾在此处（鉴权中间件之前）无认证绑定 controller.Send，
+		// 使 POST /socket/send/toTag 可被任何人调用向任意标签广播消息（已实测复现）。
+		// 前端并未使用该入口，属调试残留，已移除；如需服务端推消息，
+		// 请在业务 logic 中调用 websocket.SendToTenant / SendToUserInTenant（自带租户过滤）。
 
 		// ws连接中间件
 		group.Middleware(service.Middleware().WebSocketAuth)

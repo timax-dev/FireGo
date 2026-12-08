@@ -31,6 +31,17 @@ type TagWResponse struct {
 type UserWResponse struct {
 	UserID    int64
 	WResponse *WResponse
+	// TenantID 发送方租户（P0：跨租户推送防护）。
+	// 0 表示「平台广播/系统消息」，可发给任意租户；
+	// >0 时只投递给同租户的连接，避免 A 租户把私信推给 B 租户成员。
+	TenantID int64
+}
+
+// TenantWResponse 按租户广播（平台级公告 / 租户内公告）
+type TenantWResponse struct {
+	// TenantID 目标租户；0 表示平台默认范围（只投递给平台身份连接）
+	TenantID  int64
+	WResponse *WResponse
 }
 
 type ClientWResponse struct {

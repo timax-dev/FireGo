@@ -138,13 +138,22 @@ func (s *sAdminNotice) Edit(ctx context.Context, in *adminin.NoticeEditInp) (err
 		Data:  in,
 	}
 	simple.SafeGo(ctx, func(ctx context.Context) {
-		if in.Type == consts.NoticeTypeLetter {
-			for _, receiverId := range in.Receiver {
-				websocket.SendToUser(receiverId, response)
-			}
-		} else {
-			websocket.SendToAll(response)
+		// 隔离要求（实测曾泄漏）：公告/通知必须按「发布者租户」投递。
+		// 原实现用 SendToAll 广播给全部在线连接，导致租户 A 发的公告
+		// 连标题带内容直接推给了租户 B 的所有用户。
+		var senderTenant int64
+		if u := contexts.GetUser(ctx); u != nil {
+			senderTenant = u.TenantId
 		}
+		if in.Type == consts.NoticeTypeLetter {
+			// 私信：只发给同租户的接收人（TenantID 参与过滤）
+			for _, receiverId := range in.Receiver {
+				websocket.SendToUserInTenant(senderTenant, receiverId, response)
+			}
+			return
+		}
+		// 平台公告（tenant_id=0）只推平台在线用户；租户公告只推本租户用户。
+		websocket.SendToTenant(senderTenant, response)
 	})
 	return
 }

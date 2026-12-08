@@ -24,7 +24,8 @@ type ClientManager struct {
 	Register        chan *Client          // 连接连接处理
 	Login           chan *login           // 用户登录处理
 	Unregister      chan *Client          // 断开连接处理程序
-	Broadcast       chan *WResponse       // 广播 向全部成员发送数据
+	Broadcast       chan *WResponse       // 广播 向全部成员发送数据（平台级/运维用，慎用）
+	TenantBroadcast chan *TenantWResponse // 广播 向指定租户的在线连接发送数据
 	ClientBroadcast chan *ClientWResponse // 广播 向某个客户端发送数据
 	TagBroadcast    chan *TagWResponse    // 广播 向某个标签成员发送数据
 	UserBroadcast   chan *UserWResponse   // 广播 向某个用户的所有链接发送数据
@@ -33,14 +34,15 @@ type ClientManager struct {
 
 func NewClientManager() (clientManager *ClientManager) {
 	clientManager = &ClientManager{
-		Clients:       make(map[*Client]bool),
-		Users:         make(map[string][]*Client),
-		Register:      make(chan *Client, 1000),
-		Unregister:    make(chan *Client, 1000),
-		Broadcast:     make(chan *WResponse, 1000),
-		TagBroadcast:  make(chan *TagWResponse, 1000),
-		UserBroadcast: make(chan *UserWResponse, 1000),
-		closeSignal:   make(chan struct{}, 1),
+		Clients:         make(map[*Client]bool),
+		Users:           make(map[string][]*Client),
+		Register:        make(chan *Client, 1000),
+		Unregister:      make(chan *Client, 1000),
+		Broadcast:       make(chan *WResponse, 1000),
+		TenantBroadcast: make(chan *TenantWResponse, 1000),
+		TagBroadcast:    make(chan *TagWResponse, 1000),
+		UserBroadcast:   make(chan *UserWResponse, 1000),
+		closeSignal:     make(chan struct{}, 1),
 	}
 	return
 }
@@ -267,6 +269,23 @@ func (manager *ClientManager) start() {
 			for conn := range clients {
 				conn.SendMsg(message)
 			}
+		case message := <-manager.TenantBroadcast:
+			// 按租户广播：只投递给同租户连接。
+			// 这是租户间消息隔离的主防线——平台级公告（TenantID=0）不会进租户租户，
+			// 租户公告也不会串到其他租户。
+			clients := manager.GetClients()
+			for conn := range clients {
+				if conn.User == nil {
+					continue
+				}
+				if conn.User.TenantId != message.TenantID {
+					continue
+				}
+				if message.WResponse.Timestamp == 0 {
+					message.WResponse.Timestamp = gtime.Now().Timestamp()
+				}
+				conn.SendMsg(message.WResponse)
+			}
 		case message := <-manager.TagBroadcast:
 			// 标签广播事件
 			clients := manager.GetClients()
@@ -283,7 +302,18 @@ func (manager *ClientManager) start() {
 			clients := manager.GetClients()
 
 			for conn := range clients {
-				if conn.User.Id == message.UserID {
+				if conn.User == nil {
+					continue
+				}
+				if conn.User.Id != message.UserID {
+					continue
+				}
+				// 跨租户防护：带租户的定向消息只投递给同租户连接，
+				// 避免 A 租户凭 member id 把私信推给 B 租户成员。
+				if message.TenantID > 0 && conn.User.TenantId != message.TenantID {
+					continue
+				}
+				{
 					if message.WResponse.Timestamp == 0 {
 						message.WResponse.Timestamp = gtime.Now().Timestamp()
 					}
@@ -313,6 +343,15 @@ func SendToAll(response *WResponse) {
 	clientManager.Broadcast <- response
 }
 
+// SendToTenant 向指定租户的在线连接广播。
+//
+// tenantId=0 表示平台默认范围（只投递给平台身份连接）。
+// 业务侧发送「公告/通知」等租户内可见消息时必须走本函数，不要用 SendToAll，
+// 否则会把 A 租户的内容推给 B 租户的全部在线用户（已实测复现过该泄漏）。
+func SendToTenant(tenantId int64, response *WResponse) {
+	clientManager.TenantBroadcast <- &TenantWResponse{TenantID: tenantId, WResponse: response}
+}
+
 // SendToClientID  发送单个客户端
 func SendToClientID(id string, response *WResponse) {
 	clientRes := &ClientWResponse{
@@ -322,13 +361,14 @@ func SendToClientID(id string, response *WResponse) {
 	clientManager.ClientBroadcast <- clientRes
 }
 
-// SendToUser 发送单个用户
+// SendToUser 发送单个用户（不校验租户，仅用于平台级系统消息）。
 func SendToUser(userID int64, response *WResponse) {
-	userRes := &UserWResponse{
-		UserID:    userID,
-		WResponse: response,
-	}
-	clientManager.UserBroadcast <- userRes
+	clientManager.UserBroadcast <- &UserWResponse{UserID: userID, WResponse: response}
+}
+
+// SendToUserInTenant 向同一租户内的指定用户发送（跨租户私信防护）。
+func SendToUserInTenant(tenantId, userID int64, response *WResponse) {
+	clientManager.UserBroadcast <- &UserWResponse{UserID: userID, WResponse: response, TenantID: tenantId}
 }
 
 // SendToTag 发送某个标签
