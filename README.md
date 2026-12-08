@@ -90,11 +90,6 @@ bash scripts/smoke-tenant.sh       # P7-04 真实 HTTP 冒烟
 bash scripts/rollback-drill.sh     # P7-05 回滚演练
 ```
 
-## 演示地址
-
-- [https://hotgo.facms.cn/admin](https://hotgo.facms.cn/admin)
-  > 演示站点为上游开源项目所有，账号口令请以上游说明为准；本地部署的种子账号初始口令见 [安装部署文档](docs/multi-tenant/02-deployment.md)（**上线前必须改为强口令**）。
-
 ### 使用文档
 
 [安装文档](docs/guide-zh-CN/start-installation.md) · [本地文档](docs/guide-zh-CN/README.md) · [更新历史](docs/guide-zh-CN/start-update-log.md) · [常见问题](docs/guide-zh-CN/start-issue.md) · [多租户文档](docs/multi-tenant/README.md)
@@ -136,37 +131,6 @@ bash scripts/rollback-drill.sh     # P7-05 回滚演练
 23. 常用工具：集成常用的工具包和命令行工具，可以快速开发自定义命令行，多种启动入口。
 24. **多租户（SaaS）**：行级隔离 + 共享表白名单 + 系统作用域；「全局账号 + 租户成员关系」C 架构，一个账号加入多个租户、登录选租户与会话内切换、邀请/两阶段开通、平台只读代管、跨租户审计、租户维度统计。详见 [多租户文档](docs/multi-tenant/README.md)。
 
-> HotGo开源以来得到了大家的很多支持，本项目初衷只为互相学习交流，没有任何盈利性目的！欢迎为HotGo贡献代码或提供建议！
-
-## 演示图
-
-<table>
-    <tr>
-        <td><img src="./docs/guide-zh-CN/images/demo/1.png"/></td>
-        <td><img src="./docs/guide-zh-CN/images/demo/2.png"/></td>
-    </tr>
-    <tr>
-        <td><img src="./docs/guide-zh-CN/images/demo/3.png"/></td>
-        <td><img src="./docs/guide-zh-CN/images/demo/4.png"/></td>
-    </tr>
-    <tr>
-        <td><img src="./docs/guide-zh-CN/images/demo/5.png"/></td>
-        <td><img src="./docs/guide-zh-CN/images/demo/6.png"/></td>
-    </tr>
-    <tr>
-        <td><img src="./docs/guide-zh-CN/images/demo/7.png"/></td>
-        <td><img src="./docs/guide-zh-CN/images/demo/8.png"/></td>
-    </tr>
-    <tr>
-        <td><img src="./docs/guide-zh-CN/images/demo/9.png"/></td>
-        <td><img src="./docs/guide-zh-CN/images/demo/10.png"/></td>
-    </tr>
-    <tr>
-        <td><img src="./docs/guide-zh-CN/images/demo/11.png"/></td>
-        <td><img src="./docs/guide-zh-CN/images/demo/12.png"/></td>
-    </tr>
-</table>
-
 ## 感谢(排名不分先后)
 
 > gf框架 [https://github.com/gogf/gf](https://github.com/gogf/gf)
@@ -181,34 +145,20 @@ bash scripts/rollback-drill.sh     # P7-05 回滚演练
 >
 > gopay [https://github.com/go-pay/gopay](https://github.com/go-pay/gopay)
 
-## 交流QQ群
+## 许可与归属
 
-交流群①：190966648 <a target="_blank" href="https://qm.qq.com/cgi-bin/qm/qr?k=mJafkvme3VNyiQlCFIFNRtY8Xlr7pj9U&jump_from=webapi&authKey=jL10vIESr+vO8wpxwyd6DlChzkrbHpzN9uhAsIHgAinL/Vvd+nvuRyilf2UqUlCy"><img border="0" src="https://gmycos.facms.cn/hotgo/group.png" alt="HotGo框架交流1群" title="HotGo框架交流1群"></a>
+FireGo 基于 MIT 许可的开源项目 [HotGo v2](https://github.com/bufanyun/hotgo) 二次开发。
 
-> <img src="https://gmycos.facms.cn/hotgo/hotgo1qun.png" width="400px"/>
-
-## 商用说明
-
-> HotGo 是开源免费的，遵循 MIT 开源协议，意味着您无需支付任何费用，也无需授权，即可将它应用到您的产品中。
-
-- 使用本项目必须保留所有版权信息。
-
+- 本项目遵循 **MIT** 许可，可免费用于商业用途，无需授权，但须保留原始版权声明（见 [LICENSE](./LICENSE)）。
+- 上游版权：`Copyright (c) 2021-present HotGo`。
+- 本项目衍生部分版权：`Copyright (c) 2026-present FireGo`。
 - 本项目包含的第三方源码和二进制文件之版权信息另行标注。
 
-- 版权所有Copyright © 2020 by Ms (https://github.com/bufanyun/hotgo)
+## 免责声明
 
-- All rights reserved。
-
-## 免责声明：
-
-- HotGo为开源学习项目，一切商业行为与HotGo无关。
-
-- 用户不得利用HotGo从事非法行为，用户应当合法合规的使用，发现用户在使用产品时有任何的非法行为，HotGo有权配合有关机关进行调查或向政府部门举报，HotGo不承担用户因非法行为造成的任何法律责任，一切法律责任由用户自行承担，如因用户使用造成第三方损害的，用户应当依法予以赔偿。
-
-- 所有与使用HotGo相关的资源直接风险均由用户承担。
-
-#### 如果对您有帮助，您可以点右上角 💘Star💘支持
+- 使用本项目产生的直接或间接风险由使用者自行承担。
+- 使用者应合法合规使用本软件；因使用者违法或违规使用造成的任何法律责任，由使用者自行承担。
 
 ## License
 
-[MIT © HotGo](./LICENSE)
+[MIT](./LICENSE)
