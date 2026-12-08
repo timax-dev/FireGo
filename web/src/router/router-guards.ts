@@ -53,9 +53,8 @@ function resolveFirstAccessiblePath(router: Router, asyncRouteStore): string | n
       // 过滤外链、iframe、以及没有实际组件的目录节点
       if (!path || /^https?:/.test(path) || path === '/') continue;
       if (node?.meta?.hidden) continue;
-      const resolved = router.resolve(path);
-      // 能解析到真实路由（不是 ErrorPage）才算数
-      if (resolved && resolved.matched.length > 0 && resolved.name !== PageEnum.ERROR_PAGE_NAME) {
+      // 能解析到真实路由（不是 404 兜底）才算数
+      if (!isErrorPageMatch(router.resolve(path))) {
         return path;
       }
     }
@@ -66,12 +65,27 @@ function resolveFirstAccessiblePath(router: Router, asyncRouteStore): string | n
 }
 
 /**
+ * 解析结果是否落到了 404 兜底路由。
+ *
+ * 注意：ErrorPage 是「父 Layout + 子页面」两层结构（ErrorPage → ErrorPageSon），
+ * 未注册的路径 resolve 出来的 name 是子路由 `ErrorPageSon` 而不是 `ErrorPage`。
+ * 只比对自己的 name 会把 404 误判成「可访问」，因此必须检查整条 matched 链。
+ */
+function isErrorPageMatch(resolved): boolean {
+  if (!resolved || !resolved.matched || resolved.matched.length === 0) return true;
+  for (const record of resolved.matched) {
+    const name = record?.name;
+    if (name === PageEnum.ERROR_PAGE_NAME || name === 'ErrorPageSon') return true;
+    if (record?.path === '/:path(.*)*') return true;
+  }
+  return false;
+}
+
+/**
  * 目标路径是否已不再可访问（不在动态路由表里 / 解析到 404）。
  */
 function isPathAccessible(router: Router, path: string): boolean {
-  const resolved = router.resolve(path);
-  if (!resolved || resolved.matched.length === 0) return false;
-  return resolved.name !== PageEnum.ERROR_PAGE_NAME;
+  return !isErrorPageMatch(router.resolve(path));
 }
 
 export function createRouterGuards(router: Router) {
