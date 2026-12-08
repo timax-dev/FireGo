@@ -9,6 +9,7 @@ import (
 	"context"
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/form"
 	"hotgo/internal/model/input/sysin"
@@ -29,12 +30,18 @@ func init() {
 
 // Delete 删除
 func (s *sSysCronGroup) Delete(ctx context.Context, in *sysin.CronGroupDeleteInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务分组"); err != nil {
+		return
+	}
 	_, err = dao.SysCronGroup.Ctx(ctx).Where("id", in.Id).Delete()
 	return
 }
 
 // Edit 修改/新增
 func (s *sSysCronGroup) Edit(ctx context.Context, in *sysin.CronGroupEditInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务分组"); err != nil {
+		return
+	}
 	// 修改
 	if in.Id > 0 {
 		if _, err = dao.SysCronGroup.Ctx(ctx).Fields(sysin.CronGroupUpdateFields{}).Where("id", in.Id).Data(in).Update(); err != nil {
@@ -52,6 +59,9 @@ func (s *sSysCronGroup) Edit(ctx context.Context, in *sysin.CronGroupEditInp) (e
 
 // Status 更新状态
 func (s *sSysCronGroup) Status(ctx context.Context, in *sysin.CronGroupStatusInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务分组"); err != nil {
+		return
+	}
 	if _, err = dao.SysCronGroup.Ctx(ctx).Where("id", in.Id).Data("status", in.Status).Update(); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 	}

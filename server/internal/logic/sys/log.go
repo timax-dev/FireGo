@@ -317,17 +317,8 @@ func (s *sSysLog) SimplifyHeaderParams(data *gjson.Json) *gjson.Json {
 // View 获取指定请求日志信息
 func (s *sSysLog) View(ctx context.Context, in *sysin.LogViewInp) (res *sysin.LogViewModel, err error) {
 	mod := s.Model(ctx)
-
-	count, err := service.SysLoginLog().Model(ctx).
-		LeftJoinOnFields(dao.SysLog.Table(), dao.SysLoginLog.Columns().ReqId, "=", dao.SysLog.Columns().ReqId).
-		WherePrefix(dao.SysLog.Table(), dao.SysLog.Columns().Id, in.Id).Count()
-	if err != nil {
-		return nil, err
-	}
-
-	if count > 0 {
-		mod = dao.SysLog.Ctx(ctx)
-	}
+	// 注意：不得在此切换为裸 dao（会丢失租户过滤，导致租户凭 id 读到他租户日志）。
+	// 查询范围始终保持 s.Model(ctx) 的隔离边界。
 
 	if err = mod.Hook(hook.CityLabel).WherePri(in.Id).Scan(&res); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)

@@ -123,8 +123,18 @@ func (s *sSysEmsLog) List(ctx context.Context, in *sysin.EmsLogListInp) (list []
 	return
 }
 
+// emsScopedCtx 与 smsScopedCtx 同口径：邮件发送（含登录前验证码/重置密码）没有身份，
+// 频控读取历史 SysEmsLog 需要显式系统作用域，否则 fail-closed 使间隔/IP 限额失效。
+func emsScopedCtx(ctx context.Context) context.Context {
+	if contexts.HasIdentity(ctx) || contexts.GetSystemScope(ctx) != nil {
+		return ctx
+	}
+	return contexts.WithSystemScope(ctx, contexts.NewAllScope("ems:send"))
+}
+
 // Send 发送邮件
 func (s *sSysEmsLog) Send(ctx context.Context, in *sysin.SendEmsInp) (err error) {
+	ctx = emsScopedCtx(ctx)
 	var models *entity.SysEmsLog
 	if err = s.Model(ctx).
 		Where("event", in.Event).

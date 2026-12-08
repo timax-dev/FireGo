@@ -12,6 +12,7 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/library/addons"
 	"hotgo/internal/library/dict"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/model/input/form"
 	"hotgo/internal/model/input/sysin"
 	"hotgo/internal/service"
@@ -94,6 +95,9 @@ func (s *sSysAddons) List(ctx context.Context, in *sysin.AddonsListInp) (list []
 
 // Build 提交生成
 func (s *sSysAddons) Build(ctx context.Context, in *sysin.AddonsBuildInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "插件管理"); err != nil {
+		return
+	}
 	config, err := service.SysConfig().GetLoadGenerate(ctx)
 	if err != nil {
 		return
@@ -113,15 +117,24 @@ func (s *sSysAddons) Build(ctx context.Context, in *sysin.AddonsBuildInp) (err e
 
 // Install 安装模块
 func (s *sSysAddons) Install(ctx context.Context, in *sysin.AddonsInstallInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "插件管理"); err != nil {
+		return
+	}
 	return addons.Install(in.GetModule())
 }
 
 // Upgrade 更新模块
 func (s *sSysAddons) Upgrade(ctx context.Context, in *sysin.AddonsUpgradeInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "插件管理"); err != nil {
+		return
+	}
 	return addons.Upgrade(in.GetModule())
 }
 
 // UnInstall 卸载模块
 func (s *sSysAddons) UnInstall(ctx context.Context, in *sysin.AddonsUnInstallInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "插件管理"); err != nil {
+		return
+	}
 	return addons.UnInstall(in.GetModule())
 }

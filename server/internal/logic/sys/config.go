@@ -278,7 +278,7 @@ func (s *sSysConfig) UpdateConfigByGroup(ctx context.Context, in *sysin.UpdateCo
 	}
 
 	tenantId := int64(0)
-	if contexts.Get(ctx).User != nil && !contexts.IsCompanyDept(ctx) {
+	if contexts.GetUser(ctx) != nil && !contexts.IsCompanyDept(ctx) {
 		tenantId = contexts.GetTenantId(ctx)
 		if tenantId <= 0 {
 			return gerror.New("当前身份缺少租户信息，无法保存配置")

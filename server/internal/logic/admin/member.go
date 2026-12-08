@@ -160,7 +160,7 @@ func (s *sAdminMember) AddIntegral(ctx context.Context, in *adminin.MemberAddInt
 
 // UpdateCash 修改提现信息
 func (s *sAdminMember) UpdateCash(ctx context.Context, in *adminin.MemberUpdateCashInp) (err error) {
-	memberId := contexts.Get(ctx).User.Id
+	memberId := contexts.GetUserId(ctx)
 	if memberId <= 0 {
 		err = gerror.New("获取用户信息失败！")
 		return
@@ -196,7 +196,7 @@ func (s *sAdminMember) UpdateCash(ctx context.Context, in *adminin.MemberUpdateC
 
 // UpdateEmail 换绑邮箱
 func (s *sAdminMember) UpdateEmail(ctx context.Context, in *adminin.MemberUpdateEmailInp) (err error) {
-	memberId := contexts.Get(ctx).User.Id
+	memberId := contexts.GetUserId(ctx)
 	if memberId <= 0 {
 		err = gerror.New("获取用户信息失败！")
 		return
@@ -248,7 +248,7 @@ func (s *sAdminMember) UpdateEmail(ctx context.Context, in *adminin.MemberUpdate
 
 // UpdateMobile 换绑手机号
 func (s *sAdminMember) UpdateMobile(ctx context.Context, in *adminin.MemberUpdateMobileInp) (err error) {
-	memberId := contexts.Get(ctx).User.Id
+	memberId := contexts.GetUserId(ctx)
 	if memberId <= 0 {
 		err = gerror.New("获取用户信息失败！")
 		return
@@ -300,7 +300,7 @@ func (s *sAdminMember) UpdateMobile(ctx context.Context, in *adminin.MemberUpdat
 
 // UpdateProfile 更新用户资料
 func (s *sAdminMember) UpdateProfile(ctx context.Context, in *adminin.MemberUpdateProfileInp) (err error) {
-	memberId := contexts.Get(ctx).User.Id
+	memberId := contexts.GetUserId(ctx)
 	if memberId <= 0 {
 		err = gerror.New("获取用户信息失败！")
 		return
@@ -655,6 +655,15 @@ func (s *sAdminMember) Edit(ctx context.Context, in *adminin.MemberEditInp) (err
 
 		mod := s.FilterAuthModel(ctx, opMemberId)
 
+		// 部门与成员必须同租户：身份类型（DeptType）与租户都从部门行解析，而 tenant_id
+		// 在更新分支不会被改写（MemberEditInp 不含该字段）。若允许把成员挂到他租户部门，
+		// 会得到「tenant_id 属 A、部门属 B」的错位关系，既锁死该账号（resolveTenant
+		// fail-closed），也可能因部门类型变化导致身份语义漂移。
+		// 读取当前归属仍走 FilterAuthModel（已受数据权限约束），避免成为越权探测口。
+		if err = s.assertSameTenantDept(ctx, mod, in.Id, in.DeptId); err != nil {
+			return err
+		}
+
 		if in.Password != "" {
 			// 修改密码，需要获取到密码盐
 			salt, err := s.FilterAuthModel(ctx, opMemberId).Fields(cols.Salt).WherePri(in.Id).Value()
@@ -700,10 +709,10 @@ func (s *sAdminMember) Edit(ctx context.Context, in *adminin.MemberEditInp) (err
 			}
 			if after != nil {
 				change := accountsync.CredentialChange{
-					Password: in.Password != "",
-					Mobile:   before != nil && before.Mobile != after.Mobile,
-					Status:   before != nil && before.Status != after.Status,
-					Username: before != nil && before.Username != after.Username,
+					Password:   in.Password != "",
+					Mobile:     before != nil && before.Mobile != after.Mobile,
+					Status:     before != nil && before.Status != after.Status,
+					Username:   before != nil && before.Username != after.Username,
 					ResetToken: before != nil && before.PasswordResetToken != after.PasswordResetToken,
 				}
 				if _, err = accountsync.SyncFromMember(ctx, tx, after, change); err != nil {
@@ -1132,6 +1141,35 @@ func (s *sAdminMember) VerifySuperId(ctx context.Context, verifyId int64) bool {
 	return valid
 }
 
+// assertSameTenantDept 校验「被编辑成员」与「目标部门」属于同一租户。
+//
+// mod 必须是已受数据权限约束的成员模型，用它读取当前租户归属：
+// 操作者看不到的成员会得到空值并直接返回「不存在」，不会泄漏他租户归属。
+// 目标部门允许跨租户读取的原因：其归属只用于一致性比对，且部门 id 本身不是敏感信息。
+func (s *sAdminMember) assertSameTenantDept(ctx context.Context, mod *gdb.Model, memberId, deptId int64) error {
+	// 必须用 One() 而非 Value() 判存在：平台成员 tenant_id=0，
+	// 而 gvar.IsEmpty(0) 为 true，用 IsEmpty 会把平台成员误判成「不存在」。
+	cur, err := mod.Fields(dao.AdminMember.Columns().TenantId).WherePri(memberId).One()
+	if err != nil {
+		return gerror.Wrap(err, "获取成员归属失败，请稍后重试！")
+	}
+	if cur.IsEmpty() {
+		return gerror.New("需要编辑的用户不存在或已删除！")
+	}
+	target, err := handler.Model(dao.AdminDept.Ctx(ctx), handler.PlatformOpsOption()).
+		Fields(dao.AdminDept.Columns().TenantId).WherePri(deptId).One()
+	if err != nil {
+		return gerror.Wrap(err, "获取部门归属失败，请稍后重试！")
+	}
+	if target.IsEmpty() {
+		return gerror.New("目标部门不存在或已删除！")
+	}
+	if cur[dao.AdminMember.Columns().TenantId].Int64() != target[dao.AdminDept.Columns().TenantId].Int64() {
+		return gerror.New("不能将成员调整到其他租户的部门，跨租户加入请使用邀请流程")
+	}
+	return nil
+}
+
 // isActivePlatformSuper 判断成员当前是否为激活的平台超管关系。
 func (s *sAdminMember) isActivePlatformSuper(ctx context.Context, memberId int64) (bool, error) {
 	var (
@@ -1197,7 +1235,7 @@ func (s *sAdminMember) LoadSuperAdmin(ctx context.Context) {
 	)
 	array, err = g.Model(gstr.Join([]string{dao.AdminMember.Table(), "m"}, " ")).Ctx(ctx).
 		LeftJoin(gstr.Join([]string{dao.AdminDept.Table(), "d"}, " "), "m.dept_id=d.id").
-		Fields("m." + memberCols.Id).
+		Fields("m."+memberCols.Id).
 		Where("m."+memberCols.RoleId, value).
 		Where("m."+memberCols.TenantId, consts.PlatformTenantId).
 		Where("d."+deptCols.Type, consts.DeptTypeCompany).

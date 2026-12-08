@@ -23,6 +23,7 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/model"
 	"hotgo/internal/model/entity"
+	"hotgo/internal/service"
 )
 
 const invPrefix = "p3inv_"
@@ -107,7 +108,7 @@ func TestTenantInviteStateMachine(t *testing.T) {
 		})
 		return nil
 	})
-	errExp := ExpireInvite(ctx, invC, tenantC)
+	errExp := service.SysTenant().ExpireInvite(ctx, invC, tenantC)
 	check("IS08 过期邀请标记成功", errExp == nil, errStr(errExp))
 	check("IS09 租户 pending → expired 且停用",
 		tenantProvisioning(ctx, tenantC) == ProvisioningExpired && tenantStatus(ctx, tenantC) == consts.TenantStatusDisabled, "")

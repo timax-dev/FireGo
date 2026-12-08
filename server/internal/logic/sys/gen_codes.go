@@ -11,6 +11,7 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/library/hggen"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/model"
 	"hotgo/internal/model/input/form"
 	"hotgo/internal/model/input/sysin"
@@ -37,12 +38,18 @@ func init() {
 
 // Delete 删除
 func (s *sSysGenCodes) Delete(ctx context.Context, in *sysin.GenCodesDeleteInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "代码生成"); err != nil {
+		return
+	}
 	_, err = dao.SysGenCodes.Ctx(ctx).Where("id", in.Id).Delete()
 	return
 }
 
 // Edit 修改/新增
 func (s *sSysGenCodes) Edit(ctx context.Context, in *sysin.GenCodesEditInp) (res *sysin.GenCodesEditModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "代码生成"); err != nil {
+		return
+	}
 	if in.GenType == 0 {
 		err = gerror.New("生成类型不能为空")
 		return
@@ -101,6 +108,9 @@ func (s *sSysGenCodes) Edit(ctx context.Context, in *sysin.GenCodesEditInp) (res
 
 // Status 更新部门状态
 func (s *sSysGenCodes) Status(ctx context.Context, in *sysin.GenCodesStatusInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "代码生成"); err != nil {
+		return
+	}
 	if in.Id <= 0 {
 		err = gerror.New("ID不能为空")
 		return

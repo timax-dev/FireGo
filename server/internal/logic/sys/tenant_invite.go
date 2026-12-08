@@ -10,6 +10,7 @@ package sys
 
 import (
 	"context"
+	"crypto/subtle"
 	"fmt"
 
 	"github.com/gogf/gf/v2/crypto/gmd5"
@@ -21,9 +22,9 @@ import (
 
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
+	"hotgo/internal/library/hgrds/lock"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/sysin"
-	"hotgo/internal/library/hgrds/lock"
 )
 
 // 邀请状态
@@ -50,6 +51,13 @@ func inviteInvalidErr() error {
 // CreateInvite 创建一条 pending 邀请（同事务内）。
 // 每个租户最多一条 pending 邀请，由活跃唯一索引兜底。
 func CreateInvite(ctx context.Context, tx gdb.TX, inv *entity.AdminTenantInvite) (inviteId int64, err error) {
+	id, _, err := CreateInviteWithToken(ctx, tx, inv)
+	return id, err
+}
+
+// CreateInviteWithToken 与 CreateInvite 相同，但同时返回明文邀请令牌（仅供一次性交付给受邀人，
+// 服务端只保存其 MD5 散列）。调用方须通过安全渠道把 token 交给受邀人。
+func CreateInviteWithToken(ctx context.Context, tx gdb.TX, inv *entity.AdminTenantInvite) (inviteId int64, rawToken string, err error) {
 	cols := dao.AdminTenantInvite.Columns()
 	if inv.ExpireAt == nil {
 		inv.ExpireAt = gtime.Now().AddDate(0, 0, 7)
@@ -70,9 +78,9 @@ func CreateInvite(ctx context.Context, tx gdb.TX, inv *entity.AdminTenantInvite)
 		cols.Remark:      inv.Remark,
 	}).InsertAndGetId()
 	if err != nil {
-		return 0, gerror.Wrap(err, "创建邀请失败")
+		return 0, "", gerror.Wrap(err, "创建邀请失败")
 	}
-	return id, nil
+	return id, raw, nil
 }
 
 // AcceptInvite 接受邀请（P3-02）：pending → accepted，租户 pending → active。
@@ -182,8 +190,9 @@ func CancelInvite(ctx context.Context, inviteId int64, tenantId int64) error {
 	})
 }
 
-// ExpireInvite 过期邀请（可由定时任务调用）：pending 且已过期 → expired。
-func ExpireInvite(ctx context.Context, inviteId int64, tenantId int64) error {
+// ExpireInvite 过期邀请（由定时任务调用，见 internal/crons/tenant_invite.go）：
+// pending 且已过期 → expired，同时租户 pending → expired 并停用。
+func (s *sSysTenant) ExpireInvite(ctx context.Context, inviteId int64, tenantId int64) error {
 	invCols := dao.AdminTenantInvite.Columns()
 	tCols := dao.SysTenant.Columns()
 	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
@@ -232,6 +241,10 @@ func (s *sSysTenant) AcceptInvitation(ctx context.Context, in *sysin.AcceptInvit
 			return gerror.Wrap(err, consts.ErrorORM)
 		}
 		if inv == nil || inv.TenantId != in.TenantId || inv.Status != InviteStatusPending {
+			return inviteInvalidErr()
+		}
+		// 校验高熵邀请令牌（哈希常量时间比对），防止仅凭可枚举自增 id 越权接受。
+		if in.InviteToken == "" || subtle.ConstantTimeCompare([]byte(inv.InviteToken), []byte(gmd5.MustEncryptString(in.InviteToken))) != 1 {
 			return inviteInvalidErr()
 		}
 		if inv.ExpireAt != nil && inv.ExpireAt.Before(gtime.Now()) {

@@ -221,6 +221,9 @@ type TenantOpenModel struct {
 	// PendingAcceptance 是否处于待接受（两阶段开通）
 	PendingAcceptance bool   `json:"pendingAcceptance" dc:"是否待受邀人接受"`
 	InviteId          int64  `json:"inviteId"          dc:"邀请ID（待接受时）"`
+	// InviteToken 明文邀请令牌，仅在开通响应中一次性返回，供平台通过安全渠道交付受邀人；
+	// 服务端只保存其散列，接受邀请时必须回传。
+	InviteToken string `json:"inviteToken" dc:"邀请令牌（一次性交付受邀人）"`
 	ProvisioningStatus string `json:"provisioningStatus" dc:"租户开通状态"`
 }
 
@@ -228,7 +231,10 @@ type TenantOpenModel struct {
 type AcceptInvitationInp struct {
 	InviteId int64  `json:"inviteId" v:"required#邀请ID不能为空" dc:"邀请ID"`
 	TenantId int64  `json:"tenantId" v:"required#租户ID不能为空" dc:"租户ID"`
-	Password string `json:"password" dc:"接受时设置的新密码（新账号必填；已有账号可留空沿用原密码）"`
+	// InviteToken 高熵邀请令牌（明文）。服务端只存其 MD5 散列；接受时必须匹配，
+	// 防止仅凭可枚举的自增 inviteId+tenantId 激活任意待接受租户（越权接管）。
+	InviteToken string `json:"inviteToken" v:"required#邀请令牌不能为空" dc:"邀请令牌"`
+	Password    string `json:"password" dc:"接受时设置的新密码（新账号必填；已有账号可留空沿用原密码）"`
 }
 
 type AcceptInvitationModel struct {

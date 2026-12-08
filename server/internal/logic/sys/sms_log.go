@@ -98,8 +98,23 @@ func (s *sSysSmsLog) List(ctx context.Context, in *sysin.SmsLogListInp) (list []
 	return
 }
 
+// scopedCtx 为「登录前发送」补齐系统作用域。
+//
+// /sms/send 属 exceptLogin 接口，登录、注册、换绑等场景下没有登录身份。
+// 发送频控（间隔限制、单 IP 日限额）依赖读取历史 SysSmsLog，而 handler.Model 在没有
+// 身份且未声明 SystemScope 时 fail-closed（WHERE 1=0），读取恒为空 →
+// AllowSend 直接放行，频控被静默绕过（短信轰炸与费用风险）。
+// 故此处显式声明「全租户」只读用途；已登录身份仍按本租户过滤，不受影响。
+func smsScopedCtx(ctx context.Context) context.Context {
+	if contexts.HasIdentity(ctx) || contexts.GetSystemScope(ctx) != nil {
+		return ctx
+	}
+	return contexts.WithSystemScope(ctx, contexts.NewAllScope("sms:send"))
+}
+
 // SendCode 发送验证码
 func (s *sSysSmsLog) SendCode(ctx context.Context, in *sysin.SendCodeInp) (err error) {
+	ctx = smsScopedCtx(ctx)
 	if in.Event == "" {
 		err = gerror.New("事件不能为空")
 		return
@@ -240,6 +255,7 @@ func (s *sSysSmsLog) NowDayIpSendCount(ctx context.Context, event string) (count
 
 // VerifyCode 效验验证码
 func (s *sSysSmsLog) VerifyCode(ctx context.Context, in *sysin.VerifyCodeInp) (err error) {
+	ctx = smsScopedCtx(ctx)
 	if in.Event == "" {
 		err = gerror.New("事件不能为空")
 		return

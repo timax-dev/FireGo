@@ -30,6 +30,7 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gctx"
 	"github.com/gogf/gf/v2/os/gtime"
+	"github.com/gogf/gf/v2/text/gstr"
 	"github.com/gogf/gf/v2/util/gconv"
 )
 
@@ -378,13 +379,13 @@ func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sy
 			tProv = ProvisioningPending
 		}
 		tenantId, err := s.Model(ctx).Data(g.Map{
-			cols.Name:      in.Name,
-			cols.Code:      in.Code,
-			cols.Status:    tStatus,
-			cols.ExpireAt:  in.ExpireAt,
-			cols.PackageId: in.PackageId,
-			cols.Domain:    in.Domain,
-			cols.Remark:    in.Remark,
+			cols.Name:               in.Name,
+			cols.Code:               in.Code,
+			cols.Status:             tStatus,
+			cols.ExpireAt:           in.ExpireAt,
+			cols.PackageId:          in.PackageId,
+			cols.Domain:             in.Domain,
+			cols.Remark:             in.Remark,
 			cols.ProvisioningStatus: tProv,
 		}).OmitEmptyData().InsertAndGetId()
 		if err != nil {
@@ -490,7 +491,7 @@ func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sy
 		if in.RequireAcceptance {
 			accId, _ := tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).
 				Fields(dao.AdminMember.Columns().AccountId).WherePri(res.MemberId).Value()
-			invId, ierr := CreateInvite(ctx, tx, &entity.AdminTenantInvite{
+			invId, rawTok, ierr := CreateInviteWithToken(ctx, tx, &entity.AdminTenantInvite{
 				TenantId: tenantId, AccountId: accId.Int64(), MemberId: res.MemberId,
 				DeptId: deptId, RoleId: roleId, Username: in.Username, Mobile: in.Mobile,
 			})
@@ -498,6 +499,7 @@ func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sy
 				return gerror.Wrap(ierr, "开通租户失败：创建接受邀请出错")
 			}
 			res.InviteId = invId
+			res.InviteToken = rawTok
 			res.PendingAcceptance = true
 		}
 		res.ProvisioningStatus = tProv
@@ -545,11 +547,24 @@ func (s *sSysTenant) resolveOpenMenuIds(ctx context.Context, in *sysin.TenantOpe
 		return nil, nil
 	}
 
-	// 排除租户管理菜单及其按钮子树
+	// 排除平台专属菜单及其按钮子树。
+	//
+	// 不能只排除 /tenant/*：定时任务、黑名单、菜单、代码生成、插件安装、服务许可证、
+	// 套餐档案都是平台统一维护的共享数据（表无 tenant_id，读写不受租户过滤约束），
+	// 授予租户角色等于给出跨租户写权限。清单集中在 consts.PlatformOnlyPermissionPrefixes，
+	// 与逻辑层守卫 hgorm.RequirePlatformIdentity 同源，避免两处漂移。
 	menuCols := dao.AdminMenu.Columns()
-	blocked, err := handler.Model(dao.AdminMenu.Ctx(ctx)).Fields(menuCols.Id).
-		WhereOrLike(menuCols.Permissions, "/tenant/%").
-		WhereOr(menuCols.Name, "system_tenant").Array()
+	mod := handler.Model(dao.AdminMenu.Ctx(ctx)).Fields(menuCols.Id)
+	conds := make([]string, 0, len(consts.PlatformOnlyPermissionPrefixes)+1)
+	args := make([]any, 0, len(consts.PlatformOnlyPermissionPrefixes))
+	for _, prefix := range consts.PlatformOnlyPermissionPrefixes {
+		conds = append(conds, menuCols.Permissions+" LIKE ?")
+		args = append(args, prefix+"%")
+	}
+	// 页面级菜单用 name 标识（如 system_tenant），无 permissions，单独匹配。
+	conds = append(conds, menuCols.Name+" IN (?)")
+	args = append(args, []string{"system_tenant"})
+	blocked, err := mod.Where(gstr.Join(conds, " OR "), args...).Array()
 	if err != nil {
 		return nil, gerror.Wrap(err, consts.ErrorORM)
 	}

@@ -71,7 +71,7 @@ func TestTwoPhaseOpen(t *testing.T) {
 	if err != nil || res == nil {
 		t.Fatalf("开通失败: %+v", err)
 	}
-	check("TP02 返回待接受标记", res.PendingAcceptance && res.InviteId > 0, fmt.Sprintf("invite=%d", res.InviteId))
+	check("TP02 返回待接受标记与邀请令牌", res.PendingAcceptance && res.InviteId > 0 && res.InviteToken != "", fmt.Sprintf("invite=%d tok=%v", res.InviteId, res.InviteToken != ""))
 	check("TP03 租户 pending 且停用",
 		tenantProvisioning(ctx, res.TenantId) == ProvisioningPending && tenantStatus(ctx, res.TenantId) == consts.TenantStatusDisabled, "")
 
@@ -82,8 +82,20 @@ func TestTwoPhaseOpen(t *testing.T) {
 	origHash, _ := g.DB().Model("hg_admin_account").Ctx(ctx).Fields("password_hash").Where("username", uname).Value()
 
 	// 接受邀请（已有账号路径，不传密码）
-	acc, errAcc := service.SysTenant().AcceptInvitation(ctx, &sysin.AcceptInvitationInp{
+	// 缺令牌应被拒（新增防护）
+	_, errNoTok := service.SysTenant().AcceptInvitation(ctx, &sysin.AcceptInvitationInp{
 		InviteId: res.InviteId, TenantId: res.TenantId,
+	})
+	check("TP04b 缺邀请令牌被拒", errNoTok != nil, errStr(errNoTok))
+	// 错误令牌应被拒
+	_, errBadTok := service.SysTenant().AcceptInvitation(ctx, &sysin.AcceptInvitationInp{
+		InviteId: res.InviteId, TenantId: res.TenantId, InviteToken: "wrong-token",
+	})
+	check("TP04c 错误邀请令牌被拒", errBadTok != nil, errStr(errBadTok))
+
+	// 接受邀请（已有账号路径，不传密码）
+	acc, errAcc := service.SysTenant().AcceptInvitation(ctx, &sysin.AcceptInvitationInp{
+		InviteId: res.InviteId, TenantId: res.TenantId, InviteToken: res.InviteToken,
 	})
 	check("TP05 接受邀请成功", errAcc == nil && acc != nil, errStr(errAcc))
 	check("TP06 租户 pending → active 且启用",
@@ -98,7 +110,7 @@ func TestTwoPhaseOpen(t *testing.T) {
 	check("TP09 邀请状态 accepted", invStatus.String() == InviteStatusAccepted, invStatus.String())
 
 	// 重复接受被拒
-	_, errDup := service.SysTenant().AcceptInvitation(ctx, &sysin.AcceptInvitationInp{InviteId: res.InviteId, TenantId: res.TenantId})
+	_, errDup := service.SysTenant().AcceptInvitation(ctx, &sysin.AcceptInvitationInp{InviteId: res.InviteId, TenantId: res.TenantId, InviteToken: res.InviteToken})
 	check("TP10 重复接受被拒", errDup != nil, errStr(errDup))
 
 	t.Logf("两阶段开通：PASS=%d FAIL=%d", pass, fail)

@@ -29,8 +29,11 @@ import (
 
 const pkgPrefix = "pkgtest_"
 
+// pkgCtx 绑定平台超管身份（套餐为平台级主数据，CRUD 有平台守卫）。
 func pkgCtx() context.Context {
-	return context.WithValue(context.Background(), consts.ContextHTTPKey, &model.Context{Data: g.Map{}})
+	ctx := context.WithValue(context.Background(), consts.ContextHTTPKey, &model.Context{Data: g.Map{}})
+	_ = service.AdminSite().BindUserContext(ctx, &model.Identity{Id: 1, App: consts.AppAdmin, LoginAt: gtime.Now()})
+	return ctx
 }
 
 func pkgCleanup(ctx context.Context) {

@@ -511,6 +511,8 @@ YYYY-MM-DD_{TASK-ID}_{kr}-{n}.png
   - **P7-06 24h 观察为 PARTIAL**：已真实启动采样（服务健康 200、审计阻断 0、Redis PONG、订阅重连计数），但 24h 时间窗口不可压缩，需服务持续运行满 24h 后按 `p7-checklist.md` 回填。
 - [x] 本文件 §14 状态全部 `DONE` 或明确 `DEFERRED`。
   - 当前：P0–P6-02 DONE；P6-01 经用户书面确认 DEFERRED；P7-01～05 本地 staging 实测 DONE，P7-06 PARTIAL（24h 未满）。
+  - **2026-12-08 闭环复审**：对 P0–P6 交付做端到端复审，修复 9 个缺口（含 5 个可越权利用项），
+    全部用回归用例锁定，见 [07-closure-audit.md](./07-closure-audit.md)。
   - 按 §4 DoD-8 / §13：P7-06 满 24h 回填后，DoD-8 方完全满足；在此之前 Goal 保持 **IN_PROGRESS**。
 
 ---

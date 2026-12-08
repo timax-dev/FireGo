@@ -98,6 +98,14 @@ func (s *sAdminDept) VerifyUnique(ctx context.Context, in *adminin.VerifyUniqueI
 
 // Edit 修改/新增
 func (s *sAdminDept) Edit(ctx context.Context, in *adminin.DeptEditInp) (err error) {
+	// 身份提权守卫：部门类型（type）就是身份类型（DeptType）的来源，平台身份只认
+	// 「type=company 且 tenant_id=0」。若允许租户自行把部门改成 company，租户成员在
+	// 下一次请求就会被解析成平台身份，从而绕过平台级守卫。故只有平台身份可写 company。
+	// （身份解析侧 resolveTenant 亦有三重自洽校验，这里是从写入源头阻断，避免账号被锁死。）
+	if in.Type == consts.DeptTypeCompany && !contexts.IsCompanyDept(ctx) {
+		return gerror.New("仅平台管理员可创建或修改为公司类型部门")
+	}
+
 	where := g.Map{
 		dao.AdminDept.Columns().Name: in.Name,
 		dao.AdminDept.Columns().Code: in.Code,

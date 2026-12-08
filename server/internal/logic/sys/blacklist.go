@@ -16,6 +16,7 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/global"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/location"
 	"hotgo/internal/model/input/sysin"
 	"hotgo/internal/service"
@@ -40,6 +41,9 @@ func init() {
 
 // Delete 删除
 func (s *sSysBlacklist) Delete(ctx context.Context, in *sysin.BlacklistDeleteInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "黑名单策略"); err != nil {
+		return
+	}
 	defer s.VariableLoad(ctx, err)
 	_, err = dao.SysBlacklist.Ctx(ctx).Where("id", in.Id).Delete()
 	return
@@ -47,6 +51,9 @@ func (s *sSysBlacklist) Delete(ctx context.Context, in *sysin.BlacklistDeleteInp
 
 // Edit 修改/新增
 func (s *sSysBlacklist) Edit(ctx context.Context, in *sysin.BlacklistEditInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "黑名单策略"); err != nil {
+		return
+	}
 	defer s.VariableLoad(ctx, err)
 	if in.Ip == "" {
 		err = gerror.New("ip不能为空")
@@ -66,6 +73,9 @@ func (s *sSysBlacklist) Edit(ctx context.Context, in *sysin.BlacklistEditInp) (e
 
 // Status 更新状态
 func (s *sSysBlacklist) Status(ctx context.Context, in *sysin.BlacklistStatusInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "黑名单策略"); err != nil {
+		return
+	}
 	defer s.VariableLoad(ctx, err)
 	// 修改
 	_, err = dao.SysBlacklist.Ctx(ctx).Where("id", in.Id).Data("status", in.Status).Update()

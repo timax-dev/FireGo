@@ -19,12 +19,12 @@ import (
 	"github.com/gogf/gf/v2/os/gtime"
 	"github.com/gogf/gf/v2/util/grand"
 
+	"github.com/gogf/gf/v2/net/ghttp"
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/library/authmode"
 	"hotgo/internal/library/cache"
 	"hotgo/internal/library/contexts"
-	"github.com/gogf/gf/v2/net/ghttp"
 	"hotgo/internal/library/hgrds/lock"
 	"hotgo/internal/library/token"
 	"hotgo/internal/model"
@@ -45,10 +45,10 @@ func selectionKey(hash string) string {
 
 // selectionPayload 选择挑战载荷（服务端保存）
 type selectionPayload struct {
-	AccountId    int64   `json:"accountId"`
-	AuthVersion  int64   `json:"authVersion"`
-	MemberIds    []int64 `json:"memberIds"` // 允许选择的成员关系集合
-	ExpireAt     int64   `json:"expireAt"`
+	AccountId   int64   `json:"accountId"`
+	AuthVersion int64   `json:"authVersion"`
+	MemberIds   []int64 `json:"memberIds"` // 允许选择的成员关系集合
+	ExpireAt    int64   `json:"expireAt"`
 }
 
 // isAccountMode 当前是否为账号权威登录模式。
@@ -155,7 +155,10 @@ func (s *sAdminSite) listAvailableMembers(ctx context.Context, accountId int64) 
 			// 角色/部门异常：跳过该成员，不作为可选
 			continue
 		}
-		if _, _, err = s.resolveTenant(ctx, mb, dept.Type, false); err != nil {
+		if err = assertRoleAndDeptOwnership(ctx, mb, role, dept); err != nil {
+			continue // 归属错位：不作为可选
+		}
+		if _, _, err = s.resolveTenant(ctx, mb, dept, false); err != nil {
 			continue // 租户不可用
 		}
 		out = append(out, &memberCandidate{
@@ -210,7 +213,10 @@ func (s *sAdminSite) buildIdentity(ctx context.Context, acc *entity.AdminAccount
 	if err != nil {
 		return nil, err
 	}
-	tenantId, tenantCode, err := s.resolveTenant(ctx, mb, dept.Type, false)
+	if err = assertRoleAndDeptOwnership(ctx, mb, role, dept); err != nil {
+		return nil, err
+	}
+	tenantId, tenantCode, err := s.resolveTenant(ctx, mb, dept, false)
 	if err != nil {
 		return nil, err
 	}

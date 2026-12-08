@@ -66,7 +66,7 @@ func (s *sAdminNotice) Delete(ctx context.Context, in *adminin.NoticeDeleteInp) 
 
 // Edit 修改/新增
 func (s *sAdminNotice) Edit(ctx context.Context, in *adminin.NoticeEditInp) (err error) {
-	var member = contexts.Get(ctx).User
+	var member = contexts.GetUser(ctx)
 	if member == nil {
 		err = gerror.New("获取用户信息失败！")
 		return

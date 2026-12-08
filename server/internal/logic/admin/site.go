@@ -320,8 +320,11 @@ func (s *sAdminSite) handleLogin(ctx context.Context, mb *entity.AdminMember) (r
 	if err != nil {
 		return nil, err
 	}
+	if err = assertRoleAndDeptOwnership(ctx, mb, role, dept); err != nil {
+		return nil, err
+	}
 
-	tenantId, tenantCode, err := s.resolveTenant(ctx, mb, dept.Type, false)
+	tenantId, tenantCode, err := s.resolveTenant(ctx, mb, dept, false)
 	if err != nil {
 		return nil, err
 	}
@@ -369,22 +372,39 @@ func (s *sAdminSite) handleLogin(ctx context.Context, mb *entity.AdminMember) (r
 }
 
 // resolveTenant 解析并校验成员所属租户。
-// 平台（公司部门）用户固定 tenantId=0；非平台用户必须关联有效租户，
-// 否则拒绝登录/请求，避免历史回填遗漏时被误判为平台身份而越权。
-// 每次请求均以数据库解析为准，Token 中携带的租户仅作辅助。
+//
+// 安全口径（P0 收口）：身份类型与租户归属必须自洽，否则一律 fail-closed。
+//   - 平台身份要求「部门 type=company」+「成员 tenant_id=0」+「部门 tenant_id=0」三者同时成立；
+//   - 租户身份要求成员 tenant_id>0，且所属部门 tenant_id 必须与成员一致。
+//
+// 为何必须校验：身份类型（DeptType）是从部门行读出的，而部门是租户自己可编辑的数据。
+// 若只按 dept.type 判断平台身份，租户管理员把自己的部门类型改成 company 即可在下次请求
+// 被当作平台身份（TenantId=0），从而绕过 assertPlatform 等平台级守卫（越权提权）。
 //
 // useCache（G-10）：仅每请求身份绑定路径传 true，走短时缓存降低 DB 压力；
 // 登录等低频敏感路径恒传 false 直查 DB。缓存命中后 checkTenantUsable 仍每次执行，
 // 到期按当前时间实时判定；状态变更由租户服务主动失效缓存。
-func (s *sAdminSite) resolveTenant(ctx context.Context, mb *entity.AdminMember, deptType string, useCache bool) (tenantId int64, tenantCode string, err error) {
-	// 平台用户
-	if deptType == consts.DeptTypeCompany {
+func (s *sAdminSite) resolveTenant(ctx context.Context, mb *entity.AdminMember, dept *entity.AdminDept, useCache bool) (tenantId int64, tenantCode string, err error) {
+	if mb == nil || dept == nil {
+		return 0, "", gerror.New("账号未关联部门，请联系管理员")
+	}
+
+	// 平台用户：三重条件缺一不可，杜绝「改部门类型提权」。
+	if dept.Type == consts.DeptTypeCompany {
+		if mb.TenantId != consts.PlatformTenantId || dept.TenantId != consts.PlatformTenantId {
+			return 0, "", gerror.New("部门类型与租户归属不一致，请联系管理员")
+		}
 		return consts.PlatformTenantId, "", nil
 	}
 
 	// 非平台用户必须已关联租户
 	if mb.TenantId <= 0 {
 		return 0, "", gerror.New("账号未关联租户，请联系管理员")
+	}
+
+	// 部门必须与成员同租户，防止把成员挂到他租户部门以改变身份解析结果。
+	if dept.TenantId != mb.TenantId {
+		return 0, "", gerror.New("部门与账号所属租户不一致，请联系管理员")
 	}
 
 	var tenant *entity.SysTenant
@@ -404,6 +424,36 @@ func (s *sAdminSite) resolveTenant(ctx context.Context, mb *entity.AdminMember, 
 	}
 
 	return tenant.Id, tenant.Code, nil
+}
+
+// assertRoleAndDeptOwnership 校验角色与部门的租户归属与成员自洽。
+//
+// 两个字段的敏感度不同，处理也不同：
+//
+//   - 部门（hard fail）：dept.Type 直接决定 DeptType（平台/租户身份），dept.tenant_id 决定
+//     租户解析结果。若成员挂到平台 company 部门或他租户部门，即可伪造平台身份（越权提权）。
+//     必须严格一致，不留降级空间。
+//
+//   - 角色（hard fail 仅限平台角色）：role_id 决定 casbin 菜单权限。成员若持有平台角色
+//     （tenant_id=0，如 super/manage），就继承了平台菜单授权，属提权，必须拒绝。
+//     但「他租户的自建角色」与「历史共享角色」在存量升级环境中真实存在（结构相同、菜单
+//     授权多为同一套基线），直接拒绝会让整批租户无法登录；其数据访问仍受成员 tenant_id
+//     过滤，不构成跨租户数据越权。故仅拒绝平台角色，其余记 warning 供运维收敛。
+func assertRoleAndDeptOwnership(ctx context.Context, mb *entity.AdminMember, role *entity.AdminRole, dept *entity.AdminDept) error {
+	if mb == nil || role == nil || dept == nil {
+		return gerror.New("账号的角色或部门信息缺失，请联系管理员")
+	}
+	if dept.TenantId != mb.TenantId {
+		return gerror.New("账号部门与所属租户不一致，请联系管理员")
+	}
+	if mb.TenantId != consts.PlatformTenantId && role.TenantId == consts.PlatformTenantId {
+		return gerror.New("租户成员不得使用平台角色，请联系管理员")
+	}
+	if role.TenantId != mb.TenantId {
+		g.Log().Warningf(ctx, "成员角色租户归属不一致（不阻断，仅告警）memberId:%v memberTenant:%v roleId:%v roleTenant:%v",
+			mb.Id, mb.TenantId, role.Id, role.TenantId)
+	}
+	return nil
 }
 
 // checkTenantUsable 租户可用性统一校验：存在 + 启用 + 未到期。
@@ -460,7 +510,12 @@ func (s *sAdminSite) ApplyViewTenant(ctx context.Context, tenantId int64) (err e
 
 // getLoginRoleAndDept 获取登录的角色和部门信息
 func (s *sAdminSite) getLoginRoleAndDept(ctx context.Context, roleId, deptId int64) (role *entity.AdminRole, dept *entity.AdminDept, err error) {
-	if err = dao.AdminRole.Ctx(ctx).Fields(dao.AdminRole.Columns().Id, dao.AdminRole.Columns().Key, dao.AdminRole.Columns().Status).WherePri(roleId).Scan(&role); err != nil {
+	if err = dao.AdminRole.Ctx(ctx).Fields(
+		dao.AdminRole.Columns().Id,
+		dao.AdminRole.Columns().Key,
+		dao.AdminRole.Columns().TenantId,
+		dao.AdminRole.Columns().Status,
+	).WherePri(roleId).Scan(&role); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return
 	}
@@ -475,7 +530,14 @@ func (s *sAdminSite) getLoginRoleAndDept(ctx context.Context, roleId, deptId int
 		return
 	}
 
-	if err = dao.AdminDept.Ctx(ctx).Fields(dao.AdminDept.Columns().Id, dao.AdminDept.Columns().Type, dao.AdminDept.Columns().Status).WherePri(deptId).Scan(&dept); err != nil {
+	// TenantId 必须一并取出：resolveTenant 要用它校验「部门与成员同租户」，
+	// 漏取会让所有租户成员被判定为归属不一致而拒绝登录。
+	if err = dao.AdminDept.Ctx(ctx).Fields(
+		dao.AdminDept.Columns().Id,
+		dao.AdminDept.Columns().Type,
+		dao.AdminDept.Columns().TenantId,
+		dao.AdminDept.Columns().Status,
+	).WherePri(deptId).Scan(&dept); err != nil {
 		err = gerror.Wrap(err, "获取部门信息失败，请稍后重试！")
 		return
 	}
@@ -553,8 +615,11 @@ func (s *sAdminSite) BindUserContext(ctx context.Context, claims *model.Identity
 	if err != nil {
 		return err
 	}
+	if err = assertRoleAndDeptOwnership(ctx, mb, role, dept); err != nil {
+		return err
+	}
 
-	tenantId, tenantCode, err := s.resolveTenant(ctx, mb, dept.Type, true)
+	tenantId, tenantCode, err := s.resolveTenant(ctx, mb, dept, true)
 	if err != nil {
 		return err
 	}

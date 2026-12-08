@@ -43,7 +43,7 @@ func (s *sSysDictType) Model(ctx context.Context, option ...*handler.Option) *gd
 // assertWritable 确认目标类型属于当前身份可写范围。
 // 租户不得直接修改或删除平台默认字典类型，需先新增本租户的同名类型形成覆盖。
 func (s *sSysDictType) assertWritable(ctx context.Context, id int64) error {
-	if contexts.Get(ctx).User == nil || contexts.IsCompanyDept(ctx) {
+	if contexts.GetUser(ctx) == nil || contexts.IsCompanyDept(ctx) {
 		return nil
 	}
 	tenantId := contexts.GetTenantId(ctx)

@@ -105,9 +105,11 @@ func TestResolveTenantCache(t *testing.T) {
 
 	mbC := &entity.AdminMember{TenantId: trTenantC}
 	mbD := &entity.AdminMember{TenantId: trTenantD}
+	deptC := &entity.AdminDept{Type: consts.DeptTypeTenant, TenantId: trTenantC}
+	deptD := &entity.AdminDept{Type: consts.DeptTypeTenant, TenantId: trTenantD}
 
 	// ---------------- 请求路径缓存 vs 登录路径恒查库 ----------------
-	idC, codeC, errC := s.resolveTenant(ctx, mbC, consts.DeptTypeTenant, true)
+	idC, codeC, errC := s.resolveTenant(ctx, mbC, deptC, true)
 	c.check("TU12a 请求路径首次解析成功（填充缓存）", errC == nil && idC == trTenantC && codeC == trPrefix+"c",
 		fmt.Sprintf("err=%v", errC))
 
@@ -115,33 +117,47 @@ func TestResolveTenantCache(t *testing.T) {
 		Data("status", consts.TenantStatusDisabled).Where("id", trTenantC).Update(); err != nil {
 		t.Fatalf("制造停用状态失败: %+v", err)
 	}
-	idC2, _, errC2 := s.resolveTenant(ctx, mbC, consts.DeptTypeTenant, true)
+	idC2, _, errC2 := s.resolveTenant(ctx, mbC, deptC, true)
 	c.check("TU12b 请求路径命中短时缓存（直改停用后仍解析）", errC2 == nil && idC2 == trTenantC,
 		fmt.Sprintf("err=%v", errC2))
 
-	_, _, errC3 := s.resolveTenant(ctx, mbC, consts.DeptTypeTenant, false)
+	_, _, errC3 := s.resolveTenant(ctx, mbC, deptC, false)
 	c.check("TU13 登录路径恒查库（停用立即拒绝）",
 		errC3 != nil && strings.Contains(errC3.Error(), "停用"), fmt.Sprintf("err=%v", errC3))
 
 	tenantconf.InvalidateTenantCache(ctx, trTenantC)
-	_, _, errC4 := s.resolveTenant(ctx, mbC, consts.DeptTypeTenant, true)
+	_, _, errC4 := s.resolveTenant(ctx, mbC, deptC, true)
 	c.check("TU14 失效后请求路径同样拒绝",
 		errC4 != nil && strings.Contains(errC4.Error(), "停用"), fmt.Sprintf("err=%v", errC4))
 
 	// ---------------- 到期实时判定（缓存命中仍按当前时间比较） ----------------
-	_, _, errD1 := s.resolveTenant(ctx, mbD, consts.DeptTypeTenant, true)
+	_, _, errD1 := s.resolveTenant(ctx, mbD, deptD, true)
 	c.check("TU15a 到期前解析成功（填充缓存）", errD1 == nil, fmt.Sprintf("err=%v", errD1))
 	time.Sleep(1200 * time.Millisecond)
-	_, _, errD2 := s.resolveTenant(ctx, mbD, consts.DeptTypeTenant, true)
+	_, _, errD2 := s.resolveTenant(ctx, mbD, deptD, true)
 	c.check("TU15b 到期实时判定（缓存命中仍拒绝到期）",
 		errD2 != nil && strings.Contains(errD2.Error(), "到期"), fmt.Sprintf("err=%v", errD2))
 
 	// ---------------- 平台短路与未关联租户 ----------------
-	idP, codeP, errP := s.resolveTenant(ctx, &entity.AdminMember{TenantId: trTenantC}, consts.DeptTypeCompany, true)
-	c.check("TU16 平台身份短路返回0（不查库不走缓存）",
+	// TU16 收口：平台身份必须「部门 type=company」且「成员/部门 tenant_id=0」三者自洽。
+	// 仅部门类型写成 company、但成员仍挂在租户下，属于伪造平台身份，必须拒绝（不得短路返回0）。
+	idP, codeP, errP := s.resolveTenant(ctx, &entity.AdminMember{TenantId: 0}, &entity.AdminDept{Type: consts.DeptTypeCompany, TenantId: 0}, true)
+	c.check("TU16 合法平台身份短路返回0（不查库不走缓存）",
 		errP == nil && idP == consts.PlatformTenantId && codeP == "", fmt.Sprintf("err=%v", errP))
 
-	_, _, errU := s.resolveTenant(ctx, &entity.AdminMember{TenantId: 0}, consts.DeptTypeTenant, true)
+	_, _, errFake := s.resolveTenant(ctx, &entity.AdminMember{TenantId: trTenantC}, &entity.AdminDept{Type: consts.DeptTypeCompany, TenantId: trTenantC}, true)
+	c.check("TU16b 租户成员伪造 company 部门类型被拒（提权防护）",
+		errFake != nil, fmt.Sprintf("err=%v", errFake))
+
+	_, _, errMix := s.resolveTenant(ctx, &entity.AdminMember{TenantId: 0}, &entity.AdminDept{Type: consts.DeptTypeCompany, TenantId: trTenantC}, true)
+	c.check("TU16c 平台成员挂他租户 company 部门被拒",
+		errMix != nil, fmt.Sprintf("err=%v", errMix))
+
+	_, _, errDeptMix := s.resolveTenant(ctx, &entity.AdminMember{TenantId: trTenantC}, &entity.AdminDept{Type: consts.DeptTypeTenant, TenantId: trTenantD}, true)
+	c.check("TU16d 成员与部门跨租户不一致被拒",
+		errDeptMix != nil, fmt.Sprintf("err=%v", errDeptMix))
+
+	_, _, errU := s.resolveTenant(ctx, &entity.AdminMember{TenantId: 0}, deptC, true)
 	c.check("TU17 未关联租户拒绝（fail-closed）", errU != nil, fmt.Sprintf("err=%v", errU))
 
 	t.Logf("G-10 租户解析路径断言：通过 %d，失败 %d", c.pass, c.fail)

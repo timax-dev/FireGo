@@ -48,8 +48,19 @@ func (s *sSysPackage) Model(ctx context.Context, option ...*handler.Option) *gdb
 	return handler.Model(dao.SysPackage.Ctx(ctx), option...)
 }
 
+// assertPlatform 套餐档案为平台级主数据，仅平台身份可读写。
+// 纵深防御：即使「套餐管理」菜单被误授给租户角色（casbin 放行），后端仍拒绝非平台身份。
+// 复用 hgorm.RequirePlatformIdentity：同时要求「身份存在 + tenant_id=0 + 部门类型 company」，
+// 避免只判 tenant_id 时把身份未加载（GetTenantId 返回0）误当平台放行。
+func (s *sSysPackage) assertPlatform(ctx context.Context) error {
+	return hgorm.RequirePlatformIdentity(ctx, "套餐管理")
+}
+
 // List 获取套餐列表
 func (s *sSysPackage) List(ctx context.Context, in *sysin.PackageListInp) (list []*sysin.PackageListModel, totalCount int, err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return nil, 0, err
+	}
 	mod := s.Model(ctx)
 	cols := dao.SysPackage.Columns()
 
@@ -100,6 +111,9 @@ func (s *sSysPackage) Export(ctx context.Context, in *sysin.PackageListInp) (err
 
 // Edit 修改/新增套餐
 func (s *sSysPackage) Edit(ctx context.Context, in *sysin.PackageEditInp) (err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return err
+	}
 	cols := dao.SysPackage.Columns()
 
 	// 编码唯一（软删行不占用）
@@ -132,6 +146,9 @@ func (s *sSysPackage) Edit(ctx context.Context, in *sysin.PackageEditInp) (err e
 
 // Delete 删除套餐（软删；被租户引用时拒绝）
 func (s *sSysPackage) Delete(ctx context.Context, in *sysin.PackageDeleteInp) (err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return err
+	}
 	id := gconv.Int64(in.Id)
 	if id <= 0 {
 		return gerror.New("ID不能为空")
@@ -153,6 +170,9 @@ func (s *sSysPackage) Delete(ctx context.Context, in *sysin.PackageDeleteInp) (e
 
 // Status 更新套餐状态
 func (s *sSysPackage) Status(ctx context.Context, in *sysin.PackageStatusInp) (err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return err
+	}
 	if _, err = s.Model(ctx).WherePri(in.Id).Data(g.Map{
 		dao.SysPackage.Columns().Status:    in.Status,
 		dao.SysPackage.Columns().UpdatedBy: contexts.GetUserId(ctx),
@@ -164,6 +184,9 @@ func (s *sSysPackage) Status(ctx context.Context, in *sysin.PackageStatusInp) (e
 
 // MaxSort 获取最大排序
 func (s *sSysPackage) MaxSort(ctx context.Context, in *sysin.PackageMaxSortInp) (res *sysin.PackageMaxSortModel, err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return nil, err
+	}
 	if err = s.Model(ctx).Fields(dao.SysPackage.Columns().Sort).
 		OrderDesc(dao.SysPackage.Columns().Sort).Scan(&res); err != nil {
 		return nil, gerror.Wrap(err, "获取套餐最大排序失败，请稍后重试！")
@@ -177,6 +200,9 @@ func (s *sSysPackage) MaxSort(ctx context.Context, in *sysin.PackageMaxSortInp) 
 
 // View 获取指定套餐信息
 func (s *sSysPackage) View(ctx context.Context, in *sysin.PackageViewInp) (res *sysin.PackageViewModel, err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return nil, err
+	}
 	if err = s.Model(ctx).WherePri(in.Id).Scan(&res); err != nil {
 		return nil, gerror.Wrap(err, "获取套餐信息失败，请稍后重试！")
 	}
@@ -185,6 +211,9 @@ func (s *sSysPackage) View(ctx context.Context, in *sysin.PackageViewInp) (res *
 
 // Option 套餐下拉选项（仅启用套餐；供租户开通/编辑）
 func (s *sSysPackage) Option(ctx context.Context, in *sysin.PackageOptionInp) (res *sysin.PackageOptionModel, err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return nil, err
+	}
 	res = new(sysin.PackageOptionModel)
 	cols := dao.SysPackage.Columns()
 	var rows []*sysin.PackageOption

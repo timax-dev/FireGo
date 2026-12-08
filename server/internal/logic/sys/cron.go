@@ -10,6 +10,7 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/library/cron"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/form"
 	"hotgo/internal/model/input/sysin"
@@ -51,6 +52,9 @@ func (s *sSysCron) StartCron(ctx context.Context) {
 
 // Delete 删除
 func (s *sSysCron) Delete(ctx context.Context, in *sysin.CronDeleteInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务"); err != nil {
+		return
+	}
 	var models *entity.SysCron
 	if err = dao.SysCron.Ctx(ctx).Where("id", in.Id).Scan(&models); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
@@ -73,6 +77,9 @@ func (s *sSysCron) Delete(ctx context.Context, in *sysin.CronDeleteInp) (err err
 
 // Edit 修改/新增
 func (s *sSysCron) Edit(ctx context.Context, in *sysin.CronEditInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务"); err != nil {
+		return
+	}
 	if in.Name == "" {
 		err = gerror.New("标题不能为空")
 		return
@@ -105,6 +112,9 @@ func (s *sSysCron) Edit(ctx context.Context, in *sysin.CronEditInp) (err error) 
 
 // Status 更新状态
 func (s *sSysCron) Status(ctx context.Context, in *sysin.CronStatusInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务"); err != nil {
+		return
+	}
 	if in.Id <= 0 {
 		err = gerror.New("ID不能为空")
 		return
@@ -214,6 +224,9 @@ func (s *sSysCron) GetName(ctx context.Context, id int64) (name string, err erro
 
 // OnlineExec 在线执行
 func (s *sSysCron) OnlineExec(ctx context.Context, in *sysin.OnlineExecInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务"); err != nil {
+		return
+	}
 	var data *entity.SysCron
 	if err = dao.SysCron.Ctx(ctx).Where(dao.SysCron.Columns().Id, in.Id).Scan(&data); err != nil {
 		return

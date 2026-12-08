@@ -45,6 +45,9 @@ func (s *sAdminMenu) Model(ctx context.Context, option ...*handler.Option) *gdb.
 
 // Delete 删除
 func (s *sAdminMenu) Delete(ctx context.Context, in *adminin.MenuDeleteInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "菜单管理"); err != nil {
+		return
+	}
 	exist, err := dao.AdminMenu.Ctx(ctx).Where(dao.AdminMenu.Columns().Pid, in.Id).One()
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
@@ -103,6 +106,9 @@ func (s *sAdminMenu) VerifyUnique(ctx context.Context, in *adminin.VerifyUniqueI
 
 // Edit 修改/新增
 func (s *sAdminMenu) Edit(ctx context.Context, in *adminin.MenuEditInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "菜单管理"); err != nil {
+		return
+	}
 	// 验证唯一性
 	err = s.VerifyUnique(ctx, &adminin.VerifyUniqueInp{
 		Id: in.Id,

@@ -50,7 +50,7 @@ func (s *sAdminRole) Model(ctx context.Context, option ...*handler.Option) *gdb.
 // Verify 验证权限
 func (s *sAdminRole) Verify(ctx context.Context, path, method string) bool {
 	var (
-		user = contexts.Get(ctx).User
+		user = contexts.GetUser(ctx)
 		err  error
 	)
 

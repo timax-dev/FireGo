@@ -129,6 +129,9 @@ func (s *sSysServeLicense) Export(ctx context.Context, in *sysin.ServeLicenseLis
 
 // Edit 修改/新增服务许可证
 func (s *sSysServeLicense) Edit(ctx context.Context, in *sysin.ServeLicenseEditInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "服务许可证"); err != nil {
+		return
+	}
 	// 验证'Appid'唯一
 	if err = hgorm.IsUnique(ctx, &dao.SysServeLicense, g.Map{dao.SysServeLicense.Columns().Appid: in.Appid}, "应用ID已存在", in.Id); err != nil {
 		return
@@ -150,6 +153,9 @@ func (s *sSysServeLicense) Edit(ctx context.Context, in *sysin.ServeLicenseEditI
 
 // Delete 删除服务许可证
 func (s *sSysServeLicense) Delete(ctx context.Context, in *sysin.ServeLicenseDeleteInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "服务许可证"); err != nil {
+		return
+	}
 	if _, err = s.Model(ctx).WherePri(in.Id).Delete(); err != nil {
 		err = gerror.Wrap(err, "删除服务许可证失败，请稍后重试！")
 		return
@@ -168,6 +174,9 @@ func (s *sSysServeLicense) View(ctx context.Context, in *sysin.ServeLicenseViewI
 
 // Status 更新服务许可证状态
 func (s *sSysServeLicense) Status(ctx context.Context, in *sysin.ServeLicenseStatusInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "服务许可证"); err != nil {
+		return
+	}
 	update := g.Map{
 		dao.SysServeLicense.Columns().Status: in.Status,
 	}
@@ -181,6 +190,9 @@ func (s *sSysServeLicense) Status(ctx context.Context, in *sysin.ServeLicenseSta
 
 // AssignRouter 分配服务许可证路由
 func (s *sSysServeLicense) AssignRouter(ctx context.Context, in *sysin.ServeLicenseAssignRouterInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "服务许可证"); err != nil {
+		return
+	}
 	update := g.Map{
 		dao.SysServeLicense.Columns().Routes: in.Routes,
 	}

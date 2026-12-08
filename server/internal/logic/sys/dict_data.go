@@ -44,7 +44,7 @@ func (s *sSysDictData) Model(ctx context.Context, option ...*handler.Option) *gd
 // 需先新增本租户的字典项形成整类覆盖。这里显式报错而不是静默影响 0 行，
 // 避免调用方误以为保存成功。
 func (s *sSysDictData) assertWritable(ctx context.Context, id int64) error {
-	if contexts.Get(ctx).User == nil || contexts.IsCompanyDept(ctx) {
+	if contexts.GetUser(ctx) == nil || contexts.IsCompanyDept(ctx) {
 		return nil
 	}
 	tenantId := contexts.GetTenantId(ctx)
@@ -118,8 +118,14 @@ func (s *sSysDictData) Edit(ctx context.Context, in *sysin.DictDataEditInp) (err
 }
 
 // List 获取列表
+//
+// 安全：必须经 tenantconf.DictDataModel 取得「平台默认(tenant_id=0) + 本租户整类覆盖」的
+// 可见范围，禁止裸 dao 查询——否则传入某 type 时会把其他租户的同名类型数据一并读出（跨租户泄漏）。
 func (s *sSysDictData) List(ctx context.Context, in *sysin.DictDataListInp) (list []*sysin.DictDataListModel, totalCount int, err error) {
-	mod := dao.SysDictData.Ctx(ctx)
+	mod, err := tenantconf.DictDataModel(ctx)
+	if err != nil {
+		return list, totalCount, gerror.Wrap(err, "获取字典数据可见范围失败")
+	}
 	// 类型ID
 	if in.TypeID > 0 {
 		types, err := s.GetTypes(ctx, in.TypeID)

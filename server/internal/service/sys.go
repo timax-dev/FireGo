@@ -420,6 +420,8 @@ type (
 		Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sysin.TenantOpenModel, err error)
 		// AcceptInvitation 接受开通/加入邀请（P4-02）
 		AcceptInvitation(ctx context.Context, in *sysin.AcceptInvitationInp) (res *sysin.AcceptInvitationModel, err error)
+		// ExpireInvite 过期未接受的邀请（定时任务调用）：邀请 pending→expired，租户 pending→expired 并停用
+		ExpireInvite(ctx context.Context, inviteId int64, tenantId int64) error
 		// Renew 租户续期
 		Renew(ctx context.Context, in *sysin.TenantRenewInp) (res *sysin.TenantRenewModel, err error)
 		// Info 获取本租户信息（租户端只读，租户ID 由上下文解析，不接受客户端传入）
