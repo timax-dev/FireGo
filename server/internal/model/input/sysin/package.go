@@ -19,28 +19,28 @@ import (
 
 // PackageUpdateFields 修改套餐字段过滤
 type PackageUpdateFields struct {
-	Name         string `json:"name"         dc:"套餐名称"`
-	Code         string `json:"code"         dc:"套餐编码"`
+	Name         string  `json:"name"         dc:"套餐名称"`
+	Code         string  `json:"code"         dc:"套餐编码"`
 	Price        float64 `json:"price"       dc:"月价"`
-	DurationDays int    `json:"durationDays" dc:"默认开通天数"`
-	MemberLimit  int    `json:"memberLimit"  dc:"成员数上限"`
-	Sort         int    `json:"sort"         dc:"排序"`
-	Status       int    `json:"status"       dc:"状态"`
-	Remark       string `json:"remark"       dc:"备注"`
-	UpdatedBy    int64  `json:"updatedBy"    dc:"更新者"`
+	DurationDays int     `json:"durationDays" dc:"默认开通天数"`
+	MemberLimit  int     `json:"memberLimit"  dc:"成员数上限"`
+	Sort         int     `json:"sort"         dc:"排序"`
+	Status       int     `json:"status"       dc:"状态"`
+	Remark       string  `json:"remark"       dc:"备注"`
+	UpdatedBy    int64   `json:"updatedBy"    dc:"更新者"`
 }
 
 // PackageInsertFields 新增套餐字段过滤
 type PackageInsertFields struct {
-	Name         string `json:"name"         dc:"套餐名称"`
-	Code         string `json:"code"         dc:"套餐编码"`
+	Name         string  `json:"name"         dc:"套餐名称"`
+	Code         string  `json:"code"         dc:"套餐编码"`
 	Price        float64 `json:"price"       dc:"月价"`
-	DurationDays int    `json:"durationDays" dc:"默认开通天数"`
-	MemberLimit  int    `json:"memberLimit"  dc:"成员数上限"`
-	Sort         int    `json:"sort"         dc:"排序"`
-	Status       int    `json:"status"       dc:"状态"`
-	Remark       string `json:"remark"       dc:"备注"`
-	CreatedBy    int64  `json:"createdBy"    dc:"创建者"`
+	DurationDays int     `json:"durationDays" dc:"默认开通天数"`
+	MemberLimit  int     `json:"memberLimit"  dc:"成员数上限"`
+	Sort         int     `json:"sort"         dc:"排序"`
+	Status       int     `json:"status"       dc:"状态"`
+	Remark       string  `json:"remark"       dc:"备注"`
+	CreatedBy    int64   `json:"createdBy"    dc:"创建者"`
 }
 
 // PackageEditInp 修改/新增套餐
@@ -172,3 +172,45 @@ type PackageOption struct {
 	DurationDays int     `json:"durationDays" dc:"默认开通天数"`
 	MemberLimit  int     `json:"memberLimit"  dc:"成员数上限"`
 }
+
+// ---- 套餐功能授权（A+ 层）----
+//
+// 把「套餐 → 菜单集合」固化为模板：开通租户时可直接套用，无需每次手工勾选。
+// 只存菜单ID集合，具体角色仍由开通时创建（租户管理员角色），授权结果复制到 hg_admin_role_menu。
+
+// PackageMenuGetInp 获取套餐已授权菜单
+type PackageMenuGetInp struct {
+	Id int64 `json:"id" v:"required#ID不能为空" dc:"套餐ID"`
+}
+
+func (in *PackageMenuGetInp) Filter(ctx context.Context) (err error) {
+	if in.Id <= 0 {
+		return gerror.New("套餐ID不能为空")
+	}
+	return
+}
+
+// PackageMenuGetModel 套餐已授权菜单
+type PackageMenuGetModel struct {
+	MenuIds []int64 `json:"menuIds" dc:"已授权的菜单ID集合"`
+}
+
+// PackageMenuUpdateInp 保存套餐功能授权（全量覆盖）
+type PackageMenuUpdateInp struct {
+	Id      int64   `json:"id"      v:"required#套餐ID不能为空" dc:"套餐ID"`
+	MenuIds []int64 `json:"menuIds" dc:"菜单ID集合；空数组表示不授权任何菜单"`
+}
+
+func (in *PackageMenuUpdateInp) Filter(ctx context.Context) (err error) {
+	if in.Id <= 0 {
+		return gerror.New("套餐ID不能为空")
+	}
+	for _, v := range in.MenuIds {
+		if v <= 0 {
+			return gerror.New("菜单ID不合法")
+		}
+	}
+	return
+}
+
+type PackageMenuUpdateModel struct{}

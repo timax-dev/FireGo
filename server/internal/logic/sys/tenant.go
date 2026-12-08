@@ -523,6 +523,9 @@ func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sy
 // 安全约束：租户角色不得获得租户管理菜单。SysTenant.Model 显式跳过租户过滤（主数据为平台级），
 // 一旦租户角色拿到 /tenant/* 权限，即可读写全部租户，故在此强制排除该子树。
 func (s *sSysTenant) resolveOpenMenuIds(ctx context.Context, in *sysin.TenantOpenInp) (ids []int64, err error) {
+	// 授权来源优先级：显式 menuIds > 模板角色 > 所选套餐的功能授权 > 不授权（最小权限）。
+	// 套餐授权放在模板角色之后：显式选择永远优先，套餐作为「有默认值可省事」的兜底。
+	// 都没有时保持最小权限，不隐式放开全量。
 	if len(in.MenuIds) > 0 {
 		ids = convert.UniqueSlice(in.MenuIds)
 	} else if in.TemplateRoleId > 0 {
@@ -540,6 +543,18 @@ func (s *sSysTenant) resolveOpenMenuIds(ctx context.Context, in *sysin.TenantOpe
 			Where(dao.AdminRoleMenu.Columns().RoleId, in.TemplateRoleId).Array()
 		if err != nil {
 			return nil, gerror.Wrap(err, consts.ErrorORM)
+		}
+		ids = g.NewVar(values).Int64s()
+	} else if in.PackageId > 0 {
+		// 套餐功能范围：把套餐固化的菜单集合作为该租户管理员角色的初始授权。
+		// 表为平台级配置（无 tenant_id），跨租户读取不受租户过滤影响；
+		// 此处已由 Open 的「平台超管 + 套餐启用」前置校验兜底，故直接读取。
+		values, e := handler.Model(dao.SysPackageMenu.Ctx(ctx), &handler.Option{FilterAuth: false, SkipFilterTenant: true}).
+			Fields(dao.SysPackageMenu.Columns().MenuId).
+			Where(dao.SysPackageMenu.Columns().PackageId, in.PackageId).
+			Array()
+		if e != nil {
+			return nil, gerror.Wrap(e, consts.ErrorORM)
 		}
 		ids = g.NewVar(values).Int64s()
 	}

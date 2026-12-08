@@ -84,3 +84,21 @@ type OptionReq struct {
 type OptionRes struct {
 	*sysin.PackageOptionModel
 }
+
+// MenuIdsReq 获取套餐已授权菜单
+type MenuIdsReq struct {
+	g.Meta `path:"/package/menuIds" method:"get" tags:"套餐" summary:"获取套餐功能授权"`
+	sysin.PackageMenuGetInp
+}
+
+type MenuIdsRes struct {
+	*sysin.PackageMenuGetModel
+}
+
+// UpdateMenuIdsReq 保存套餐功能授权
+type UpdateMenuIdsReq struct {
+	g.Meta `path:"/package/updateMenuIds" method:"post" tags:"套餐" summary:"保存套餐功能授权"`
+	sysin.PackageMenuUpdateInp
+}
+
+type UpdateMenuIdsRes struct{}

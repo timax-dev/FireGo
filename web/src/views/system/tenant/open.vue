@@ -114,8 +114,9 @@
 
             <n-divider title-placement="left">菜单授权</n-divider>
             <n-alert type="warning" :bordered="false" class="mb-2">
-              模板角色与下方勾选二选一，勾选优先。两者都留空则该角色不获得任何菜单（最小权限），
-              负责人登录后将看不到业务菜单。租户管理菜单由后端强制排除，不会授予租户。
+              授权来源优先级：<b>下方勾选</b> &gt; <b>模板角色</b> &gt; <b>所选套餐的功能授权</b>。
+              三者都为空则该角色不获得任何菜单（最小权限），负责人登录后将看不到业务菜单。
+              租户管理、定时任务等平台专属菜单由后端强制排除，不会授予租户。
             </n-alert>
             <n-form-item label="模板角色" path="templateRoleId">
               <n-tree-select

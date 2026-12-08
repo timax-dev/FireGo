@@ -90,3 +90,23 @@ func (c *cPackage) Option(ctx context.Context, req *packageapi.OptionReq) (res *
 	res.PackageOptionModel = data
 	return
 }
+
+// MenuIds 获取套餐已授权菜单
+func (c *cPackage) MenuIds(ctx context.Context, req *packageapi.MenuIdsReq) (res *packageapi.MenuIdsRes, err error) {
+	data, err := service.SysPackage().GetMenuIds(ctx, &req.PackageMenuGetInp)
+	if err != nil {
+		return
+	}
+	res = new(packageapi.MenuIdsRes)
+	res.PackageMenuGetModel = data
+	return
+}
+
+// UpdateMenuIds 保存套餐功能授权
+func (c *cPackage) UpdateMenuIds(ctx context.Context, req *packageapi.UpdateMenuIdsReq) (res *packageapi.UpdateMenuIdsRes, err error) {
+	if err = service.SysPackage().UpdateMenuIds(ctx, &req.PackageMenuUpdateInp); err != nil {
+		return
+	}
+	res = new(packageapi.UpdateMenuIdsRes)
+	return
+}

@@ -138,9 +138,13 @@ func (s *sSysPackage) Edit(ctx context.Context, in *sysin.PackageEditInp) (err e
 	}
 
 	in.CreatedBy = contexts.GetUserId(ctx)
-	if _, err = s.Model(ctx).Fields(sysin.PackageInsertFields{}).Data(in).OmitEmptyData().Insert(); err != nil {
+	// 回填自增 ID：前端「新增后立即配置功能授权」需要它；
+	// 否则只能按编码再查一次，多一次往返且并发下不可靠。
+	id, err := s.Model(ctx).Fields(sysin.PackageInsertFields{}).Data(in).OmitEmptyData().InsertAndGetId()
+	if err != nil {
 		return gerror.Wrap(err, "新增套餐失败，请稍后重试！")
 	}
+	in.Id = id
 	return
 }
 
@@ -229,6 +233,101 @@ func (s *sSysPackage) Option(ctx context.Context, in *sysin.PackageOptionInp) (r
 		res.List = []*sysin.PackageOption{}
 	}
 	return
+}
+
+// GetMenuIds 读取套餐已授权的菜单集合（开通租户时套用）。
+//
+// 平台守卫：套餐为平台级主数据，租户身份不得读取其配置细节。
+func (s *sSysPackage) GetMenuIds(ctx context.Context, in *sysin.PackageMenuGetInp) (res *sysin.PackageMenuGetModel, err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return nil, err
+	}
+	res = new(sysin.PackageMenuGetModel)
+	values, err := handler.Model(dao.SysPackageMenu.Ctx(ctx), &handler.Option{FilterAuth: false, SkipFilterTenant: true}).
+		Fields(dao.SysPackageMenu.Columns().MenuId).
+		Where(dao.SysPackageMenu.Columns().PackageId, in.Id).
+		Array()
+	if err != nil {
+		return nil, gerror.Wrap(err, "获取套餐功能授权失败，请稍后重试！")
+	}
+	res.MenuIds = g.NewVar(values).Int64s()
+	if res.MenuIds == nil {
+		res.MenuIds = []int64{}
+	}
+	return res, nil
+}
+
+// UpdateMenuIds 保存套餐功能授权（全量覆盖，同事务替换）。
+//
+// 设计约束：
+//   - 只允许平台身份操作（套餐是平台级主数据）；
+//   - 平台专属菜单不得写入套餐：租户开通时会把这些菜单从授权里剔除，
+//     若允许存进套餐，会让管理员误以为已授权（实际被静默过滤）。这里直接拒绝并指名。
+//   - 全量覆盖语义：先删后插，避免「取消勾选」不生效。
+func (s *sSysPackage) UpdateMenuIds(ctx context.Context, in *sysin.PackageMenuUpdateInp) (err error) {
+	if err = s.assertPlatform(ctx); err != nil {
+		return err
+	}
+
+	// 套餐必须存在（软删过滤自动生效）
+	exists, err := s.Model(ctx).WherePri(in.Id).Count()
+	if err != nil {
+		return gerror.Wrap(err, consts.ErrorORM)
+	}
+	if exists == 0 {
+		return gerror.New("套餐不存在或已被删除")
+	}
+
+	menuIds := convert.UniqueSlice(in.MenuIds)
+
+	// 校验菜单真实存在，并拒绝平台专属菜单（见上面设计约束）
+	if len(menuIds) > 0 {
+		cols := dao.AdminMenu.Columns()
+		var rows []*struct {
+			Id          int64
+			Permissions string
+			Name        string
+		}
+		if err = handler.Model(dao.AdminMenu.Ctx(ctx), &handler.Option{FilterAuth: false}).
+			Fields(cols.Id, cols.Permissions, cols.Name).
+			WhereIn(cols.Id, menuIds).
+			Scan(&rows); err != nil {
+			return gerror.Wrap(err, consts.ErrorORM)
+		}
+		if len(rows) != len(menuIds) {
+			return gerror.New("部分菜单不存在或已被删除，请刷新后重试")
+		}
+		for _, r := range rows {
+			// 页面级菜单没有 permissions，按 name 兜底判断（与开通裁剪同口径）
+			if consts.IsPlatformOnlyPermission(r.Permissions) || consts.IsPlatformOnlyPermission(r.Name) {
+				return gerror.Newf("菜单「%s」为平台专属功能，不能纳入套餐授权", r.Name)
+			}
+		}
+	}
+
+	return dao.SysPackageMenu.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		cols := dao.SysPackageMenu.Columns()
+		// 全量覆盖：先清空该套餐的授权行
+		if _, e := tx.Model(dao.SysPackageMenu.Table()).Safe().Ctx(ctx).
+			Where(cols.PackageId, in.Id).Delete(); e != nil {
+			return gerror.Wrap(e, "保存套餐功能授权失败，请稍后重试！")
+		}
+		if len(menuIds) == 0 {
+			return nil
+		}
+		list := make(g.List, 0, len(menuIds))
+		for _, menuId := range menuIds {
+			list = append(list, g.Map{
+				cols.PackageId: in.Id,
+				cols.MenuId:    menuId,
+				cols.CreatedAt: gtime.Now(),
+			})
+		}
+		if _, e := tx.Model(dao.SysPackageMenu.Table()).Safe().Ctx(ctx).Data(list).Insert(); e != nil {
+			return gerror.Wrap(e, "保存套餐功能授权失败，请稍后重试！")
+		}
+		return nil
+	})
 }
 
 // 确保 hgorm 被引用（共享表白名单登记在 hgorm 包内）

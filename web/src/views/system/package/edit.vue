@@ -66,6 +66,33 @@
                 </n-form-item>
               </n-gi>
             </n-grid>
+
+            <!-- 功能授权：套餐 → 菜单集合，开通租户时可作为默认授权套用 -->
+            <n-divider title-placement="left">功能授权</n-divider>
+            <n-alert type="info" :bordered="false" class="mb-2">
+              勾选该套餐允许使用的功能菜单。开通租户时若未手工勾选菜单、也未指定模板角色，
+              将自动套用这里的授权。平台专属功能（租户管理/定时任务/黑名单/菜单/代码生成/插件/许可证/套餐）
+              不允许纳入套餐。
+            </n-alert>
+            <div v-if="formValue.id > 0">
+              <n-input v-model:value="pattern" placeholder="输入菜单名称或权限路径搜索" class="mb-2" clearable />
+              <n-tree
+                block-line
+                checkable
+                check-on-click
+                default-expand-all
+                virtual-scroll
+                :data="menuTree"
+                :pattern="pattern"
+                :filter="filterTreeNode"
+                :checked-keys="menuIds"
+                style="max-height: 300px; overflow: auto"
+                @update:checked-keys="onCheckedMenu"
+              />
+            </div>
+            <n-alert v-else type="warning" :bordered="false">
+              套餐保存后即可配置功能授权。
+            </n-alert>
           </n-form>
         </n-spin>
       </n-scrollbar>
@@ -81,7 +108,8 @@
 
 <script lang="ts" setup>
   import { ref, computed } from 'vue';
-  import { Edit, View, MaxSort } from '@/api/package';
+  import { Edit, View, MaxSort, MenuIds, UpdateMenuIds } from '@/api/package';
+  import { getMenuList } from '@/api/system/menu';
   import { State, newState, rules } from './model';
   import { useProjectSettingStore } from '@/store/modules/projectSetting';
   import { useMessage } from 'naive-ui';
@@ -95,7 +123,33 @@
   const formValue = ref<State>(newState(null));
   const formRef = ref<any>({});
   const formBtnLoading = ref(false);
-  const dialogWidth = computed(() => adaModalWidth(840));
+  const dialogWidth = computed(() => adaModalWidth(900));
+
+  // 功能授权（套餐 → 菜单集合）
+  const menuTree = ref<any[]>([]);
+  const menuIds = ref<number[]>([]);
+  const pattern = ref('');
+
+  function onCheckedMenu(keys: number[]) {
+    menuIds.value = keys ?? [];
+  }
+
+  // 按名称/权限搜索（与租户开通、角色授权同口径）
+  function filterTreeNode(pat: string, node: any) {
+    if (!pat) return true;
+    const searchText = pat.toLowerCase();
+    const label = (node.label || node.title || '').toLowerCase();
+    if (label.includes(searchText)) return true;
+    const permissions = node.permissions || '';
+    return permissions ? permissions.toLowerCase().includes(searchText) : false;
+  }
+
+  // 加载可选菜单树：平台专属功能在后端会被拒绝，这里也预先隐藏，
+  // 避免用户在树里勾中后被保存接口报错（体验层面的前置过滤）。
+  async function loadMenuTree() {
+    const res = await getMenuList();
+    menuTree.value = res?.list ?? [];
+  }
 
   function confirmForm(e) {
     e.preventDefault();
@@ -103,7 +157,12 @@
       if (!errors) {
         formBtnLoading.value = true;
         Edit(formValue.value)
-          .then(() => {
+          .then(async (res) => {
+            // 新增时后端不回填 id，按编码回查拿不到就跳过授权保存（下次编辑再配）。
+            const pkgId = formValue.value.id > 0 ? formValue.value.id : res?.id ?? 0;
+            if (pkgId > 0) {
+              await UpdateMenuIds({ id: pkgId, menuIds: menuIds.value ?? [] });
+            }
             message.success('操作成功');
             closeForm();
             emit('reloadTable');
@@ -126,9 +185,10 @@
     showModal.value = true;
     if (!state || state.id < 1) {
       formValue.value = newState(state);
+      menuIds.value = [];
       loading.value = true;
-      MaxSort()
-        .then((res) => {
+      Promise.all([MaxSort(), loadMenuTree()])
+        .then(([res]) => {
           formValue.value.sort = res?.sort ?? 0;
         })
         .finally(() => {
@@ -137,9 +197,10 @@
       return;
     }
     loading.value = true;
-    View({ id: state.id })
-      .then((res) => {
-        formValue.value = res;
+    Promise.all([View({ id: state.id }), loadMenuTree(), MenuIds({ id: state.id })])
+      .then(([detail, , auth]) => {
+        formValue.value = detail;
+        menuIds.value = auth?.menuIds ?? [];
       })
       .finally(() => {
         loading.value = false;

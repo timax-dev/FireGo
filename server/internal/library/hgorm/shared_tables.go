@@ -28,20 +28,21 @@ import (
 //     虽无 tenant_id，但**不得**登记为共享表，必须经租户内角色作用域方法访问，
 //     否则仅凭客户端提交的 role_id 就能跨租户增删关联行。
 var sharedTables = map[string]string{
-	"hg_admin_menu":          "平台统一维护的菜单树，租户角色仅做授权引用",
-	"hg_sys_addons_config":   "插件全局配置，平台级单例",
-	"hg_sys_addons_install":  "插件安装状态，平台级",
-	"hg_sys_blacklist":       "IP/访问黑名单，平台级安全配置",
-	"hg_sys_cache":           "缓存元数据，基础设施表",
-	"hg_sys_cron":            "定时任务定义，平台级调度元数据",
-	"hg_sys_cron_group":      "定时任务分组，平台级调度元数据",
-	"hg_sys_gen_codes":       "代码生成配置，平台开发工具数据",
-	"hg_sys_migration":       "迁移版本表，平台级元数据",
-	"hg_sys_provinces":       "行政区划基准数据，全局只读",
-	"hg_sys_queue_message":   "队列消息表，基础设施表",
-	"hg_sys_serve_license":   "服务许可证，平台级",
-	"hg_sys_tenant":          "租户主数据，平台级（租户只读自身）",
-	"hg_sys_package":         "套餐档案，平台级主数据",
+	"hg_admin_menu":         "平台统一维护的菜单树，租户角色仅做授权引用",
+	"hg_sys_addons_config":  "插件全局配置，平台级单例",
+	"hg_sys_addons_install": "插件安装状态，平台级",
+	"hg_sys_blacklist":      "IP/访问黑名单，平台级安全配置",
+	"hg_sys_cache":          "缓存元数据，基础设施表",
+	"hg_sys_cron":           "定时任务定义，平台级调度元数据",
+	"hg_sys_cron_group":     "定时任务分组，平台级调度元数据",
+	"hg_sys_gen_codes":      "代码生成配置，平台开发工具数据",
+	"hg_sys_migration":      "迁移版本表，平台级元数据",
+	"hg_sys_provinces":      "行政区划基准数据，全局只读",
+	"hg_sys_queue_message":  "队列消息表，基础设施表",
+	"hg_sys_serve_license":  "服务许可证，平台级",
+	"hg_sys_tenant":         "租户主数据，平台级（租户只读自身）",
+	"hg_sys_package":        "套餐档案，平台级主数据",
+	"hg_sys_package_menu":   "套餐功能授权（套餐→菜单集合），平台级主数据",
 }
 
 var (

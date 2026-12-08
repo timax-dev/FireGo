@@ -39,3 +39,13 @@ export function Option() {
 export function Export(params) {
   jumpExport('/package/export', params);
 }
+
+// 获取套餐已授权菜单
+export function MenuIds(params) {
+  return http.request({ url: '/package/menuIds', method: 'GET', params });
+}
+
+// 保存套餐功能授权（全量覆盖）
+export function UpdateMenuIds(params) {
+  return http.request({ url: '/package/updateMenuIds', method: 'POST', params });
+}

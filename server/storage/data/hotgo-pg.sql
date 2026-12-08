@@ -8043,3 +8043,39 @@ SELECT r.id, m.id FROM hg_admin_role r, hg_admin_menu m
 WHERE r.key = 'super' AND r.tenant_id = 0
   AND (m.name = '/package' OR m.permissions LIKE '/package/%')
   AND NOT EXISTS (SELECT 1 FROM hg_admin_role_menu rm WHERE rm.role_id = r.id AND rm.menu_id = m.id);
+
+-- ---------- p15_package_menu_auth_pgsql.sql (套餐功能授权) ----------
+CREATE TABLE IF NOT EXISTS hg_sys_package_menu (
+    id         BIGSERIAL PRIMARY KEY,
+    package_id BIGINT NOT NULL,
+    menu_id    BIGINT NOT NULL,
+    created_at timestamptz
+);
+COMMENT ON TABLE  hg_sys_package_menu IS '系统_套餐功能授权（套餐→菜单集合）';
+COMMENT ON COLUMN hg_sys_package_menu.package_id IS '套餐ID（hg_sys_package.id）';
+COMMENT ON COLUMN hg_sys_package_menu.menu_id    IS '菜单ID（hg_admin_menu.id）';
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sys_package_menu ON hg_sys_package_menu (package_id, menu_id);
+
+-- 体验版示例授权（仅在该套餐尚无授权行时写入）
+INSERT INTO hg_sys_package_menu (package_id, menu_id, created_at)
+SELECT p.id, m.id, now()
+  FROM hg_sys_package p
+  JOIN hg_admin_menu m ON m.name IN ('System', 'system_config', 'system_dict')
+ WHERE p.code = 'trial'
+   AND NOT EXISTS (SELECT 1 FROM hg_sys_package_menu x WHERE x.package_id = p.id);
+
+INSERT INTO hg_admin_menu (pid, level, tree, title, name, permissions, type, sort, status, created_at, updated_at)
+SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', v.title, v.nm, v.perm, 3, v.srt, 1, now(), now()
+FROM hg_admin_menu p
+CROSS JOIN (VALUES
+  ('套餐功能授权读取', '/package/menuIds',       '/package/menuIds',       7),
+  ('套餐功能授权保存', '/package/updateMenuIds', '/package/updateMenuIds', 8)
+) AS v(title, nm, perm, srt)
+WHERE p.name = '/package'
+  AND NOT EXISTS (SELECT 1 FROM hg_admin_menu b WHERE b.permissions = v.perm);
+
+INSERT INTO hg_admin_role_menu (role_id, menu_id)
+SELECT r.id, m.id FROM hg_admin_role r, hg_admin_menu m
+WHERE r.key = 'super' AND r.tenant_id = 0
+  AND m.permissions IN ('/package/menuIds', '/package/updateMenuIds')
+  AND NOT EXISTS (SELECT 1 FROM hg_admin_role_menu rm WHERE rm.role_id = r.id AND rm.menu_id = m.id);

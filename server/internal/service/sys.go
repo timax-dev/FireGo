@@ -446,6 +446,10 @@ type (
 		MaxSort(ctx context.Context, in *sysin.PackageMaxSortInp) (res *sysin.PackageMaxSortModel, err error)
 		// Option 套餐下拉选项（租户开通/编辑）
 		Option(ctx context.Context, in *sysin.PackageOptionInp) (res *sysin.PackageOptionModel, err error)
+		// GetMenuIds 获取套餐已授权的菜单集合（开通租户时套用）
+		GetMenuIds(ctx context.Context, in *sysin.PackageMenuGetInp) (res *sysin.PackageMenuGetModel, err error)
+		// UpdateMenuIds 保存套餐功能授权（全量覆盖）
+		UpdateMenuIds(ctx context.Context, in *sysin.PackageMenuUpdateInp) (err error)
 	}
 )
 
