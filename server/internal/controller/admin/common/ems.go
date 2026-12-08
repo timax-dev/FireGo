@@ -10,9 +10,9 @@ import (
 	"github.com/gogf/gf/v2/errors/gerror"
 	"hotgo/api/admin/common"
 	"hotgo/internal/consts"
-	"hotgo/internal/dao"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/model/entity"
+	"hotgo/internal/model/input/adminin"
 	"hotgo/internal/model/input/sysin"
 	"hotgo/internal/service"
 )
@@ -53,8 +53,14 @@ func (c *cEms) SendBindEms(ctx context.Context, _ *common.SendBindEmsReq) (res *
 		return
 	}
 
-	if err = dao.AdminMember.Ctx(ctx).Fields(dao.AdminMember.Columns().Email).Where(dao.AdminMember.Columns().Id, memberId).Scan(&models); err != nil {
+	// 经 service 读取（带租户过滤与统一入口），控制器不直接碰 dao。
+	view, e := service.AdminMember().View(ctx, &adminin.MemberViewInp{Id: memberId})
+	if e != nil {
+		err = e
 		return
+	}
+	if view != nil {
+		models = &entity.AdminMember{Email: view.Email}
 	}
 
 	if models == nil {

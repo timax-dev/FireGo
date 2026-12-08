@@ -159,7 +159,9 @@ func (s *sSysTreeTable) Delete(ctx context.Context, in *sysin.TableDeleteInp) (e
 // Select 关系树选项列表
 func (s *sSysTreeTable) Select(ctx context.Context) (list []*sysin.TableTree, err error) {
 	var models []*entity.AddonHgexampleTable
-	if err = dao.AddonHgexampleTable.Ctx(ctx).Order("pid asc,id asc,sort asc").Scan(&models); err != nil {
+	// 必须走统一入口：裸 dao 会绕过租户过滤，租户 A 能读到租户 B 的关系树节点
+	// （下拉选项里直接暴露对方数据标题）。
+	if err = s.Model(ctx).Order("pid asc,id asc,sort asc").Scan(&models); err != nil {
 		err = gerror.Wrap(err, "获取关系树选项列表失败！")
 		return
 	}

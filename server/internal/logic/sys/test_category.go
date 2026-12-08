@@ -119,7 +119,7 @@ func (s *sSysTestCategory) Delete(ctx context.Context, in *sysin.TestCategoryDel
 
 // MaxSort 获取测试分类最大排序
 func (s *sSysTestCategory) MaxSort(ctx context.Context, in *sysin.TestCategoryMaxSortInp) (res *sysin.TestCategoryMaxSortModel, err error) {
-	if err = dao.TestCategory.Ctx(ctx).Fields(dao.TestCategory.Columns().Sort).OrderDesc(dao.TestCategory.Columns().Sort).Scan(&res); err != nil {
+	if err = s.Model(ctx).Fields(dao.TestCategory.Columns().Sort).OrderDesc(dao.TestCategory.Columns().Sort).Scan(&res); err != nil {
 		err = gerror.Wrap(err, "获取测试分类最大排序，请稍后重试！")
 		return
 	}

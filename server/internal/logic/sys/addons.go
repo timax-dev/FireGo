@@ -30,6 +30,9 @@ func init() {
 
 // List 获取列表
 func (s *sSysAddons) List(ctx context.Context, in *sysin.AddonsListInp) (list []*sysin.AddonsListModel, totalCount int, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "插件管理"); err != nil {
+		return
+	}
 	sks := addons.GetSkeletons()
 	if len(sks) == 0 {
 		return

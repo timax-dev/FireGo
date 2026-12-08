@@ -183,7 +183,8 @@ func (s *sSysCurdDemo) Delete(ctx context.Context, in *sysin.CurdDemoDeleteInp) 
 
 // MaxSort 获取CURD列表最大排序
 func (s *sSysCurdDemo) MaxSort(ctx context.Context, in *sysin.CurdDemoMaxSortInp) (res *sysin.CurdDemoMaxSortModel, err error) {
-	if err = dao.SysGenCurdDemo.Ctx(ctx).Fields(dao.SysGenCurdDemo.Columns().Sort).OrderDesc(dao.SysGenCurdDemo.Columns().Sort).Scan(&res); err != nil {
+	// 走统一入口：裸 dao 取的是全表最大值，租户会拿到他租户的排序值。
+	if err = s.Model(ctx).Fields(dao.SysGenCurdDemo.Columns().Sort).OrderDesc(dao.SysGenCurdDemo.Columns().Sort).Scan(&res); err != nil {
 		err = gerror.Wrap(err, "获取CURD列表最大排序，请稍后重试！")
 		return
 	}

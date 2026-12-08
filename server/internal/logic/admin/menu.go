@@ -162,6 +162,11 @@ func (s *sAdminMenu) Edit(ctx context.Context, in *adminin.MenuEditInp) (err err
 
 // List 获取菜单列表
 func (s *sAdminMenu) List(ctx context.Context, in *adminin.MenuListInp) (res *adminin.MenuListModel, err error) {
+	// 菜单树是平台统一维护的共享数据，租户不得读取全量结构（会暴露平台专属功能）。
+	// 租户侧通过 GetMenuList / LoginPermissions 拿自己被授权的子树。
+	if err = hgorm.RequirePlatformIdentity(ctx, "菜单管理"); err != nil {
+		return
+	}
 	var models []*entity.AdminMenu
 	if err = dao.AdminMenu.Ctx(ctx).Order("sort asc,id desc").Scan(&models); err != nil {
 		return

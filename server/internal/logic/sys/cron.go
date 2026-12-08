@@ -167,6 +167,9 @@ func (s *sSysCron) Status(ctx context.Context, in *sysin.CronStatusInp) (err err
 
 // MaxSort 最大排序
 func (s *sSysCron) MaxSort(ctx context.Context, in *sysin.CronMaxSortInp) (res *sysin.CronMaxSortModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务"); err != nil {
+		return
+	}
 	if err = dao.SysCron.Ctx(ctx).Where("id", in.Id).Order("sort desc").Scan(&res); err != nil {
 		return
 	}
@@ -181,6 +184,9 @@ func (s *sSysCron) MaxSort(ctx context.Context, in *sysin.CronMaxSortInp) (res *
 
 // View 获取指定信息
 func (s *sSysCron) View(ctx context.Context, in *sysin.CronViewInp) (res *sysin.CronViewModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务"); err != nil {
+		return
+	}
 	if err = dao.SysCron.Ctx(ctx).Where("id", in.Id).Scan(&res); err != nil {
 		return
 	}
@@ -189,6 +195,9 @@ func (s *sSysCron) View(ctx context.Context, in *sysin.CronViewInp) (res *sysin.
 
 // List 获取列表
 func (s *sSysCron) List(ctx context.Context, in *sysin.CronListInp) (list []*sysin.CronListModel, totalCount int, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务"); err != nil {
+		return
+	}
 	mod := dao.SysCron.Ctx(ctx)
 
 	if in.Name != "" {
@@ -226,6 +235,9 @@ func (s *sSysCron) List(ctx context.Context, in *sysin.CronListInp) (list []*sys
 
 // GetName 获取分组名称
 func (s *sSysCron) GetName(ctx context.Context, id int64) (name string, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务"); err != nil {
+		return
+	}
 	m := dao.SysCronGroup.Ctx(ctx).Fields(dao.SysCronGroup.Columns().Name).Where(dao.SysCronGroup.Columns().Id, id)
 	list, err := m.Value()
 	if err != nil {
@@ -254,6 +266,9 @@ func (s *sSysCron) OnlineExec(ctx context.Context, in *sysin.OnlineExecInp) (err
 
 // DispatchLog 查看指定任务的调度日志
 func (s *sSysCron) DispatchLog(ctx context.Context, in *sysin.DispatchLogInp) (res *sysin.DispatchLogModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务"); err != nil {
+		return
+	}
 	var data *entity.SysCron
 	if err = dao.SysCron.Ctx(ctx).Where(dao.SysCron.Columns().Id, in.Id).Scan(&data); err != nil {
 		return

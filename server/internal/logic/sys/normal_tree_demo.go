@@ -122,7 +122,8 @@ func (s *sSysNormalTreeDemo) Edit(ctx context.Context, in *sysin.NormalTreeDemoE
 
 // Delete 删除普通树表
 func (s *sSysNormalTreeDemo) Delete(ctx context.Context, in *sysin.NormalTreeDemoDeleteInp) (err error) {
-	count, err := dao.SysGenTreeDemo.Ctx(ctx).Where(dao.SysGenTreeDemo.Columns().Pid, in.Id).Count()
+	// 走统一入口：裸 dao 会把「他租户的子级」也算进来，导致本租户删不了自己的节点。
+	count, err := s.Model(ctx).Where(dao.SysGenTreeDemo.Columns().Pid, in.Id).Count()
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return err
@@ -140,7 +141,7 @@ func (s *sSysNormalTreeDemo) Delete(ctx context.Context, in *sysin.NormalTreeDem
 
 // MaxSort 获取普通树表最大排序
 func (s *sSysNormalTreeDemo) MaxSort(ctx context.Context, in *sysin.NormalTreeDemoMaxSortInp) (res *sysin.NormalTreeDemoMaxSortModel, err error) {
-	if err = dao.SysGenTreeDemo.Ctx(ctx).Fields(dao.SysGenTreeDemo.Columns().Sort).OrderDesc(dao.SysGenTreeDemo.Columns().Sort).Scan(&res); err != nil {
+	if err = s.Model(ctx).Fields(dao.SysGenTreeDemo.Columns().Sort).OrderDesc(dao.SysGenTreeDemo.Columns().Sort).Scan(&res); err != nil {
 		err = gerror.Wrap(err, "获取普通树表最大排序，请稍后重试！")
 		return
 	}

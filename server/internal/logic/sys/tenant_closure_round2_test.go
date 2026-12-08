@@ -20,6 +20,7 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/model"
 	"hotgo/internal/model/entity"
+	"hotgo/internal/model/input/adminin"
 	"hotgo/internal/model/input/sysin"
 	"hotgo/internal/service"
 )
@@ -89,6 +90,27 @@ func TestTenantClosureRound2(t *testing.T) {
 
 	errPkg := service.SysPackage().Edit(tenantCtx, &sysin.PackageEditInp{SysPackage: entityPackage(0, "x", r2Prefix+"a", 1, 1, 1, 1, consts.StatusEnabled)})
 	check("R2-3f 租户写套餐被拒", errPkg != nil, errPkgStr(errPkg))
+
+	// ---------------- R2-3h 读接口同样必须拒绝租户 ----------------
+	// 本轮审计补齐：此前只拦了写方法，读方法（list/view/maxSort/select）可被租户
+	// 直接调用，等于泄露平台配置（定时任务参数、插件清单、代码生成配置等）。
+	_, _, errCronList := service.SysCron().List(tenantCtx, &sysin.CronListInp{})
+	check("R2-3h 租户读定时任务列表被拒", errCronList != nil, errPkgStr(errCronList))
+
+	_, _, errGroupList := service.SysCronGroup().List(tenantCtx, &sysin.CronGroupListInp{})
+	check("R2-3i 租户读任务分组列表被拒", errGroupList != nil, errPkgStr(errGroupList))
+
+	_, _, errBlackList := service.SysBlacklist().List(tenantCtx, &sysin.BlacklistListInp{})
+	check("R2-3j 租户读黑名单列表被拒", errBlackList != nil, errPkgStr(errBlackList))
+
+	_, _, errGenList := service.SysGenCodes().List(tenantCtx, &sysin.GenCodesListInp{})
+	check("R2-3k 租户读代码生成列表被拒", errGenList != nil, errPkgStr(errGenList))
+
+	_, _, errLicenseList := service.SysServeLicense().List(tenantCtx, &sysin.ServeLicenseListInp{})
+	check("R2-3l 租户读服务许可证列表被拒", errLicenseList != nil, errPkgStr(errLicenseList))
+
+	_, errMenuList := service.AdminMenu().List(tenantCtx, &adminin.MenuListInp{})
+	check("R2-3m 租户读全量菜单树被拒", errMenuList != nil, errPkgStr(errMenuList))
 
 	// 正向对照：平台身份可操作（用套餐，避免改动定时任务等运行期数据）
 	errPkgPlat := service.SysPackage().Edit(platformCtx, &sysin.PackageEditInp{SysPackage: entityPackage(0, "闭环套餐", r2Prefix+"a", 1, 1, 1, 1, consts.StatusEnabled)})

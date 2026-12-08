@@ -93,12 +93,18 @@ func (s *sSysBlacklist) Status(ctx context.Context, in *sysin.BlacklistStatusInp
 
 // View 获取指定信息
 func (s *sSysBlacklist) View(ctx context.Context, in *sysin.BlacklistViewInp) (res *sysin.BlacklistViewModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "黑名单策略"); err != nil {
+		return
+	}
 	err = dao.SysBlacklist.Ctx(ctx).Where("id", in.Id).Scan(&res)
 	return
 }
 
 // List 获取列表
 func (s *sSysBlacklist) List(ctx context.Context, in *sysin.BlacklistListInp) (list []*sysin.BlacklistListModel, totalCount int, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "黑名单策略"); err != nil {
+		return
+	}
 	mod := dao.SysBlacklist.Ctx(ctx)
 	cols := dao.SysBlacklist.Columns()
 

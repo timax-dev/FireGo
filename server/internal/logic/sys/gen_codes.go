@@ -141,6 +141,9 @@ func (s *sSysGenCodes) Status(ctx context.Context, in *sysin.GenCodesStatusInp) 
 
 // MaxSort 最大排序
 func (s *sSysGenCodes) MaxSort(ctx context.Context, in *sysin.GenCodesMaxSortInp) (res *sysin.GenCodesMaxSortModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "代码生成"); err != nil {
+		return
+	}
 	if in.Id > 0 {
 		if err = dao.SysGenCodes.Ctx(ctx).Where("id", in.Id).Order("sort desc").Scan(&res); err != nil {
 			err = gerror.Wrap(err, consts.ErrorORM)
@@ -158,12 +161,18 @@ func (s *sSysGenCodes) MaxSort(ctx context.Context, in *sysin.GenCodesMaxSortInp
 
 // View 获取指定字典类型信息
 func (s *sSysGenCodes) View(ctx context.Context, in *sysin.GenCodesViewInp) (res *sysin.GenCodesViewModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "代码生成"); err != nil {
+		return
+	}
 	err = dao.SysGenCodes.Ctx(ctx).Where("id", in.Id).Scan(&res)
 	return
 }
 
 // List 获取列表
 func (s *sSysGenCodes) List(ctx context.Context, in *sysin.GenCodesListInp) (list []*sysin.GenCodesListModel, totalCount int, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "代码生成"); err != nil {
+		return
+	}
 	mod := dao.SysGenCodes.Ctx(ctx)
 
 	if in.GenType > 0 {
@@ -225,11 +234,17 @@ func (s *sSysGenCodes) List(ctx context.Context, in *sysin.GenCodesListInp) (lis
 
 // Selects 选项
 func (s *sSysGenCodes) Selects(ctx context.Context, in *sysin.GenCodesSelectsInp) (res *sysin.GenCodesSelectsModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "代码生成"); err != nil {
+		return
+	}
 	return hggen.TableSelects(ctx, in)
 }
 
 // TableSelect 表选项
 func (s *sSysGenCodes) TableSelect(ctx context.Context, in *sysin.GenCodesTableSelectInp) (res []*sysin.GenCodesTableSelectModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "代码生成"); err != nil {
+		return
+	}
 	var (
 		sql           string
 		config        = g.DB(in.Name).GetConfig()
@@ -296,6 +311,9 @@ func (s *sSysGenCodes) TableSelect(ctx context.Context, in *sysin.GenCodesTableS
 
 // ColumnSelect 表字段选项
 func (s *sSysGenCodes) ColumnSelect(ctx context.Context, in *sysin.GenCodesColumnSelectInp) (res []*sysin.GenCodesColumnSelectModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "代码生成"); err != nil {
+		return
+	}
 	var (
 		sql    string
 		config = g.DB(in.Name).GetConfig()
@@ -340,16 +358,25 @@ func (s *sSysGenCodes) ColumnSelect(ctx context.Context, in *sysin.GenCodesColum
 
 // ColumnList 表字段列表
 func (s *sSysGenCodes) ColumnList(ctx context.Context, in *sysin.GenCodesColumnListInp) (res []*sysin.GenCodesColumnListModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "代码生成"); err != nil {
+		return
+	}
 	return hggen.TableColumns(ctx, in)
 }
 
 // Preview 生成预览
 func (s *sSysGenCodes) Preview(ctx context.Context, in *sysin.GenCodesPreviewInp) (res *sysin.GenCodesPreviewModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "代码生成"); err != nil {
+		return
+	}
 	return hggen.Preview(ctx, in)
 }
 
 // Build 提交生成
 func (s *sSysGenCodes) Build(ctx context.Context, in *sysin.GenCodesBuildInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "代码生成"); err != nil {
+		return
+	}
 	// 先保存配置
 	ein := in.SysGenCodes
 	if _, err = s.Edit(ctx, &sysin.GenCodesEditInp{SysGenCodes: ein}); err != nil {

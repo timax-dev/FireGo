@@ -78,6 +78,9 @@ func (s *sSysCronGroup) Status(ctx context.Context, in *sysin.CronGroupStatusInp
 
 // MaxSort 最大排序
 func (s *sSysCronGroup) MaxSort(ctx context.Context, in *sysin.CronGroupMaxSortInp) (res *sysin.CronGroupMaxSortModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务分组"); err != nil {
+		return
+	}
 	if in.Id > 0 {
 		if err = dao.SysCronGroup.Ctx(ctx).Where("id", in.Id).Order("sort desc").Scan(&res); err != nil {
 			err = gerror.Wrap(err, consts.ErrorORM)
@@ -95,6 +98,9 @@ func (s *sSysCronGroup) MaxSort(ctx context.Context, in *sysin.CronGroupMaxSortI
 
 // View 获取指定信息
 func (s *sSysCronGroup) View(ctx context.Context, in *sysin.CronGroupViewInp) (res *sysin.CronGroupViewModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务分组"); err != nil {
+		return
+	}
 	if err = dao.SysCronGroup.Ctx(ctx).Where("id", in.Id).Scan(&res); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 	}
@@ -103,6 +109,9 @@ func (s *sSysCronGroup) View(ctx context.Context, in *sysin.CronGroupViewInp) (r
 
 // List 获取列表
 func (s *sSysCronGroup) List(ctx context.Context, in *sysin.CronGroupListInp) (list []*sysin.CronGroupListModel, totalCount int, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务分组"); err != nil {
+		return
+	}
 	mod := dao.SysCronGroup.Ctx(ctx)
 
 	if in.Name != "" {
@@ -142,6 +151,9 @@ func (s *sSysCronGroup) List(ctx context.Context, in *sysin.CronGroupListInp) (l
 
 // Select 选项
 func (s *sSysCronGroup) Select(ctx context.Context, in *sysin.CronGroupSelectInp) (res *sysin.CronGroupSelectModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务分组"); err != nil {
+		return
+	}
 	var (
 		mod    = dao.SysCronGroup.Ctx(ctx)
 		models []*entity.SysCronGroup

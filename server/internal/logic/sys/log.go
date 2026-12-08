@@ -459,10 +459,12 @@ func (s *sSysLog) List(ctx context.Context, in *sysin.LogListInp) (list []*sysin
 	routes := global.LoadHTTPRoutes(ghttp.RequestFromCtx(ctx))
 	for _, v := range list {
 		if v.AppId == consts.AppAdmin {
-			memberName, err := dao.AdminMember.Ctx(ctx).Fields(dao.AdminMember.Columns().RealName).WherePri(v.MemberId).Value()
-			if err != nil {
-				err = gerror.Wrap(err, consts.ErrorORM)
-				return list, totalCount, err
+			// 经统一入口读取：裸 dao 会跨租户取到其他租户成员姓名
+			// （平台超管跨租户看日志时尤其明显）。读不到就留空，不阻断列表。
+			memberName, e := handler.Model(dao.AdminMember.Ctx(ctx)).
+				Fields(dao.AdminMember.Columns().RealName).WherePri(v.MemberId).Value()
+			if e != nil {
+				g.Log().Debugf(ctx, "日志列表补成员姓名失败 memberId:%v err:%+v", v.MemberId, e)
 			}
 			v.MemberName = memberName.String()
 		}

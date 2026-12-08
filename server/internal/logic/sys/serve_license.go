@@ -41,6 +41,9 @@ func (s *sSysServeLicense) Model(ctx context.Context, option ...*handler.Option)
 
 // List 获取服务许可证列表
 func (s *sSysServeLicense) List(ctx context.Context, in *sysin.ServeLicenseListInp) (list []*sysin.ServeLicenseListModel, totalCount int, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "服务许可证"); err != nil {
+		return
+	}
 	mod := s.Model(ctx)
 
 	// 查询许可ID
@@ -169,6 +172,9 @@ func (s *sSysServeLicense) Delete(ctx context.Context, in *sysin.ServeLicenseDel
 
 // View 获取服务许可证指定信息
 func (s *sSysServeLicense) View(ctx context.Context, in *sysin.ServeLicenseViewInp) (res *sysin.ServeLicenseViewModel, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "服务许可证"); err != nil {
+		return
+	}
 	if err = s.Model(ctx).WherePri(in.Id).Scan(&res); err != nil {
 		err = gerror.Wrap(err, "获取服务许可证信息，请稍后重试！")
 		return
