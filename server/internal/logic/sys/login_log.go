@@ -44,7 +44,13 @@ func init() {
 }
 
 // Model 登录日志Orm模型
+//
+// 与访问日志/服务日志同口径（P0-03）：平台超管需跨租户运维排查登录异常，
+// 故默认声明跨租户读取；平台普通成员仍收敛到 tenant_id=0，租户身份不受影响。
 func (s *sSysLoginLog) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	if len(option) == 0 {
+		option = append(option, handler.PlatformOpsOption())
+	}
 	return handler.Model(dao.SysLoginLog.Ctx(ctx), option...)
 }
 

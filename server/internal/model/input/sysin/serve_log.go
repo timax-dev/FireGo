@@ -40,6 +40,7 @@ type ServeLogListInp struct {
 
 type ServeLogListModel struct {
 	Id          int64       `json:"id"               dc:"日志ID"`
+	TenantId    int64       `json:"tenantId"         dc:"归属租户ID"`
 	TraceId     string      `json:"traceId"          dc:"链路ID"`
 	LevelFormat string      `json:"levelFormat"      dc:"日志级别"`
 	Content     string      `json:"content"          dc:"日志内容"`
