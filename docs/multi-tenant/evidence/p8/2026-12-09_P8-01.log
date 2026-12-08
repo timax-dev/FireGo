@@ -1,0 +1,42 @@
+=== P8-01 平台专属登记表收敛 evidence ===
+日期: 2026-12-09T03:56:01+08:00
+GoFrame: 	github.com/gogf/gf/v2 v2.10.7
+
+--- 1. 新增单测 ---
+=== RUN   TestIsPlatformOnlyPermission_ExistingPrefixesUnchanged
+--- PASS: TestIsPlatformOnlyPermission_ExistingPrefixesUnchanged (0.00s)
+=== RUN   TestIsPlatformOnlyPermission_TenantAllowed
+--- PASS: TestIsPlatformOnlyPermission_TenantAllowed (0.00s)
+=== RUN   TestIsPlatformOnlyMenuName
+--- PASS: TestIsPlatformOnlyMenuName (0.00s)
+=== RUN   TestPlatformOnlyModules_Registered
+--- PASS: TestPlatformOnlyModules_Registered (0.00s)
+=== RUN   TestPlatformOnlyPermissionPrefixes_BackCompat
+--- PASS: TestPlatformOnlyPermissionPrefixes_BackCompat (0.00s)
+PASS
+ok  	hotgo/internal/consts	(cached)
+
+--- 2. Gate 8-A ---
+ok  	hotgo/internal/library/hgorm	1.357s
+ok  	hotgo/internal/library/hgorm/handler	0.117s
+ok  	hotgo/internal/library/hgorm/hook	0.257s
+ok  	hotgo/internal/consts	(cached)
+
+--- 3. 既有回归 R2-4/R2-3 ---
+ok  	hotgo/internal/logic/sys	0.312s
+
+--- 4. 安全自查清单 (§6.6) ---
+[x] 测试未连接开发库：本次为纯函数测试（consts 包），无数据库访问
+[x] 执行命令带 --fresh：不适用（未运行需库测试）
+[x] 无 DROP/TRUNCATE：测试代码无任何 SQL
+[x] 写入测试事务回滚：不适用（无写入）
+[x] 生成器测试未向仓库写文件：不适用
+[x] 无真实凭据/手机号/身份证/私钥：测试仅用权限路径字符串
+[x] 日志未输出 Token/密码哈希/盐：无
+[x] 负向安全测试已验证会失败：先写测试确认 undefined 编译失败，后实现
+[x] 隔离测试同时断言可见与不可见：IsPlatformOnlyPermission 同时断言 true/false 两侧
+[x] 无 t.Skip / 注释断言 / 恒真断言
+
+--- 5. 死代码修复确认 ---
+package.go:306 由 IsPlatformOnlyPermission(r.Name) 改为 IsPlatformOnlyMenuName(r.Name)
+原因：页面菜单 name='system_tenant' 不以 "/tenant/" 开头，原判定恒为 false

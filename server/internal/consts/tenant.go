@@ -33,7 +33,42 @@ var TenantStatusOptions = []*model.Option{
 // 租户ID字段名复用 consts.TenantId（见 debris.go）
 const PlatformTenantId int64 = 0
 
+// PlatformOnlyModule 平台专属模块登记项（单一事实来源）。
+//
+// 背景：平台专属判定此前散落在四处——前缀清单（本文件）、package.go 的
+// IsPlatformOnlyPermission(r.Name) 调用、tenant.go resolveOpenMenuIds 里硬编码的
+// "system_tenant"、以及各 logic 层手写的 RequirePlatformIdentity。
+// 其中页面级菜单判定因 name 不带 "/" 前缀，IsPlatformOnlyPermission 永远返回 false，
+// 属死代码。收敛为登记表后，开通裁剪、套餐授权校验与代码生成器共用同一份清单。
+type PlatformOnlyModule struct {
+	PermissionPrefix string   // 按钮/权限路径前缀，如 "/tenant/"
+	MenuNames        []string // 页面级菜单 name（permissions 为空），如 "system_tenant"
+	Reason           string   // 为何不得授予租户角色
+}
+
+// PlatformOnlyModules 平台专属模块登记表。
+//
+// 新增平台级模块时必须在此登记，否则：
+//   - 开通租户时该模块的目录节点会被复制给租户角色（目录权限为空，前缀匹配不到）；
+//   - 套餐授权可把该模块纳入租户套餐。
+//
+// 代码生成器在 platform/account 域构建时会查本表，缺失即拒绝生成（fail-closed）。
+var PlatformOnlyModules = []PlatformOnlyModule{
+	{PermissionPrefix: "/tenant/", MenuNames: []string{"system_tenant"}, Reason: "租户主数据平台级，租户获得即可读写全部租户"},
+	{PermissionPrefix: "/menu/", Reason: "菜单树平台统一维护，租户角色仅授权引用"},
+	{PermissionPrefix: "/cron/", Reason: "定时任务定义平台级调度元数据"},
+	{PermissionPrefix: "/cronGroup/", Reason: "定时任务分组平台级调度元数据"},
+	{PermissionPrefix: "/blacklist/", Reason: "IP/访问黑名单平台级安全配置"},
+	{PermissionPrefix: "/genCodes/", Reason: "代码生成配置平台开发工具数据"},
+	{PermissionPrefix: "/addons/", Reason: "插件安装状态平台级"},
+	{PermissionPrefix: "/serveLicense/", Reason: "服务许可证平台级"},
+	{PermissionPrefix: "/package/", Reason: "套餐档案平台级主数据"},
+}
+
 // PlatformOnlyPermissionPrefixes 平台专属权限前缀（租户角色不得获得）。
+//
+// 由 PlatformOnlyModules 派生，保持对外契约不变。请勿直接修改本变量，
+// 新增登记项请改 PlatformOnlyModules。
 //
 // 这些模块操作的是平台统一维护的共享数据（多数表不含 tenant_id，读写不受租户过滤约束），
 // 一旦授予租户角色，租户即可改动影响所有租户的配置（定时任务、黑名单、菜单、代码生成、
@@ -44,23 +79,52 @@ const PlatformTenantId int64 = 0
 //   - 逻辑层守卫 hgorm.RequirePlatformIdentity，防止菜单/casbin 被误配置后越权。
 //
 // 注意：/role、/dept、/member 等属于租户可自管的业务模块，不在此列。
-var PlatformOnlyPermissionPrefixes = []string{
-	"/tenant/",
-	"/menu/",
-	"/cron/",
-	"/cronGroup/",
-	"/blacklist/",
-	"/genCodes/",
-	"/addons/",
-	"/serveLicense/",
-	"/package/",
+var PlatformOnlyPermissionPrefixes = buildPlatformOnlyPrefixes()
+
+// buildPlatformOnlyPrefixes 从登记表派生前缀清单，保证同源。
+func buildPlatformOnlyPrefixes() []string {
+	out := make([]string, 0, len(PlatformOnlyModules))
+	for _, m := range PlatformOnlyModules {
+		if m.PermissionPrefix != "" {
+			out = append(out, m.PermissionPrefix)
+		}
+	}
+	return out
 }
 
-// IsPlatformOnlyPermission 判断权限标识是否属于平台专属模块。
+// PlatformOnlyMenuNames 平台专属页面级菜单名（permissions 为空的目录/页面节点）。
+func PlatformOnlyMenuNames() []string {
+	var out []string
+	for _, m := range PlatformOnlyModules {
+		out = append(out, m.MenuNames...)
+	}
+	return out
+}
+
+// IsPlatformOnlyPermission 判断权限标识是否属于平台专属模块（前缀匹配）。
 func IsPlatformOnlyPermission(permission string) bool {
 	for _, prefix := range PlatformOnlyPermissionPrefixes {
 		if len(permission) >= len(prefix) && permission[:len(prefix)] == prefix {
 			return true
+		}
+	}
+	return false
+}
+
+// IsPlatformOnlyMenuName 判断菜单 name 是否为平台专属页面级菜单（精确匹配）。
+//
+// 页面级菜单 permissions 为空，无法用前缀判定；必须按 name 精确匹配。
+// package.go 原用 IsPlatformOnlyPermission(r.Name) 判定此类菜单，因 name 不以
+// "/" 开头而恒为 false（死代码），本函数修复该缺陷。
+func IsPlatformOnlyMenuName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, m := range PlatformOnlyModules {
+		for _, n := range m.MenuNames {
+			if n == name {
+				return true
+			}
 		}
 	}
 	return false

@@ -299,8 +299,11 @@ func (s *sSysPackage) UpdateMenuIds(ctx context.Context, in *sysin.PackageMenuUp
 			return gerror.New("部分菜单不存在或已被删除，请刷新后重试")
 		}
 		for _, r := range rows {
-			// 页面级菜单没有 permissions，按 name 兜底判断（与开通裁剪同口径）
-			if consts.IsPlatformOnlyPermission(r.Permissions) || consts.IsPlatformOnlyPermission(r.Name) {
+			// 页面级菜单 permissions 为空，必须按 name 精确匹配。
+			// 原实现用 IsPlatformOnlyPermission(r.Name) 判定，但 name 形如
+			// "system_tenant" 不以 "/" 开头，恒为 false（死代码），故改为
+			// IsPlatformOnlyMenuName。两个判定与开通裁剪 resolveOpenMenuIds 同源。
+			if consts.IsPlatformOnlyPermission(r.Permissions) || consts.IsPlatformOnlyMenuName(r.Name) {
 				return gerror.Newf("菜单「%s」为平台专属功能，不能纳入套餐授权", r.Name)
 			}
 		}

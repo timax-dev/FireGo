@@ -584,19 +584,27 @@ func (s *sSysTenant) resolveOpenMenuIds(ctx context.Context, in *sysin.TenantOpe
 	//
 	// 不能只排除 /tenant/*：定时任务、黑名单、菜单、代码生成、插件安装、服务许可证、
 	// 套餐档案都是平台统一维护的共享数据（表无 tenant_id，读写不受租户过滤约束），
-	// 授予租户角色等于给出跨租户写权限。清单集中在 consts.PlatformOnlyPermissionPrefixes，
-	// 与逻辑层守卫 hgorm.RequirePlatformIdentity 同源，避免两处漂移。
+	// 授予租户角色等于给出跨租户写权限。清单集中在 consts.PlatformOnlyModules，
+	// 与逻辑层守卫 hgorm.RequirePlatformIdentity、套餐授权校验、代码生成器同源。
+	//
+	// 两类节点必须分别处理：
+	//   - 按钮/页面：permissions 以 "/" 开头的权限路径，按前缀 LIKE 命中；
+	//   - 目录/无权限菜单：permissions 为空、只有 name，按登记表 MenuNames 精确匹配。
+	// 只做前缀匹配会让目录节点漏网，租户侧残留空目录。
 	menuCols := dao.AdminMenu.Columns()
 	mod := handler.Model(dao.AdminMenu.Ctx(ctx)).Fields(menuCols.Id)
+	menuNames := consts.PlatformOnlyMenuNames()
 	conds := make([]string, 0, len(consts.PlatformOnlyPermissionPrefixes)+1)
-	args := make([]any, 0, len(consts.PlatformOnlyPermissionPrefixes))
+	args := make([]any, 0, len(consts.PlatformOnlyPermissionPrefixes)+1)
 	for _, prefix := range consts.PlatformOnlyPermissionPrefixes {
 		conds = append(conds, menuCols.Permissions+" LIKE ?")
 		args = append(args, prefix+"%")
 	}
-	// 页面级菜单用 name 标识（如 system_tenant），无 permissions，单独匹配。
-	conds = append(conds, menuCols.Name+" IN (?)")
-	args = append(args, []string{"system_tenant"})
+	// 页面级菜单用 name 标识（如 system_tenant），无 permissions，按登记表精确匹配。
+	if len(menuNames) > 0 {
+		conds = append(conds, menuCols.Name+" IN (?)")
+		args = append(args, menuNames)
+	}
 	blocked, err := mod.Where(gstr.Join(conds, " OR "), args...).Array()
 	if err != nil {
 		return nil, gerror.Wrap(err, consts.ErrorORM)

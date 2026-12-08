@@ -1,0 +1,122 @@
+// Package consts
+// @Link  https://github.com/bufanyun/hotgo
+// @Copyright  Copyright (c) 2024 HotGo CLI
+// @Author  Ms <133814250@qq.com>
+// @License  https://github.com/bufanyun/hotgo/blob/master/LICENSE
+package consts_test
+
+import (
+	"testing"
+
+	"hotgo/internal/consts"
+)
+
+// TestIsPlatformOnlyPermission_ExistingPrefixesUnchanged 锁定既有 9 个前缀行为不变。
+// 收敛为登记表后，前缀匹配语义必须与原实现逐项一致，否则会改变全平台授权边界。
+func TestIsPlatformOnlyPermission_ExistingPrefixesUnchanged(t *testing.T) {
+	// 既有 9 个前缀各取一个典型权限串
+	cases := []struct {
+		permission string
+		want       bool
+	}{
+		{"/tenant/list", true},
+		{"/menu/edit", true},
+		{"/cron/edit", true},
+		{"/cronGroup/edit", true},
+		{"/blacklist/edit", true},
+		{"/genCodes/edit", true},
+		{"/addons/install", true},
+		{"/serveLicense/edit", true},
+		{"/package/edit", true},
+	}
+	for _, c := range cases {
+		if got := consts.IsPlatformOnlyPermission(c.permission); got != c.want {
+			t.Errorf("IsPlatformOnlyPermission(%q) = %v, want %v", c.permission, got, c.want)
+		}
+	}
+}
+
+// TestIsPlatformOnlyPermission_TenantAllowed 租户可自管模块不得被判为平台专属。
+func TestIsPlatformOnlyPermission_TenantAllowed(t *testing.T) {
+	cases := []string{
+		"/member/edit", "/role/edit", "/dept/edit", "/notice/edit", "/attachment/list", "/dictData/edit",
+	}
+	for _, p := range cases {
+		if consts.IsPlatformOnlyPermission(p) {
+			t.Errorf("IsPlatformOnlyPermission(%q) = true, want false（租户可自管）", p)
+		}
+	}
+}
+
+// TestIsPlatformOnlyMenuName 页面级菜单（permissions 为空）按 name 精确匹配。
+//
+// 背景：package.go 原先用 IsPlatformOnlyPermission(r.Name) 判定页面级菜单，
+// 但页面菜单 name='system_tenant' 不以 "/tenant/" 开头，永远返回 false（死代码）。
+// 本用例锁定修复：必须用 name 精确匹配能力。
+func TestIsPlatformOnlyMenuName(t *testing.T) {
+	cases := []struct {
+		name string
+		want bool
+	}{
+		{"system_tenant", true},        // 页面级菜单
+		{"/tenant/list", false},        // 按钮存的是权限路径，不是菜单名
+		{"hotgo_index", false},         // 普通租户业务菜单
+		{"", false},                    // 空值
+		{"system_tenant_extra", false}, // 精确匹配，不做前缀匹配
+	}
+	for _, c := range cases {
+		if got := consts.IsPlatformOnlyMenuName(c.name); got != c.want {
+			t.Errorf("IsPlatformOnlyMenuName(%q) = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// TestPlatformOnlyModules_Registered 登记表必须覆盖既有 9 个前缀与 system_tenant 菜单名。
+func TestPlatformOnlyModules_Registered(t *testing.T) {
+	prefixes := []string{
+		"/tenant/", "/menu/", "/cron/", "/cronGroup/", "/blacklist/",
+		"/genCodes/", "/addons/", "/serveLicense/", "/package/",
+	}
+	for _, p := range prefixes {
+		found := false
+		for _, m := range consts.PlatformOnlyModules {
+			if m.PermissionPrefix == p {
+				found = true
+				if m.Reason == "" {
+					t.Errorf("登记项 %q 缺少 Reason 说明", p)
+				}
+				break
+			}
+		}
+		if !found {
+			t.Errorf("登记表缺少既有前缀 %q，收敛不完整", p)
+		}
+	}
+
+	foundTenant := false
+	for _, m := range consts.PlatformOnlyModules {
+		for _, n := range m.MenuNames {
+			if n == "system_tenant" {
+				foundTenant = true
+			}
+		}
+	}
+	if !foundTenant {
+		t.Error("登记表缺少页面级菜单名 system_tenant")
+	}
+}
+
+// TestPlatformOnlyPermissionPrefixes_BackCompat 兼容导出变量与登记表同源。
+// 该变量是对外契约（可能被插件引用），收敛后必须仍能反映全部前缀。
+func TestPlatformOnlyPermissionPrefixes_BackCompat(t *testing.T) {
+	var fromRegistry int
+	for _, m := range consts.PlatformOnlyModules {
+		if m.PermissionPrefix != "" {
+			fromRegistry++
+		}
+	}
+	if len(consts.PlatformOnlyPermissionPrefixes) != fromRegistry {
+		t.Errorf("PlatformOnlyPermissionPrefixes 长度 %d 与登记表前缀数 %d 不一致（必须同源）",
+			len(consts.PlatformOnlyPermissionPrefixes), fromRegistry)
+	}
+}
