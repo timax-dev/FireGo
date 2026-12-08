@@ -2,11 +2,18 @@
   "name": "firego",
   "type": "module",
   "version": "1.0.0",
+  "description": "FireGo 管理系统（火狗）— 基于 HotGo v2 二次开发的企业级全栈后台框架",
   "author": {
-    "name": "MengShuai",
-    "email": "133814250@qq.com",
-    "url": "https://github.com/bufanyun/hotgo"
+    "name": "timax",
+    "url": "https://github.com/timax-dev"
   },
+  "contributors": [
+    {
+      "name": "MengShuai",
+      "email": "133814250@qq.com",
+      "url": "https://github.com/bufanyun/hotgo"
+    }
+  ],
   "private": true,
   "scripts": {
     "bootstrap": "pnpm install",
@@ -158,13 +165,13 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bufanyun/hotgo.git"
+    "url": "git+https://github.com/timax-dev/FireGo.git"
   },
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/bufanyun/hotgo/issues"
+    "url": "https://github.com/timax-dev/FireGo/issues"
   },
-  "homepage": "https://github.com/bufanyun/hotgo",
+  "homepage": "https://github.com/timax-dev/FireGo",
   "engines": {
     "node": ">=16"
   }
