@@ -21,12 +21,57 @@ const whitePathList = [LOGIN_PATH]; // no redirect whitelist
  * 故代管态同样放行（与前端实施方案 §3.1 一致），否则代管中无法退出或切换其他租户。
  * 返回 true 表示已拦截并接管导航。
  */
-function blockPlatformOnlyRoute(to, userStore, next): boolean {
+function blockPlatformOnlyRoute(to, userStore, next, router: Router, asyncRouteStore): boolean {
   if (!to.meta?.platformOnly) return false;
   if (userStore.isPlatformView || userStore.isImpersonating) return false;
   window['$message']?.warning('该功能仅平台管理员可用');
-  next({ path: PageEnum.BASE_HOME, replace: true });
+  const fallback = resolveFirstAccessiblePath(router, asyncRouteStore) || PageEnum.BASE_HOME;
+  next({ path: fallback, replace: true });
   return true;
+}
+
+/**
+ * 解析登录后的默认落地页。
+ *
+ * 不能硬编码 /dashboard：菜单由「套餐功能授权」决定，租户套餐里可能不含
+ * Dashboard（例如只授了系统设置/配置管理/字典管理），此时 /dashboard 不在
+ * 动态路由表里，落到 404。这里按当前账号实际可访问的菜单取第一个叶子路由。
+ *
+ * 返回 null 表示找不到（例如该账号完全没有任何菜单），由调用方保留原目标。
+ */
+function resolveFirstAccessiblePath(router: Router, asyncRouteStore): string | null {
+  const menus: any[] = (asyncRouteStore.getMenus as any) || [];
+
+  // 深度优先取第一个「有 path 且不是纯目录」的节点
+  const walk = (nodes: any[]): string | null => {
+    for (const node of nodes) {
+      if (node?.children?.length) {
+        const found = walk(node.children);
+        if (found) return found;
+      }
+      const path = node?.path;
+      // 过滤外链、iframe、以及没有实际组件的目录节点
+      if (!path || /^https?:/.test(path) || path === '/') continue;
+      if (node?.meta?.hidden) continue;
+      const resolved = router.resolve(path);
+      // 能解析到真实路由（不是 ErrorPage）才算数
+      if (resolved && resolved.matched.length > 0 && resolved.name !== PageEnum.ERROR_PAGE_NAME) {
+        return path;
+      }
+    }
+    return null;
+  };
+
+  return walk(menus);
+}
+
+/**
+ * 目标路径是否已不再可访问（不在动态路由表里 / 解析到 404）。
+ */
+function isPathAccessible(router: Router, path: string): boolean {
+  const resolved = router.resolve(path);
+  if (!resolved || resolved.matched.length === 0) return false;
+  return resolved.name !== PageEnum.ERROR_PAGE_NAME;
 }
 
 export function createRouterGuards(router: Router) {
@@ -74,7 +119,7 @@ export function createRouterGuards(router: Router) {
 
     if (asyncRouteStore.getIsDynamicAddedRoute) {
       // 身份已在首次加载时解析完毕，此处可直接判定
-      if (blockPlatformOnlyRoute(to, userStore, next)) {
+      if (blockPlatformOnlyRoute(to, userStore, next, router, asyncRouteStore)) {
         Loading && Loading.finish();
         return;
       }
@@ -117,10 +162,22 @@ export function createRouterGuards(router: Router) {
     asyncRouteStore.setDynamicAddedRoute(true);
 
     // 首次加载：身份与路由刚就绪，需重新解析目标路由的 meta 后再判定
-    const resolved = router.resolve(nextData.path || redirect);
-    if (blockPlatformOnlyRoute(resolved, userStore, next)) {
+    const targetPath = nextData.path || redirect;
+    const resolved = router.resolve(targetPath);
+    if (blockPlatformOnlyRoute(resolved, userStore, next, router, asyncRouteStore)) {
       Loading && Loading.finish();
       return;
+    }
+
+    // 落地页兜底：目标不可访问时（典型是 / 与 /dashboard 不在该账号菜单里），
+    // 跳到该账号实际可访问的第一个菜单。否则租户会被套餐授权收窄后直接吃 404。
+    if (!isPathAccessible(router, targetPath)) {
+      const fallback = resolveFirstAccessiblePath(router, asyncRouteStore);
+      if (fallback && fallback !== targetPath) {
+        next({ path: fallback, replace: true });
+        Loading && Loading.finish();
+        return;
+      }
     }
 
     next(nextData);

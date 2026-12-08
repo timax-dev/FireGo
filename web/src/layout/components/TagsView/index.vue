@@ -239,9 +239,19 @@
       let cacheRoutes: RouteItem[] = [];
       const simpleRoute = getSimpleRoute(route);
       try {
-        const routesStr = storage.get(TABS_ROUTES) as string | null | undefined;
-        cacheRoutes = routesStr ? JSON.parse(routesStr) : [simpleRoute];
-      } catch (e) {
+        // storage.get 已做过一次 JSON.parse：写入侧存的是 JSON 字符串，
+        // 因此这里拿到的是「字符串」，需要再解析成数组。
+        // 兼容两种形态，避免历史数据（对象/数组）导致 map 不是函数。
+        const cached: any = storage.get(TABS_ROUTES);
+        if (Array.isArray(cached)) {
+          cacheRoutes = cached;
+        } else if (typeof cached === 'string' && cached) {
+          const parsed = JSON.parse(cached);
+          cacheRoutes = Array.isArray(parsed) ? parsed : [simpleRoute];
+        } else {
+          cacheRoutes = [simpleRoute];
+        }
+      } catch {
         cacheRoutes = [simpleRoute];
       }
 
@@ -255,8 +265,28 @@
         }
       });
 
-      // 初始化标签页
-      tabsViewStore.initTabs(cacheRoutes);
+      // 过滤掉当前账号已无权访问的标签。
+      //
+      // TABS_ROUTES 存在 localStorage，换账号登录（平台超管 → 子租户）后仍会带出
+      // 上一个账号的标签页，点开即 403/404，且泄露了对方可见的功能名。
+      //
+      // 判据用「动态菜单树里是否存在该路径」而不是 router.resolve：
+      // resolve 对未注册路径会命中 404 通配路由（matched 非空），无法区分；
+      // 而 getMenus 才是本账号实际被授权的菜单集合（由套餐授权决定）。
+      const allowedPaths = new Set<string>();
+      const collectPaths = (nodes) => {
+        (nodes || []).forEach((node) => {
+          if (node?.path) allowedPaths.add(node.path);
+          if (node?.children?.length) collectPaths(node.children);
+        });
+      };
+      collectPaths(asyncRouteStore.getMenus);
+      const accessibleRoutes = cacheRoutes.filter((item) => allowedPaths.has(item.path));
+      // 兜底：全被裁掉时至少保留当前页，避免出现空标签栏
+      tabsViewStore.initTabs(accessibleRoutes.length ? accessibleRoutes : [simpleRoute]);
+      // 同步回存储，避免旧账号的残留标签反复出现。
+      // 与下方 watch 的写入格式保持一致（JSON 字符串）。
+      storage.set(TABS_ROUTES, JSON.stringify(tabsViewStore.tabsList));
 
       //监听滚动条
       function onScroll(e) {
