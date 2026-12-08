@@ -24,6 +24,8 @@
 		<a href="https://github.com/bufanyun/hotgo/blob/v2.0/LICENSE" target="_blank">
 		    <img src="https://img.shields.io/badge/license-MIT-success" alt="license">
 		</a>
+		<img src="https://img.shields.io/badge/version-v2.20.1-orange" alt="version">
+		<img src="https://img.shields.io/badge/multi--tenant-C%20architecture-purple" alt="multi-tenant">
 	</p>
 </div>
 
@@ -32,15 +34,53 @@
 - 基于 GoFrame2 + Vue3 + NaiveUI + uniapp 的企业级全栈框架，为二次开发而生。
 - 前端采用 Naive-Ui-Admin、Vue、Naive UI、uniapp。
 - 企业级 AI 赋能基础开发平台，内置 AI 开发规范，适配主流 AI 开发工具，实现人机协同开发，大幅提升开发效率。
+- **本分支重点：多租户（SaaS）能力与「全局账号 + 租户成员关系」C 架构**（详见下文「多租户能力」与 [多租户文档](docs/multi-tenant/README.md)）。
+
+## 版本
+
+| 项 | 值 |
+|---|---|
+| 当前版本 | `v2.20.1`（后端 `consts.VersionApp`、前端 `package.json`） |
+| 变更记录 | [更新历史](docs/guide-zh-CN/start-update-log.md) |
+
+## 多租户能力
+
+本分支在 HotGo 之上完成了多租户隔离加固与「全局账号 + 租户成员关系」C 架构落地，默认启用：
+
+| 能力 | 说明 |
+|---|---|
+| 行级隔离 | 共享库 + `tenant_id`，ORM 统一入口自动过滤；显式 `SystemScope`（platform/tenant/specified/all/account），无身份查询 fail-closed |
+| 共享表白名单 | 未登记且无 `tenant_id` 的表对身份请求拒绝，避免漏加字段即跨租户可读 |
+| 平台边界 | 平台身份默认只读 `tenant_id=0`；跨租户运维需显式作用域 + 超管 + 审计 |
+| 只读代管 | 平台超管可代管租户查看；代管态写请求统一拒绝 |
+| 全局账号 | `hg_admin_account` 账号权威登录，一个账号可加入多个租户；同一手机号只属于一个账号 |
+| 登录与会话 | 登录选租户（`selectionToken` 挑战）、会话内切换租户、Token 版本（`auth_version`/`session_version`）失效 |
+| 邀请与开通 | 两阶段开通 + 邀请状态机（pending/accepted/cancelled/expired），P3 起不可回退到旧登录模式 |
+| 成员管理 | 成员列表 Join 账号、软删/恢复、账号与成员权限拆分 |
+| 集群一致性 | 集群强制 Redis 共享缓存；Pub/Sub 自动重连 + 全量兜底；迁移 checksum 不一致中止启动 |
+
+> 设计与分期计划见 [docs/multi-tenant/](docs/multi-tenant/README.md)：[设计规范](docs/multi-tenant/01-design.md) · [安装与部署](docs/multi-tenant/02-deployment.md) · [运维手册](docs/multi-tenant/03-operations.md) · [C 架构](docs/multi-tenant/04-global-account-membership.md) · [Goal 执行计划](docs/multi-tenant/05-goal-plan.md)。
+
+### 多租户回归与上线
+
+```bash
+# 全量多租户回归（独立全新种子库，不影响开发库）
+bash scripts/test-tenant.sh --fresh
+
+# 上线门禁脚本（备份/冒烟/回滚演练）
+bash scripts/backup-db.sh          # P7-01 数据库备份
+bash scripts/smoke-tenant.sh       # P7-04 真实 HTTP 冒烟
+bash scripts/rollback-drill.sh     # P7-05 回滚演练
+```
 
 ## 演示地址
 
 - [https://hotgo.facms.cn/admin](https://hotgo.facms.cn/admin)
-  > 账号：admin 密码：123456
+  > 演示站点为上游开源项目所有，账号口令请以上游说明为准；本地部署的种子账号初始口令见 [安装部署文档](docs/multi-tenant/02-deployment.md)（**上线前必须改为强口令**）。
 
 ### 使用文档
 
-[安装文档](docs/guide-zh-CN/start-installation.md) · [本地文档](docs/guide-zh-CN/README.md) · [更新历史](docs/guide-zh-CN/start-update-log.md) · [常见问题](docs/guide-zh-CN/start-issue.md)
+[安装文档](docs/guide-zh-CN/start-installation.md) · [本地文档](docs/guide-zh-CN/README.md) · [更新历史](docs/guide-zh-CN/start-update-log.md) · [常见问题](docs/guide-zh-CN/start-issue.md) · [多租户文档](docs/multi-tenant/README.md)
 
 ## 特征
 
@@ -77,6 +117,7 @@
 21. 通知公告：采用WebSocket实时推送在线用户最新通知、公告、私信消息。
 22. 地区编码：整合国内通用省市区编码，运用于项目于一身，支持动态省市区选项。
 23. 常用工具：集成常用的工具包和命令行工具，可以快速开发自定义命令行，多种启动入口。
+24. **多租户（SaaS）**：行级隔离 + 共享表白名单 + 系统作用域；「全局账号 + 租户成员关系」C 架构，一个账号加入多个租户、登录选租户与会话内切换、邀请/两阶段开通、平台只读代管、跨租户审计、租户维度统计。详见 [多租户文档](docs/multi-tenant/README.md)。
 
 > HotGo开源以来得到了大家的很多支持，本项目初衷只为互相学习交流，没有任何盈利性目的！欢迎为HotGo贡献代码或提供建议！
 
