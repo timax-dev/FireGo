@@ -49,7 +49,7 @@ func TestP1RollbackLogin(t *testing.T) {
 		c.check("RB01 回滚守卫放行 member（P1/P2 可回滚）", authmode.AssertCanUseMode(ctx, authmode.ModelMember) == nil, "")
 	}
 
-	// 2) 旧登录定位：按 username 查成员（种子 ameng，密码 123456）
+	// 2) 旧登录定位：按 username 查成员（种子 ameng，默认口令 admin@123）
 	var mb *entity.AdminMember
 	if err := g.DB().Model("hg_admin_member").Ctx(ctx).Where("username", "ameng").Scan(&mb); err != nil || mb == nil {
 		t.Fatalf("旧登录定位成员失败: %+v", err)
@@ -57,7 +57,7 @@ func TestP1RollbackLogin(t *testing.T) {
 	c.check("RB03 旧登录按用户名定位成员成功", mb.Id == 8, fmt.Sprintf("id=%d", mb.Id))
 
 	// 3) 旧登录口令校验：compare md5(password+salt)，与 simple.CheckPassword 同口径
-	expect := gmd5.MustEncryptString("123456" + mb.Salt)
+	expect := gmd5.MustEncryptString("admin@123" + mb.Salt)
 	c.check("RB04 旧登录口令(salt+md5)校验通过", expect == mb.PasswordHash,
 		fmt.Sprintf("hash-ok=%v", expect == mb.PasswordHash))
 	c.check("RB05 错误口令被拒", gmd5.MustEncryptString("wrong"+mb.Salt) != mb.PasswordHash, "")

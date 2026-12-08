@@ -42,6 +42,10 @@ psql -U postgres -d hotgo -v ON_ERROR_STOP=1 -f server/storage/data/hotgo-pg.sql
 
 仍建议启动一次新版本服务端，建立 `hg_sys_migration` 版本基线，便于后续增量升级。
 
+> **种子账号初始口令**：`admin`/`test`/`ameng`/`abai`/`asong`/`test_finance`/`user123` 等种子成员
+> 初始口令统一为 **`admin@123`**（盐值各自独立）。**生产上线前必须逐个改为强口令**，
+> 且不得与任何演示/文档公开的值相同。
+
 ### 2.2 配置
 
 复制 `server/manifest/config/config.example.yaml` 为 `config.yaml`（该文件不入库），至少确认：
