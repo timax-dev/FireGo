@@ -17,8 +17,8 @@ import (
 	"github.com/gorilla/websocket"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/location"
+	"hotgo/internal/library/token"
 	"hotgo/internal/model"
-	"github.com/gogf/gf/v2/text/gstr"
 	"runtime/debug"
 )
 
@@ -70,7 +70,12 @@ func NewClient(r *ghttp.Request, socket *websocket.Conn, firstTime uint64) (clie
 		User:          contexts.GetUser(r.Context()),
 		IP:            location.GetClientIp(r),
 		UserAgent:     r.UserAgent(),
-		TokenHeader:   gstr.Trim(gstr.Replace(r.Header.Get("Authorization"), "Bearer ", "")),
+		// 浏览器无法给 WebSocket 握手设置自定义 Header，前端把令牌放在 URL 查询参数
+		// （wsAddr?authorization=xxx）。这里必须用 token.GetAuthorization 统一取，
+		// 它兼容「Header 优先、缺失回退 query」并去掉 Bearer 前缀；
+		// 若只读 Header，TokenHeader 恒为空，P2-05 的会话校验会把每条 admin 消息
+		// 都判为「登录会话已失效」（服务监控等依赖 WS 的页面即全局不可用）。
+		TokenHeader:   token.GetAuthorization(r),
 	}
 	return
 }
