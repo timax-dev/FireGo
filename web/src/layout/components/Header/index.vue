@@ -635,6 +635,12 @@
     &-left {
       display: flex;
       align-items: center;
+      // 顶栏菜单（horizontal / horizontal-mix）需要把剩余空间让给菜单，
+      // 这样 Naive UI 的 responsive 折叠（「···」溢出项）才能按真实可用宽度计算。
+      // 缺 min-width:0 时 flex 子项不会收缩到内容宽度以下，菜单会把右侧操作区挤出屏幕。
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
 
       .logo {
         display: flex;

@@ -9,6 +9,7 @@
     :indent="24"
     :expanded-keys="openKeys"
     :value="getSelectedKeys"
+    :responsive="mode === 'horizontal'"
     @update:value="clickMenuItem"
     @update:expanded-keys="menuExpanded"
   />

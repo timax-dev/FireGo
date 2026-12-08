@@ -147,12 +147,11 @@
         </div>
         <n-divider title-placement="center">界面功能</n-divider>
 
-        <div class="drawer-setting-item" v-if="settingStore.navMode === 'horizontal-mix'">
-          <div class="drawer-setting-item-title"> 分割菜单 </div>
-          <div class="drawer-setting-item-action">
-            <n-switch v-model:value="settingStore.menuSetting.mixMenu" />
-          </div>
-        </div>
+        <!--
+          「分割菜单」开关已移除：mixMenu 是「顶部菜单混合模式」的定义性特征，
+          不是可选配置。它一旦关闭，混合模式就退化为普通单栏布局（与左侧菜单模式
+          完全一样），所以现在由 navMode 派生，不再暴露给用户切换。
+        -->
 
         <div class="drawer-setting-item" v-if="settingStore.navMode !== 'double-column'">
           <div class="drawer-setting-item-title"> 固定顶栏 </div>

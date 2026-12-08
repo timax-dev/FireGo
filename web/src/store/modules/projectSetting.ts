@@ -43,7 +43,6 @@ interface PersistedProjectSetting {
   isPageAnimate?: boolean;
   pageAnimateType?: string;
   headerSetting?: { fixed?: boolean; isReload?: boolean };
-  menuSetting?: { mixMenu?: boolean };
   multiTabsSetting?: { show?: boolean; fixed?: boolean };
   crumbsSetting?: { show?: boolean; showIcon?: boolean };
 }
@@ -73,10 +72,6 @@ function readPersisted(): PersistedProjectSetting {
     if (isBool(h.isReload)) v.isReload = h.isReload;
     if (Object.keys(v).length) out.headerSetting = v;
   }
-  const m = raw.menuSetting;
-  if (m && typeof m === 'object' && isBool(m.mixMenu)) {
-    out.menuSetting = { mixMenu: m.mixMenu };
-  }
   const t = raw.multiTabsSetting;
   if (t && typeof t === 'object') {
     const v: PersistedProjectSetting['multiTabsSetting'] = {};
@@ -99,13 +94,17 @@ const persisted = readPersisted();
 // buildInitialState 以 settings/projectSetting.ts 为基线，用已保存的偏好覆盖。
 // 只做浅层字段合并：嵌套对象按「默认值 + 已存偏好」逐项展开，避免缺字段变成 undefined。
 function buildInitialState(): ProjectSettingState {
+  const mode = persisted.navMode ?? navMode;
   return {
-    navMode: persisted.navMode ?? navMode,
+    navMode: mode,
     navTheme: persisted.navTheme ?? navTheme,
     isMobile,
     headerSetting: { ...headerSetting, ...(persisted.headerSetting ?? {}) },
     showFooter: persisted.showFooter ?? showFooter,
-    menuSetting: { ...menuSetting, ...(persisted.menuSetting ?? {}) },
+    // mixMenu 不是独立配置，而是由 navMode 派生：只有「顶部菜单混合模式」需要分割菜单，
+    // 其余模式一律关闭。若允许它独立持久化，用户把它关掉后混合模式会退化成单栏，
+    // 看起来与「左侧菜单模式」完全一样（这正是本次要修的 bug）。
+    menuSetting: { ...menuSetting, mixMenu: mode === 'horizontal-mix' },
     multiTabsSetting: { ...multiTabsSetting, ...(persisted.multiTabsSetting ?? {}) },
     crumbsSetting: { ...crumbsSetting, ...(persisted.crumbsSetting ?? {}) },
     permissionMode,
@@ -179,12 +178,17 @@ export const useProjectSettingStore = defineStore({
     setIsMobile(value: boolean): void {
       this.isMobile = value;
     },
-    // 切换导航模式；双栏下分割菜单不可用，故一并关闭。
-    // 注意：不改 headerSetting.fixed —— 双栏的「固定顶栏」由 getHeaderSetting getter
-    // 强制为 false，无需（也不应）覆写真实配置，否则切回顶部菜单模式时顶栏会一直不固定。
+    // 切换导航模式。
+    //
+    // 只有「离开 horizontal-mix」时才需要关掉 mixMenu：mixMenu 只对混合模式有意义，
+    // 留着会让其他模式的分支判断带上无关状态。而进入 horizontal-mix 时必须主动打开它——
+    // 混合模式的「顶栏一级 + 左侧二级」整套渲染都挂在 mixMenu=true 上，
+    // 若在这里无条件置 false，混合模式会退化成和左侧菜单模式完全一样的单栏布局。
+    // 不改 headerSetting.fixed：双栏的「固定顶栏=false」由 getHeaderSetting getter 派生，
+    // 写真实配置会让切回顶部菜单模式后顶栏永久不固定。
     setNavMode(mode: string): void {
       this.navMode = mode;
-      this.menuSetting.mixMenu = false;
+      this.menuSetting.mixMenu = mode === 'horizontal-mix';
     },
     // 回填已保存的项目配置
     setAllSettings(ps: ProjectSettingState): void {
@@ -194,9 +198,7 @@ export const useProjectSettingStore = defineStore({
       this.headerSetting = ps.headerSetting;
       this.showFooter = ps.showFooter;
       this.menuSetting = ps.menuSetting;
-      if (this.navMode === 'double-column') {
-        this.menuSetting.mixMenu = false;
-      }
+      this.menuSetting.mixMenu = this.navMode === 'horizontal-mix';
       this.multiTabsSetting = ps.multiTabsSetting;
       this.crumbsSetting = ps.crumbsSetting;
       this.permissionMode = ps.permissionMode;
@@ -234,7 +236,6 @@ export function bindProjectThemePersistence() {
       isPageAnimate: s.isPageAnimate,
       pageAnimateType: s.pageAnimateType,
       headerSetting: { fixed: s.headerSetting.fixed, isReload: s.headerSetting.isReload },
-      menuSetting: { mixMenu: s.menuSetting.mixMenu },
       multiTabsSetting: { show: s.multiTabsSetting.show, fixed: s.multiTabsSetting.fixed },
       crumbsSetting: { show: s.crumbsSetting.show, showIcon: s.crumbsSetting.showIcon },
     };
