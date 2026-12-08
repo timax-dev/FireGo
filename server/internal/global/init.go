@@ -21,7 +21,9 @@ import (
 	"github.com/gogf/gf/v2/util/gmode"
 	"hotgo/internal/consts"
 	"hotgo/internal/library/cache"
+	"hotgo/internal/library/authmode"
 	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/migrate"
 	"hotgo/internal/library/queue"
 	"hotgo/internal/model/entity"
@@ -68,8 +70,38 @@ func Init(ctx context.Context) {
 	// 加载超管数据
 	service.AdminMember().LoadSuperAdmin(ctx)
 
+	// P0-11：多租户部署启动校验——自助注册必须关闭，否则会出现无归属（平台）账号。
+	ValidateRegisterSwitch(ctx)
+
+	// P1-05：账号模型回滚守卫——多成员/P3 schema 存在时禁止 member 模式静默启动。
+	if err := authmode.AssertCurrent(ctx); err != nil {
+		g.Log().Fatalf(ctx, "账号模型回滚守卫失败，已中止启动：%+v", err)
+		return
+	}
+
 	// 订阅集群同步
 	SubscribeClusterSync(ctx)
+}
+
+// ValidateRegisterSwitch 多租户环境启动校验（P0-11）。
+//
+// 多租户部署（multiTenant.enable=true）下，如果把 basicRegisterSwitch 打开，
+// 自助注册会创建无租户归属的账号（落 tenant_id=0），并与「邀请加入租户」的目标
+// 架构冲突。此处记录明确告警提示运维关闭；即便运维忽略，运行时 Register 也会拒绝。
+func ValidateRegisterSwitch(ctx context.Context) {
+	if !hgorm.GetTenantConfig(ctx).Enable {
+		return
+	}
+	conf, err := service.SysConfig().GetLogin(ctx)
+	if err != nil {
+		g.Log().Warningf(ctx, "启动校验：读取登录配置失败，跳过注册开关检查 err:%v", err)
+		return
+	}
+	if conf != nil && conf.RegisterSwitch == 1 {
+		g.Log().Warning(ctx,
+			"启动校验：多租户部署已开启自助注册(basicRegisterSwitch=1)，该入口在运行时会被拒绝；"+
+				"请到「系统设置-登录配置」关闭注册，避免误导用户")
+	}
 }
 
 type serveLogWriteCtxKey struct{}

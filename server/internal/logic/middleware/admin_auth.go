@@ -6,6 +6,8 @@
 package middleware
 
 import (
+	"net/http"
+
 	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
@@ -54,6 +56,20 @@ func (s *sMiddleware) AdminAuth(r *ghttp.Request) {
 	// 此处的 view_tenant_id 才是本次请求实际生效的代管目标。
 	if contexts.GetViewTenantId(ctx) > 0 {
 		s.traceTenant(r, "middleware.view_tenant")
+	}
+
+	// P0-04 只读代管写守卫（HTTP 层纵深防御）：代管态禁止所有写方法。
+	// ORM 层 SaveTenant 已按身份拒绝写入，此处再加一道，覆盖未走统一入口的写路径，
+	// 并给出更明确的错误。GET/HEAD/OPTIONS（含导出）不受影响。
+	switch r.Method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		if contexts.IsImpersonating(ctx) {
+			g.Log().Warningf(ctx, "AdminAuth 代管态写请求被拒 method:%v path:%v memberId:%v viewTenantId:%v",
+				r.Method, path, contexts.GetUserId(ctx), contexts.GetViewTenantId(ctx))
+			response.JsonExit(r, gcode.CodeSecurityReason.Code(),
+				"代管租户为只读模式，禁止写入；如需代租户操作请联系平台管理员")
+			return
+		}
 	}
 
 	// 不需要验证权限的路由地址

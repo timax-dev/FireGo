@@ -37,6 +37,7 @@ type AdminOauthColumns struct {
 	CreatedAt    string // 创建时间
 	UpdatedAt    string // 修改时间
 	TenantId     string // 租户ID，0为平台
+	AccountId    string // 所属全局账号ID
 }
 
 // adminOauthColumns holds the columns for the table hg_admin_oauth.
@@ -57,6 +58,7 @@ var adminOauthColumns = AdminOauthColumns{
 	CreatedAt:    "created_at",
 	UpdatedAt:    "updated_at",
 	TenantId:     "tenant_id",
+	AccountId:    "account_id",
 }
 
 // NewAdminOauthDao creates and returns a new DAO object for table data access.

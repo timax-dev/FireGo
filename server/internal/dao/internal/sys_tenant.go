@@ -32,7 +32,8 @@ type SysTenantColumns struct {
 	Remark    string // 备注
 	CreatedAt string // 创建时间
 	UpdatedAt string // 更新时间
-	DeletedAt string // 软删除时间，NULL 表示未删除
+	DeletedAt          string // 软删除时间，NULL 表示未删除
+	ProvisioningStatus string // 开通状态
 }
 
 // sysTenantColumns holds the columns for the table hg_sys_tenant.
@@ -48,7 +49,8 @@ var sysTenantColumns = SysTenantColumns{
 	Remark:    "remark",
 	CreatedAt: "created_at",
 	UpdatedAt: "updated_at",
-	DeletedAt: "deleted_at",
+	DeletedAt:          "deleted_at",
+	ProvisioningStatus: "provisioning_status",
 }
 
 // NewSysTenantDao creates and returns a new DAO object for table data access.

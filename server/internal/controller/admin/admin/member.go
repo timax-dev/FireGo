@@ -143,3 +143,9 @@ func (c *cMember) AddIntegral(ctx context.Context, req *member.AddIntegralReq) (
 	err = service.AdminMember().AddIntegral(ctx, &req.MemberAddIntegralInp)
 	return
 }
+
+// Restore 恢复成员关系（P5-02）
+func (c *cMember) Restore(ctx context.Context, req *member.RestoreReq) (res *member.RestoreRes, err error) {
+	err = service.AdminMember().Restore(ctx, &req.MemberRestoreInp)
+	return
+}

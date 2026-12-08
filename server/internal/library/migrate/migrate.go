@@ -101,12 +101,11 @@ func Run(ctx context.Context) error {
 	var done int
 	for _, f := range files {
 		if checksum, ok := applied[f.name]; ok {
-			// 脚本内容变更不自动重跑：重跑已应用的结构迁移可能覆盖生产数据。
-			// 此处仅告警，由维护者显式处理（新增一份增量脚本才是正确做法）。
-			if checksum != f.checksum {
-				g.Log().Warningf(ctx,
-					"数据库迁移：%s 已应用但内容已变更(记录 %s / 当前 %s)，不自动重跑；如需变更请新增增量脚本",
-					f.name, checksum, f.checksum)
+			// P0-09：已应用的脚本内容变更即中止启动。
+			// 编辑已发布脚本会让「库里已执行的结构」与「脚本声明」永久漂移，静默继续会掩盖
+			// 真实差异（例如生产缺少新加的列），排查成本极高。正确做法是新增增量脚本。
+			if err = verifyChecksum(f, checksum); err != nil {
+				return err
 			}
 			continue
 		}
@@ -378,4 +377,18 @@ func isCommentOnly(s string) bool {
 		return false
 	}
 	return true
+}
+
+// verifyChecksum 校验已应用脚本的 checksum（P0-09）。
+//
+// 抽成独立函数便于单测：不依赖数据库即可验证「不一致必须中止」的语义。
+// recordChecksum 为库中记录的 checksum，f.checksum 为当前文件内容 MD5。
+func verifyChecksum(f file, recordChecksum string) error {
+	if recordChecksum == f.checksum {
+		return nil
+	}
+	return gerror.Newf(
+		"数据库迁移中止：%s 已应用但内容已变更（记录 checksum=%s / 当前=%s）。"+
+			"已发布的迁移脚本禁止编辑，请新增增量脚本；如确需修正历史记录须经确认后手工处理",
+		f.name, recordChecksum, f.checksum)
 }

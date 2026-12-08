@@ -31,7 +31,7 @@ import (
 const tiTenantB = int64(940)
 
 func tiCleanup(ctx context.Context) {
-	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Where("id", tiTenantB).Delete()
+	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Unscoped().Where("id", tiTenantB).Delete()
 	_, _ = g.DB().Model("hg_admin_dept").Ctx(ctx).Where("id", tiTenantB).Delete()
 	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().Where("id", tiTenantB).Delete()
 }

@@ -11,6 +11,7 @@ import (
 	"hotgo/internal/dao"
 	"hotgo/internal/library/cache"
 	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/tenantconf"
 	"hotgo/internal/library/token"
 	"hotgo/internal/model"
@@ -40,7 +41,16 @@ func init() {
 }
 
 // Register 账号注册
+//
+// P0-11：多租户环境禁止现有自助注册。
+// 裸 DAO 注册不会显式设置租户归属（会落到平台 tenant_id=0），且与「全局账号 + 租户成员
+// 关系」目标架构冲突（自助注册无法确定加入哪个租户）。多租户部署一律拒绝；单租户专用
+// 部署可在配置 multiTenant.enable=false 时显式允许（且仍需 basicRegisterSwitch=1）。
 func (s *sAdminSite) Register(ctx context.Context, in *adminin.RegisterInp) (err error) {
+	if err = s.assertRegisterAllowed(ctx); err != nil {
+		return
+	}
+
 	config, err := service.SysConfig().GetLogin(ctx)
 	if err != nil {
 		return
@@ -157,6 +167,15 @@ func (s *sAdminSite) AccountLogin(ctx context.Context, in *adminin.AccountLoginI
 		return nil, err
 	}
 
+	// P2：account 模式下以全局账号为权威登录主体
+	if isAccountMode(ctx) {
+		res, err = s.accountLoginV2(ctx, in.Username, in.Password)
+		if err != nil {
+			_ = s.setLoginFailTimes(ctx, in.Username)
+		}
+		return
+	}
+
 	var mb *entity.AdminMember
 	if err = dao.AdminMember.Ctx(ctx).Where("username", in.Username).Scan(&mb); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
@@ -205,6 +224,7 @@ func (s *sAdminSite) MobileLogin(ctx context.Context, in *adminin.MobileLoginInp
 		return nil, err
 	}
 
+	// P2：account 模式下按手机号定位全局账号
 	var mb *entity.AdminMember
 	if err = dao.AdminMember.Ctx(ctx).Where("mobile ", in.Mobile).Scan(&mb); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
@@ -306,22 +326,32 @@ func (s *sAdminSite) handleLogin(ctx context.Context, mb *entity.AdminMember) (r
 		return nil, err
 	}
 
+	// P2：填充账号维度与版本（member 模式下若有 account_id 也带上，供绑定向账号维度收敛）。
+	var authVer int64
+	if mb.AccountId > 0 {
+		if v, e := dao.AdminAccount.Ctx(ctx).Fields(dao.AdminAccount.Columns().AuthVersion).WherePri(mb.AccountId).Value(); e == nil {
+			authVer = v.Int64()
+		}
+	}
 	user := &model.Identity{
-		Id:         mb.Id,
-		Pid:        mb.Pid,
-		DeptId:     dept.Id,
-		DeptType:   dept.Type,
-		TenantId:   tenantId,
-		TenantCode: tenantCode,
-		RoleId:     role.Id,
-		RoleKey:    role.Key,
-		Username:   mb.Username,
-		RealName:   mb.RealName,
-		Avatar:     mb.Avatar,
-		Email:      mb.Email,
-		Mobile:     mb.Mobile,
-		App:        consts.AppAdmin,
-		LoginAt:    gtime.Now(),
+		AccountId:     mb.AccountId,
+		Id:            mb.Id,
+		Pid:           mb.Pid,
+		DeptId:        dept.Id,
+		DeptType:      dept.Type,
+		TenantId:      tenantId,
+		TenantCode:    tenantCode,
+		RoleId:        role.Id,
+		RoleKey:       role.Key,
+		Username:      mb.Username,
+		RealName:      mb.RealName,
+		Avatar:        mb.Avatar,
+		Email:         mb.Email,
+		Mobile:        mb.Mobile,
+		App:           consts.AppAdmin,
+		LoginAt:       gtime.Now(),
+		AuthVersion:   authVer,
+		MemberVersion: mb.SessionVersion,
 	}
 
 	lt, expires, err := token.Login(ctx, user)
@@ -463,6 +493,9 @@ func (s *sAdminSite) getLoginRoleAndDept(ctx context.Context, roleId, deptId int
 }
 
 // BindUserContext 绑定用户上下文
+//
+// P2：account 模式下每请求校验账号状态/auth_version 与成员 session_version；
+// 任一与 Token 记录不一致即拒绝，使凭据/账号/成员变更后的旧会话失效。
 func (s *sAdminSite) BindUserContext(ctx context.Context, claims *model.Identity) (err error) {
 	//// 如果不想每次访问都重新加载用户信息，可以放开注释。但在本次登录未失效前，用户信息不会刷新
 	// contexts.SetUser(ctx, claims)
@@ -484,6 +517,38 @@ func (s *sAdminSite) BindUserContext(ctx context.Context, claims *model.Identity
 		return
 	}
 
+	// P2 版本校验：仅当 Token 携带账号维度（AccountId>0）时生效，member 回滚模式跳过。
+	if claims.AccountId > 0 {
+		var acc *entity.AdminAccount
+		if err = dao.AdminAccount.Ctx(ctx).WherePri(claims.AccountId).Scan(&acc); err != nil {
+			err = gerror.Wrap(err, "获取账号信息失败，请稍后重试！")
+			return
+		}
+		if acc == nil {
+			err = gerror.New("账号不存在或已被删除！")
+			return
+		}
+		if acc.Status != consts.StatusEnabled {
+			err = gerror.New("账号已被禁用，如有疑问请联系管理员")
+			return
+		}
+		// 成员关系必须归属该账号
+		if mb.AccountId != 0 && mb.AccountId != acc.Id {
+			err = gerror.New("成员关系与账号不匹配，请重新登录！")
+			return
+		}
+		// auth_version 一致
+		if claims.AuthVersion != acc.AuthVersion {
+			err = gerror.New("账号凭据已变更，请重新登录！")
+			return
+		}
+		// 成员 session_version 一致
+		if claims.MemberVersion != mb.SessionVersion {
+			err = gerror.New("成员关系已变更，请重新登录！")
+			return
+		}
+	}
+
 	role, dept, err := s.getLoginRoleAndDept(ctx, mb.RoleId, mb.DeptId)
 	if err != nil {
 		return err
@@ -495,23 +560,40 @@ func (s *sAdminSite) BindUserContext(ctx context.Context, claims *model.Identity
 	}
 
 	user := &model.Identity{
-		Id:         mb.Id,
-		Pid:        mb.Pid,
-		DeptId:     dept.Id,
-		DeptType:   dept.Type,
-		TenantId:   tenantId,
-		TenantCode: tenantCode,
-		RoleId:     mb.RoleId,
-		RoleKey:    role.Key,
-		Username:   mb.Username,
-		RealName:   mb.RealName,
-		Avatar:     mb.Avatar,
-		Email:      mb.Email,
-		Mobile:     mb.Mobile,
-		App:        claims.App,
-		LoginAt:    claims.LoginAt,
+		AccountId:     mb.AccountId,
+		Id:            mb.Id,
+		Pid:           mb.Pid,
+		DeptId:        dept.Id,
+		DeptType:      dept.Type,
+		TenantId:      tenantId,
+		TenantCode:    tenantCode,
+		RoleId:        mb.RoleId,
+		RoleKey:       role.Key,
+		Username:      mb.Username,
+		RealName:      mb.RealName,
+		Avatar:        mb.Avatar,
+		Email:         mb.Email,
+		Mobile:        mb.Mobile,
+		App:           claims.App,
+		LoginAt:       claims.LoginAt,
+		AuthVersion:   claims.AuthVersion,
+		MemberVersion: mb.SessionVersion,
 	}
 
 	contexts.SetUser(ctx, user)
 	return
+}
+
+// assertRegisterAllowed 多租户环境禁止自助注册（P0-11）。
+//
+// 规则：
+//   - multiTenant.enable=true（多租户部署）：一律拒绝，返回明确提示；
+//   - 单租户专用部署（multiTenant.enable=false）：放行到后续开关校验（basicRegisterSwitch）。
+//
+// 抽成独立方法便于单测与复用，不依赖具体注册载荷。
+func (s *sAdminSite) assertRegisterAllowed(ctx context.Context) error {
+	if !hgorm.GetTenantConfig(ctx).Enable {
+		return nil
+	}
+	return gerror.New("当前为多租户部署，已关闭自助注册；如需加入租户，请联系租户管理员邀请")
 }

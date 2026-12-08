@@ -141,6 +141,8 @@ router:
     exceptLogin: [
       "/sms/send",              # 短信验证码
       "/wechat/authorizeCall",  # 微信用户授权回调
+      "/site/selectTenant",     # 登录阶段选择租户（P2-03，仅凭 selectionToken，不能访问业务接口）
+      "/site/acceptInvitation", # 接受开通/加入邀请（P4-02，登录前可调用）
     ]
     # 不需要验证权限的路由地址
     exceptAuth: [
@@ -177,6 +179,10 @@ router:
 
 
 # 缓存驱动
+# 账号模型（C 架构分期开关）：member（P1，可回滚）| account（P2 起权威账号登录）
+authMembership:
+  model: "account"
+
 cache:
   adapter: "file"                    # 缓存驱动方式，支持：memory|redis|file|pgsql，不填默认memory
   fileDir: "./storage/cache"         # 文件缓存路径，adapter=file时必填

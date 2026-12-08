@@ -18,6 +18,7 @@ import (
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/location"
 	"hotgo/internal/model"
+	"github.com/gogf/gf/v2/text/gstr"
 	"runtime/debug"
 )
 
@@ -52,6 +53,7 @@ type Client struct {
 	context       context.Context // Custom context for internal usage purpose.
 	IP            string          // 客户端IP
 	UserAgent     string          // 用户代理
+	TokenHeader   string          // 握手时的 Authorization（P2-05 会话状态校验用）
 }
 
 // NewClient 初始化
@@ -68,6 +70,7 @@ func NewClient(r *ghttp.Request, socket *websocket.Conn, firstTime uint64) (clie
 		User:          contexts.GetUser(r.Context()),
 		IP:            location.GetClientIp(r),
 		UserAgent:     r.UserAgent(),
+		TokenHeader:   gstr.Trim(gstr.Replace(r.Header.Get("Authorization"), "Bearer ", "")),
 	}
 	return
 }

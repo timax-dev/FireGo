@@ -117,6 +117,35 @@
     </n-space>
 
     <DemoAccount @login="handleDemoAccountLogin" />
+
+    <!-- 多租户账号登录：选择租户（P4-03） -->
+    <n-modal
+      v-model:show="showTenantSelect"
+      preset="card"
+      title="选择租户"
+      style="width: 460px"
+      :bordered="false"
+      :mask-closable="false"
+    >
+      <n-list hoverable clickable>
+        <n-list-item
+          v-for="t in tenantCandidates"
+          :key="t.memberId"
+          @click="handleSelectTenant(t)"
+        >
+          <n-thing :title="t.tenantName || '平台'">
+            <template #description>
+              <n-space size="small">
+                <n-tag size="small" :type="t.isPlatform ? 'warning' : 'primary'">
+                  {{ t.isPlatform ? '平台' : t.tenantCode }}
+                </n-tag>
+                <span>{{ t.deptName }} / {{ t.roleName }}</span>
+              </n-space>
+            </template>
+          </n-thing>
+        </n-list-item>
+      </n-list>
+    </n-modal>
   </n-form>
 </template>
 
@@ -146,6 +175,11 @@
   const props = withDefaults(defineProps<Props>(), {
     mode: 'account',
   });
+
+  // P4-03 多租户登录选择：登录返回 needSelect 时弹窗选择租户
+  const showTenantSelect = ref(false);
+  const tenantCandidates = ref<any[]>([]);
+  const selectionToken = ref('');
 
   interface FormState {
     username: string;
@@ -288,9 +322,16 @@
     message.loading('登录中...');
     loading.value = true;
     try {
-      const { code, message: msg } = await request;
+      const { code, message: msg, data } = await request;
       message.destroyAll();
       if (code == ResultEnum.SUCCESS) {
+        // P4-03：多成员账号需先选择租户（data.needSelect），此时不进入系统
+        if (data && data.needSelect) {
+          tenantCandidates.value = data.tenants || [];
+          selectionToken.value = data.selectionToken || '';
+          showTenantSelect.value = true;
+          return;
+        }
         const toPath = decodeURIComponent((route.query?.redirect || '/') as string);
         message.success('登录成功，即将进入系统');
         if (route.name === LOGIN_NAME) {
@@ -302,6 +343,26 @@
         message.destroyAll();
         message.info(msg || '登录失败');
         await refreshCode();
+      }
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  // P4-03：选择租户后签发 Token 并进入系统
+  async function handleSelectTenant(t: any) {
+    try {
+      loading.value = true;
+      message.loading('正在进入租户...');
+      const res: any = await userStore.selectTenant(t.memberId, selectionToken.value);
+      message.destroyAll();
+      if (res.code === ResultEnum.SUCCESS && res.data && res.data.token) {
+        showTenantSelect.value = false;
+        message.success('登录成功，即将进入系统');
+        const toPath = decodeURIComponent((route.query?.redirect || '/') as string);
+        await router.replace(route.name === LOGIN_NAME ? '/' : toPath);
+      } else {
+        message.error(res.message || '选择租户失败，请重新登录');
       }
     } finally {
       loading.value = false;

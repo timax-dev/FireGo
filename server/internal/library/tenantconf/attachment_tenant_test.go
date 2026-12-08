@@ -27,6 +27,8 @@ import (
 	"hotgo/internal/library/storager"
 	"hotgo/internal/model"
 	"hotgo/internal/model/entity"
+	"hotgo/internal/model/input/sysin"
+	"hotgo/internal/service"
 )
 
 const attMd5Prefix = "p3att"
@@ -140,7 +142,12 @@ func TestTenantAttachment(t *testing.T) {
 	c.check("T20h 其他租户 md5 不命中（跨租户附件隔离）", err == nil && hitB == nil, fmt.Sprintf("hit=%v err=%v", attTenantOf(hitB), err))
 
 	hitP, err := storager.HasFile(platform, rowA.Md5)
-	c.check("T20i 平台身份可查看附件（运维需要）", err == nil && hitP != nil && hitP.Id == rowA.Id, fmt.Sprintf("err=%v", err))
+	c.check("T20i 平台默认范围 md5 不跨租户命中附件(P0-03)", err == nil && hitP == nil,
+		fmt.Sprintf("hit=%v err=%v", attTenantOf(hitP), err))
+
+	opsView, errOps := service.SysAttachment().View(platform, &sysin.AttachmentViewInp{Id: rowA.Id})
+	c.check("T20i2 平台超管运维视图可查看租户附件", errOps == nil && opsView != nil && opsView.Id == rowA.Id,
+		fmt.Sprintf("err=%v", errOps))
 
 	// ---------------- 同内容不同租户各自独立 ----------------
 	rowB, err := storager.DoUpload(bLeader, "image", attUploadFile(t, attMd5Prefix+"b.png", attPNG))

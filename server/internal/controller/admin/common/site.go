@@ -27,6 +27,12 @@ var Site = cSite{}
 
 type cSite struct{}
 
+// SiteAuth 需要登录身份的基础接口（myTenants/switchTenant），
+// 必须在 AdminAuth 中间件之后注册，否则上下文无身份、GetAccountId=0。
+var SiteAuth = cSiteAuth{}
+
+type cSiteAuth struct{}
+
 // Ping ping
 func (c *cSite) Ping(_ context.Context, _ *common.SitePingReq) (res *common.SitePingRes, err error) {
 	return
@@ -171,5 +177,42 @@ func (c *cSite) MobileLogin(ctx context.Context, req *common.MobileLoginReq) (re
 // Logout 注销登录
 func (c *cSite) Logout(ctx context.Context, _ *common.LoginLogoutReq) (res *common.LoginLogoutRes, err error) {
 	err = token.Logout(ghttp.RequestFromCtx(ctx))
+	return
+}
+
+// SelectTenant 登录阶段选择租户（P2-03）
+func (c *cSite) SelectTenant(ctx context.Context, req *common.SelectTenantReq) (res *common.SelectTenantRes, err error) {
+	login, err := service.AdminSite().SelectTenant(ctx, &req.SelectTenantInp)
+	if err != nil {
+		return
+	}
+	res = &common.SelectTenantRes{LoginModel: login}
+	return
+}
+
+// MyTenants 我的租户列表（需登录身份；注册在 AdminAuth 之后）
+func (c *cSiteAuth) MyTenants(ctx context.Context, _ *common.MyTenantsReq) (res *common.MyTenantsRes, err error) {
+	list, err := service.AdminSite().MyTenants(ctx)
+	if err != nil {
+		return
+	}
+	res = &common.MyTenantsRes{List: list}
+	return
+}
+
+// SwitchTenant 会话内切换租户（需登录身份；注册在 AdminAuth 之后）
+func (c *cSiteAuth) SwitchTenant(ctx context.Context, req *common.SwitchTenantReq) (res *common.SwitchTenantRes, err error) {
+	out, err := service.AdminSite().SwitchTenant(ctx, &req.SwitchTenantInp)
+	res = &common.SwitchTenantRes{SwitchTenantModel: out}
+	return
+}
+
+// AcceptInvitation 接受开通/加入邀请（P4-02）
+func (c *cSite) AcceptInvitation(ctx context.Context, req *common.AcceptInvitationReq) (res *common.AcceptInvitationRes, err error) {
+	out, err := service.SysTenant().AcceptInvitation(ctx, &req.AcceptInvitationInp)
+	if err != nil {
+		return
+	}
+	res = &common.AcceptInvitationRes{AcceptInvitationModel: *out}
 	return
 }

@@ -19,6 +19,7 @@ import (
 
 	"hotgo/internal/consts"
 	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/library/tenantconf"
 	"hotgo/internal/model"
 	"hotgo/internal/model/input/sysin"
@@ -73,6 +74,19 @@ func modelIdentity(id int64) *model.Identity {
 
 func tcCount(ctx context.Context, table string, where ...any) int {
 	m := g.DB().Model(table).Ctx(ctx)
+	if len(where) > 0 {
+		m = m.Where(where[0], where[1:]...)
+	}
+	n, err := m.Count()
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+// tcOpsCount 走平台运维跨租户入口统计（P0-03：平台超管显式跨租户）。
+func tcOpsCount(ctx context.Context, table string, where ...any) int {
+	m := handler.Model(g.DB().Model(table).Ctx(ctx), handler.PlatformOpsOption())
 	if len(where) > 0 {
 		m = m.Where(where[0], where[1:]...)
 	}
@@ -152,7 +166,7 @@ func tcCleanup(ctx context.Context) {
 	_, _ = g.DB().Model("hg_sys_dict_data").Ctx(ctx).Where("type", "p3tc_type").Delete()
 	_, _ = g.DB().Model("hg_sys_dict_type").Ctx(ctx).Where("type", "p3tc_type").Delete()
 	_, _ = g.DB().Model("hg_sys_config").Ctx(ctx).WhereIn("tenant_id", []int64{tcTenantB, tcTenantA}).Delete()
-	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Where("id", tcTenantB).Delete()
+	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Unscoped().Where("id", tcTenantB).Delete()
 	_, _ = g.DB().Model("hg_admin_dept").Ctx(ctx).Where("id", tcTenantB).Delete()
 	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().Where("id", tcTenantB).Delete()
 	tenantconf.Invalidate(ctx, 0)

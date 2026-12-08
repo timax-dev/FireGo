@@ -350,14 +350,21 @@ func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sy
 
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		// 1. 租户主数据
+		tStatus := consts.TenantStatusEnabled
+		tProv := ProvisioningActive
+		if in.RequireAcceptance {
+			tStatus = consts.TenantStatusDisabled
+			tProv = ProvisioningPending
+		}
 		tenantId, err := s.Model(ctx).Data(g.Map{
 			cols.Name:      in.Name,
 			cols.Code:      in.Code,
-			cols.Status:    consts.TenantStatusEnabled,
+			cols.Status:    tStatus,
 			cols.ExpireAt:  in.ExpireAt,
 			cols.PackageId: in.PackageId,
 			cols.Domain:    in.Domain,
 			cols.Remark:    in.Remark,
+			cols.ProvisioningStatus: tProv,
 		}).OmitEmptyData().InsertAndGetId()
 		if err != nil {
 			return gerror.Wrap(err, "开通租户失败：写入租户主数据出错")
@@ -427,6 +434,10 @@ func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sy
 
 		// 5. 负责人账号：复用成员 Edit，归属自动按目标部门推导（已被 M01～M03 覆盖），
 		//    密码盐/邀请码/关系树/头像均由其统一处理。内层事务走保存点，随外层一并回滚。
+		memberStatus := consts.StatusEnabled
+		if in.RequireAcceptance {
+			memberStatus = consts.StatusDisable // 接受后激活
+		}
 		memberInp := &adminin.MemberEditInp{
 			Username: in.Username,
 			Password: in.Password,
@@ -434,15 +445,16 @@ func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sy
 			Mobile:   in.Mobile,
 			DeptId:   deptId,
 			RoleId:   roleId,
-			Status:   consts.StatusEnabled,
+			Status:   memberStatus,
 		}
 		if err = service.AdminMember().Edit(ctx, memberInp); err != nil {
 			return gerror.Wrap(err, "开通租户失败：创建负责人账号出错")
 		}
 		res.MemberId = memberInp.Id
 		if res.MemberId <= 0 {
-			// Edit 新增分支不一定回填 Id，按用户名回查（本事务内可见）
-			id, e := handler.Model(dao.AdminMember.Ctx(ctx), &handler.Option{FilterAuth: false}).
+			// Edit 新增分支不一定回填 Id，按用户名回查（本事务内可见）。
+			// P0-03：平台默认只读 tenant_id=0，回查刚建在他租户的负责人需跨租户读取。
+			id, e := handler.Model(dao.AdminMember.Ctx(ctx), handler.PlatformOpsOption()).
 				Fields(dao.AdminMember.Columns().Id).Where(dao.AdminMember.Columns().Username, in.Username).Value()
 			if e != nil {
 				return gerror.Wrap(e, "开通租户失败：回查负责人账号出错")
@@ -452,6 +464,22 @@ func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sy
 		if res.MemberId <= 0 {
 			return gerror.New("开通租户失败：负责人账号未创建成功")
 		}
+
+		// P4-02 两阶段开通：创建 pending 邀请，绑定租户/成员/账号快照
+		if in.RequireAcceptance {
+			accId, _ := tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).
+				Fields(dao.AdminMember.Columns().AccountId).WherePri(res.MemberId).Value()
+			invId, ierr := CreateInvite(ctx, tx, &entity.AdminTenantInvite{
+				TenantId: tenantId, AccountId: accId.Int64(), MemberId: res.MemberId,
+				DeptId: deptId, RoleId: roleId, Username: in.Username, Mobile: in.Mobile,
+			})
+			if ierr != nil {
+				return gerror.Wrap(ierr, "开通租户失败：创建接受邀请出错")
+			}
+			res.InviteId = invId
+			res.PendingAcceptance = true
+		}
+		res.ProvisioningStatus = tProv
 		return nil
 	})
 	if err != nil {
@@ -476,7 +504,8 @@ func (s *sSysTenant) resolveOpenMenuIds(ctx context.Context, in *sysin.TenantOpe
 		ids = convert.UniqueSlice(in.MenuIds)
 	} else if in.TemplateRoleId > 0 {
 		var role *entity.AdminRole
-		if err = handler.Model(dao.AdminRole.Ctx(ctx), &handler.Option{FilterAuth: false}).
+		// P0-03：模板角色可能属于目标租户，平台开通需跨租户读取。
+		if err = handler.Model(dao.AdminRole.Ctx(ctx), handler.PlatformOpsOption()).
 			WherePri(in.TemplateRoleId).Scan(&role); err != nil {
 			return nil, gerror.Wrap(err, consts.ErrorORM)
 		}

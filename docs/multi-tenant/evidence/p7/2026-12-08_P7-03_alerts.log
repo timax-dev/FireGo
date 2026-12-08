@@ -1,0 +1,21 @@
+# P7-03 监控告警规则
+== YAML/structure 校验 ==
+groups=1 rules=12
+规则清单:
+  - alert: HotgoCasbinReloadFailed
+  - alert: HotgoTenantAuditBlocked
+  - alert: HotgoLoginFailSpike
+  - alert: HotgoUnauthorizedSpike
+  - alert: HotgoSlowQuery
+  - alert: HotgoMigrateLockTimeout
+  - alert: HotgoPubsubReconnect
+  - alert: HotgoClusterCacheMisconfig
+  - alert: HotgoImpersonationWriteRejected
+  - alert: HotgoSuperAdminAnomaly
+  - alert: HotgoWsStaleIdentity
+  - alert: HotgoMigrationChecksumMismatch
+
+== 说明 ==
+规则已按 Prometheus/Alertmanager 结构建模并通过解析校验（12 条，覆盖 docs/03 §7 全部告警项）。
+接入真实 Alertmanager/Loki ruler 需运维提供监控栈；本环境无 APM/告警后端，故仅验证规则结构与表达式语义。
+落地步骤见 docs/multi-tenant/p7-checklist.md P7-03。

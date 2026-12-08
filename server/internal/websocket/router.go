@@ -41,6 +41,25 @@ func handlerMsg(client *Client, message []byte) {
 		return
 	}
 
+	// P0-10 消息级身份重验：长连接建立后账号可能已停用/成员被删/租户到期/撤权，
+	// 仅靠前端重连不是安全边界。每条消息处理前以数据库当前状态重验身份，
+	// 失效则拒绝本条消息并关闭该连接，强制客户端用新凭据重新握手。
+	latest, verr := revalidateClient(client)
+	if verr != nil {
+		var uid int64
+		if client.User != nil {
+			uid = client.User.Id
+		}
+		g.Log().Warningf(mctx, "websocket 身份重验失败，关闭连接 memberId:%v event:%v err:%v",
+			uid, request.Event, verr)
+		SendError(client, request.Event, verr)
+		Close(client)
+		return
+	}
+	if latest != nil {
+		client.User = latest
+	}
+
 	// 前台(api) token 也能连主 WS，admin/ 事件只给后台 token
 	if strings.HasPrefix(request.Event, "admin/") && (client.User == nil || client.User.App != consts.AppAdmin) {
 		SendError(client, request.Event, gerror.New("没有访问权限"))

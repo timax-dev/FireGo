@@ -85,6 +85,11 @@ func isoOrderModel(ctx context.Context) *gdb.Model {
 	return handler.Model(g.DB().Model(isoOrderTable).Ctx(ctx).Safe())
 }
 
+// isoOrderModelOps 平台超管显式跨租户读取（P0-03 运维视图）
+func isoOrderModelOps(ctx context.Context) *gdb.Model {
+	return handler.Model(g.DB().Model(isoOrderTable).Ctx(ctx).Safe(), handler.PlatformOpsOption())
+}
+
 func isoCaptureSQL(m *gdb.Model) (*gdb.Model, *string) {
 	captured := new(string)
 	return m.Hook(gdb.HookHandler{
@@ -189,7 +194,7 @@ func isoSetup(ctx context.Context) error {
 func isoCleanup(ctx context.Context) {
 	_, _ = g.DB().Model(isoOrderTable).Ctx(ctx).WhereLike("order_sn", "P2TEST%").Delete()
 	_, _ = g.DB().Model(isoOrderTable).Ctx(ctx).Where("id", 900).Delete()
-	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).WhereIn("id", []int64{900, 901, 902}).Delete()
+	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Unscoped().WhereIn("id", []int64{900, 901, 902}).Delete()
 	_, _ = g.DB().Model("hg_admin_dept").Ctx(ctx).WhereIn("id", []int64{900, 901, 902}).Delete()
 	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().Where("id", 900).Delete()
 }
@@ -233,8 +238,16 @@ func TestTenantIsolation(t *testing.T) {
 	bMerchant := isoMustBind(t, "p2_merchant_b(901)", 901)
 	bUser := isoMustBind(t, "p2_user_b(902)", 902)
 
-	n, err := isoOrderModel(platform).Count()
-	c.check("T03 平台admin可见全部订单", err == nil && n == total0, fmt.Sprintf("count=%d want=%d err=%v", n, total0, err))
+	// ---------------- 平台身份范围（P0-03） ----------------
+	// 平台超管显式跨租户（运维视图）可见全部；平台默认范围仅 tenant_id=0。
+	n, err := isoOrderModelOps(platform).Count()
+	c.check("T03 平台超管显式跨租户可见全部订单", err == nil && n == total0, fmt.Sprintf("count=%d want=%d err=%v", n, total0, err))
+
+	// 平台默认范围（不显式跨租户）只读 tenant_id=0
+	platformDefault := isoCount(ctx, isoOrderTable, "tenant_id", 0)
+	n, err = isoOrderModel(platform).Count()
+	c.check("T03b 平台默认范围只读平台数据(P0-03)", err == nil && n == platformDefault,
+		fmt.Sprintf("count=%d want=%d err=%v", n, platformDefault, err))
 
 	n, err = isoOrderModel(aLeader).Count()
 	c.check("T01 租户A负责人只见本租户", err == nil && n == aBase, fmt.Sprintf("count=%d want=%d err=%v", n, aBase, err))
@@ -265,8 +278,36 @@ func TestTenantIsolation(t *testing.T) {
 	c.check("T01b 租户A按 tenant_id 过滤", strings.Contains(*sql, `"tenant_id"`), *sql)
 
 	// ---------------- 系统调用与异常身份 ----------------
-	n, err = isoOrderModel(isoCtx()).Count()
-	c.check("T11 无身份上下文不过滤(系统内部调用)", err == nil && n == total0, fmt.Sprintf("count=%d err=%v", n, err))
+	// P0-01：无身份上下文不再隐式全量。未声明 SystemScope 时必须 fail-closed。
+	m, sql = isoCaptureSQL(isoOrderModel(isoCtx()))
+	_, _ = m.Count()
+	c.check("T11 无身份缺 SystemScope 时 fail-closed(P0-01)",
+		strings.Contains(*sql, "1=0"), *sql)
+
+	// 显式全租户作用域：等价旧「跨租户批处理」语义，且带用途审计
+	m, sql = isoCaptureSQL(isoOrderModel(contexts.WithSystemScope(isoCtx(), contexts.NewAllScope("test:batch"))))
+	_, _ = m.Count()
+	c.check("T11b 显式 all 作用域跨租户放行(P0-01)",
+		!strings.Contains(*sql, "1=0") && !strings.Contains(*sql, `"tenant_id"`), *sql)
+
+	// 指定租户作用域：仅该租户
+	m, sql = isoCaptureSQL(isoOrderModel(contexts.WithSystemScope(isoCtx(), contexts.NewTenantScope(8, "test:tenant"))))
+	_, _ = m.Count()
+	c.check("T11c 显式 tenant 作用域收敛到指定租户(P0-01)",
+		strings.Contains(*sql, `"tenant_id"`) && !strings.Contains(*sql, "1=0"), *sql)
+
+	// 平台作用域：仅 tenant_id=0
+	m, sql = isoCaptureSQL(isoOrderModel(contexts.WithSystemScope(isoCtx(), contexts.NewPlatformScope("test:platform"))))
+	_, _ = m.Count()
+	c.check("T11d 显式 platform 作用域只读平台数据(P0-01)",
+		strings.Contains(*sql, `"tenant_id"`), *sql)
+
+	// 已绑定身份的上下文不得通过 SystemScope 绕过身份隔离
+	bypassCtx := contexts.WithSystemScope(aUser, contexts.NewAllScope("test:forge"))
+	m, sql = isoCaptureSQL(isoOrderModel(bypassCtx))
+	_, _ = m.Count()
+	c.check("T11e 已认证身份不可用 SystemScope 提权(P0-01)",
+		strings.Contains(*sql, `"tenant_id"`), *sql)
 
 	badCtx := isoCtx()
 	contexts.SetUser(badCtx, &model.Identity{Id: 999, DeptType: consts.DeptTypeTenant, TenantId: 0})
@@ -434,10 +475,11 @@ func TestTenantIsolation(t *testing.T) {
 	c.check("T17a 10张核心表均按 tenant_id 过滤", len(badTables) == 0, fmt.Sprintf("未过滤=%v", badTables))
 
 	credits := func(cc context.Context) *gdb.Model {
-		return handler.Model(g.DB().Model("hg_admin_credits_log").Ctx(cc).Safe(), &handler.Option{FilterAuth: false})
+		return handler.Model(g.DB().Model("hg_admin_credits_log").Ctx(cc).Safe(),
+			&handler.Option{FilterAuth: false, CrossTenant: true})
 	}
 	n, err = credits(platform).Count()
-	c.check("T17b 平台可见全部资金流水", err == nil && n == cTotal, fmt.Sprintf("count=%d want=%d err=%v", n, cTotal, err))
+	c.check("T17b 平台超管跨租户可见全部资金流水", err == nil && n == cTotal, fmt.Sprintf("count=%d want=%d err=%v", n, cTotal, err))
 	n, err = credits(aLeader).Count()
 	c.check("T17c 租户A只见本租户流水", err == nil && n == cA, fmt.Sprintf("count=%d want=%d err=%v", n, cA, err))
 	n, err = credits(bLeader).Count()
@@ -509,10 +551,18 @@ func TestTenantIsolationLogicLayer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("平台列表查询失败: %+v", err)
 	}
-	if n != totalBase {
-		t.Errorf("平台应可见全部订单: got=%d want=%d", n, totalBase)
+	// P0-03：业务模块平台默认只读 tenant_id=0，不再隐式跨租户。
+	platformBase := isoCount(ctx, isoOrderTable, "tenant_id", 0)
+	if n != platformBase {
+		t.Errorf("平台默认范围应只见平台订单: got=%d want=%d", n, platformBase)
 	}
-	t.Logf("平台列表 totalCount=%d rows=%d", n, len(rows))
+	t.Logf("平台默认列表 totalCount=%d rows=%d", n, len(rows))
+
+	// 平台超管运维视图（显式跨租户）可见全部
+	nOps, errOps := isoOrderModelOps(platform).Count()
+	if errOps != nil || nOps != totalBase {
+		t.Errorf("平台超管运维视图应可见全部订单: got=%d want=%d err=%v", nOps, totalBase, errOps)
+	}
 
 	aLeader := isoMustBind(t, "ameng(8)", 8)
 	n, rows, err = list(aLeader)

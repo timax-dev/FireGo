@@ -50,6 +50,9 @@ type AdminMemberColumns struct {
 	CreatedAt          string // 创建时间
 	UpdatedAt          string // 修改时间
 	TenantId           string // 租户ID，0为平台
+	AccountId          string // 所属全局账号ID
+	DeletedAt          string // 软删除时间，NULL 表示未删除
+	SessionVersion     string // 会话版本
 }
 
 // adminMemberColumns holds the columns for the table hg_admin_member.
@@ -83,6 +86,9 @@ var adminMemberColumns = AdminMemberColumns{
 	CreatedAt:          "created_at",
 	UpdatedAt:          "updated_at",
 	TenantId:           "tenant_id",
+	AccountId:          "account_id",
+	DeletedAt:          "deleted_at",
+	SessionVersion:     "session_version",
 }
 
 // NewAdminMemberDao creates and returns a new DAO object for table data access.

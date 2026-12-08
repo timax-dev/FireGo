@@ -21,7 +21,9 @@ type Context struct {
 
 // Identity 通用身份模型
 type Identity struct {
-	Id         int64       `json:"id"              description:"用户ID"`
+	// AccountId 全局账号ID（C 架构，P2 起权威）。member 回滚模式下可为 0。
+	AccountId  int64       `json:"accountId"         description:"全局账号ID"`
+	Id         int64       `json:"id"              description:"用户ID（当前激活成员关系ID）"`
 	Pid        int64       `json:"pid"             description:"上级ID"`
 	DeptId     int64       `json:"deptId"          description:"部门ID"`
 	DeptType   string      `json:"deptType"        description:"部门类型"`
@@ -36,6 +38,13 @@ type Identity struct {
 	Mobile     string      `json:"mobile"          description:"手机号码"`
 	App        string      `json:"app"             description:"登录应用"`
 	LoginAt    *gtime.Time `json:"loginAt"         description:"登录时间"`
+
+	// AuthVersion 账号认证版本（P2）：与 hg_admin_account.auth_version 比较，
+	// 不一致即拒绝，使凭据/账号状态变更后的所有旧会话失效。
+	AuthVersion int64 `json:"authVersion"       description:"账号认证版本"`
+	// MemberVersion 成员会话版本（P2）：与 hg_admin_member.session_version 比较，
+	// 成员停用/删除/恢复时递增，防止旧 Token 在恢复后复活。
+	MemberVersion int64 `json:"memberVersion"     description:"成员会话版本"`
 
 	// ViewTenantId 平台超管显式代管的目标租户ID，0 表示未代管（G-07）。
 	// 与 TenantId 是两个维度：TenantId 始终是 DB 解析出的真实归属（平台恒为0），

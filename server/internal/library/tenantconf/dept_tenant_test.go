@@ -67,8 +67,8 @@ func tdSetupB(ctx context.Context) error {
 }
 
 func tdCleanup(ctx context.Context) {
-	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Where("username like ?", tdDeptPrefix+"%").Delete()
-	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Where("id", tdTenantB).Delete()
+	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Unscoped().Where("username like ?", tdDeptPrefix+"%").Delete()
+	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Unscoped().Where("id", tdTenantB).Delete()
 	_, _ = g.DB().Model("hg_admin_dept").Ctx(ctx).Where("id", tdTenantB).Delete()
 	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().Where("id", tdTenantB).Delete()
 }

@@ -1,0 +1,11 @@
+# P7-02 迁移演练（restore + 幂等）
+== 备份结构校验 ==
+; Archive created at 2026-12-08 01:14:02 UTC
+;     TOC Entries: 1030
+;     Compression: gzip
+; Selected TOC Entries:
+== restore 到 drill 库 ==
+RESTORE_EXIT=0 (error file: 0 bytes)
+drill_tables=46
+== 迁移测试 ==
+go test ./internal/library/migrate/ -run TestFreshInstallPg|TestConcurrentBootPg => ok

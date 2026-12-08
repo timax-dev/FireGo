@@ -18,6 +18,8 @@ import {
   login,
   logout,
   mobileLogin,
+  selectTenant,
+  switchTenant,
 } from '@/api/system/user';
 import { isWechatBrowser } from '@/utils/is';
 import { DeptTypeEnum } from '@/enums/deptEnum';
@@ -229,6 +231,14 @@ export const useUserStore = defineStore({
     // 手机号登录
     async mobileLogin(userInfo) {
       return await this.handleLogin(mobileLogin(userInfo));
+    },
+    // 登录阶段选择租户（P4-03）：签发 Token 并持久化
+    async selectTenant(memberId: number, selectionToken: string) {
+      return await this.handleLogin(selectTenant({ memberId, selectionToken }));
+    },
+    // 会话内切换租户：成功返回新 Token，需整页刷新（P4-03）
+    async switchTenant(memberId: number) {
+      return await switchTenant({ memberId });
     },
     async handleLogin(request: Promise<any>) {
       try {

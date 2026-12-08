@@ -47,7 +47,8 @@ func tdelCleanup(ctx context.Context) {
 	if len(mids) > 0 {
 		_, _ = g.DB().Model("hg_admin_member_post").Ctx(ctx).WhereIn("member_id", mids).Delete()
 		_, _ = g.DB().Model("hg_admin_member_role").Ctx(ctx).WhereIn("member_id", mids).Delete()
-		_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).WhereIn("id", mids).Delete()
+		_, _ = g.DB().Model("hg_admin_account").Ctx(ctx).Unscoped().WhereLike("username", tdelPrefix+"%").Delete()
+		_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Unscoped().WhereIn("id", mids).Delete()
 	}
 
 	roleIds, _ := g.DB().Model("hg_admin_role").Ctx(ctx).

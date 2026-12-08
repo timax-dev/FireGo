@@ -1,0 +1,17 @@
+# P7-05 回滚演练
+== P3 不可逆守卫（member 模式启动）==
+2026-12-08T09:20:08.177+08:00 [FATA] /media/vdb/dsh-work/sms/server/internal/global/init.go:78: 账号模型回滚守卫失败，已中止启动：检测到 P3 邀请表(hg_admin_tenant_invite)，已越过不可逆边界，禁止回退到 member 模式
+1. 检测到 P3 邀请表(hg_admin_tenant_invite)，已越过不可逆边界，禁止回退到 member 模式
+port 8090 DOWN (aborted as expected)
+== 恢复 account 模式 + 启动 ==
+8090 UP (recovered)
+== 恢复后 smoke ==
+  [PASS] 平台登出 code=0
+==> 结果 PASS=7 FAIL=0
+== Redis 重启重连收敛 ==
+pubsub 订阅中断，将重连 channel:cluster.sync.casbin
+pubsub 订阅中断，将重连 channel:cluster.sync.superAdmin
+pubsub 订阅中断，将重连 channel:cluster.sync.sysBlacklist
+pubsub 订阅中断，将重连 channel:cluster.sync.sysConfig
+pubsub 订阅中断，将重连 channel:cluster.sync.tenantUsable
+（随后自动重连，登录仍 code=0）

@@ -7834,3 +7834,154 @@ BEGIN
 END $$;
 
 -- <<< END MULTI-TENANT SEGMENT
+
+-- ---------- p9_account_membership_pgsql.sql (P1 全局账号 + 成员关系分表) ----------
+-- =============================================================
+-- 多租户升级 P1 迁移脚本（PostgreSQL）—— 全局账号与成员关系 schema
+-- 配套：docs/multi-tenant/04-global-account-membership.md §8
+-- 特性：可重复执行；account.id = member.id（决策 D1），随后回填 account_id。
+-- =============================================================
+
+CREATE TABLE IF NOT EXISTS hg_admin_account (
+    id                    BIGSERIAL PRIMARY KEY,
+    username              VARCHAR(64)  NOT NULL DEFAULT '',
+    mobile                VARCHAR(20)  NOT NULL DEFAULT '',
+    salt                  VARCHAR(32)  NOT NULL DEFAULT '',
+    password_hash         VARCHAR(64)  NOT NULL DEFAULT '',
+    password_reset_token  VARCHAR(150) NOT NULL DEFAULT '',
+    real_name             VARCHAR(64),
+    avatar                VARCHAR(255),
+    sex                   SMALLINT DEFAULT 1,
+    qq                    VARCHAR(20),
+    email                 VARCHAR(60),
+    birthday              DATE,
+    city_id               BIGINT DEFAULT 0,
+    address               VARCHAR(255),
+    status                SMALLINT NOT NULL DEFAULT 1,
+    auth_version          BIGINT   NOT NULL DEFAULT 0,
+    remark                VARCHAR(255),
+    created_at            timestamptz,
+    updated_at            timestamptz,
+    deleted_at            timestamptz
+);
+COMMENT ON TABLE  hg_admin_account IS '管理员_全局账号（C 架构：账号与租户成员关系分表）';
+COMMENT ON COLUMN hg_admin_account.username     IS '登录名，全局唯一（含软删行，编码不释放）';
+COMMENT ON COLUMN hg_admin_account.mobile       IS '手机号，非空时全局唯一';
+COMMENT ON COLUMN hg_admin_account.status       IS '账号状态：0待激活 1启用 2停用';
+COMMENT ON COLUMN hg_admin_account.auth_version IS '认证版本：凭据/状态变更时递增，使旧会话失效';
+COMMENT ON COLUMN hg_admin_account.deleted_at   IS '软删除时间，NULL 表示未删除';
+CREATE UNIQUE INDEX IF NOT EXISTS uk_admin_account_username ON hg_admin_account (username);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_admin_account_mobile
+  ON hg_admin_account (mobile) WHERE mobile IS NOT NULL AND mobile <> '';
+
+ALTER TABLE hg_admin_member ADD COLUMN IF NOT EXISTS account_id      BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE hg_admin_member ADD COLUMN IF NOT EXISTS deleted_at      timestamptz NULL;
+ALTER TABLE hg_admin_member ADD COLUMN IF NOT EXISTS session_version BIGINT NOT NULL DEFAULT 0;
+COMMENT ON COLUMN hg_admin_member.account_id      IS '所属全局账号ID（P1 起与 member.id 一一对应）';
+COMMENT ON COLUMN hg_admin_member.deleted_at      IS '成员关系软删除时间，NULL 表示未删除';
+COMMENT ON COLUMN hg_admin_member.session_version IS '会话版本：成员停用/删除/恢复时递增，旧 Token 不复活';
+ALTER TABLE hg_sys_tenant ADD COLUMN IF NOT EXISTS provisioning_status VARCHAR(16) NOT NULL DEFAULT 'active';
+COMMENT ON COLUMN hg_sys_tenant.provisioning_status IS '开通状态：pending/active/cancelled/expired';
+UPDATE hg_sys_tenant SET provisioning_status = 'active'
+  WHERE provisioning_status IS NULL OR provisioning_status = '';
+
+ALTER TABLE hg_admin_oauth ADD COLUMN IF NOT EXISTS account_id BIGINT NOT NULL DEFAULT 0;
+COMMENT ON COLUMN hg_admin_oauth.account_id IS '所属全局账号ID（C 架构权威绑定，member_id 过渡保留）';
+CREATE INDEX IF NOT EXISTS idx_admin_oauth_account_id ON hg_admin_oauth (account_id);
+
+ALTER TABLE hg_sys_log ADD COLUMN IF NOT EXISTS account_id BIGINT NOT NULL DEFAULT 0;
+COMMENT ON COLUMN hg_sys_log.account_id IS '操作账号ID（切换/邀请审计同时记录原、目标成员关系）';
+
+-- ---------- P1-02 账号回填（幂等） ----------
+-- 以 member.id 回填 account.id；单成员阶段 username/mobile 全局唯一，可安全搬迁。
+INSERT INTO hg_admin_account
+    (id, username, mobile, salt, password_hash, password_reset_token,
+     real_name, avatar, sex, qq, email, birthday, city_id, address,
+     status, auth_version, remark, created_at, updated_at)
+SELECT m.id,
+       COALESCE(NULLIF(m.username, ''), 'member_' || m.id),
+       COALESCE(m.mobile, ''),
+       COALESCE(m.salt, ''),
+       COALESCE(m.password_hash, ''),
+       COALESCE(m.password_reset_token, ''),
+       NULLIF(m.real_name, ''),
+       NULLIF(m.avatar, ''),
+       COALESCE(m.sex, 1),
+       NULLIF(m.qq, ''),
+       NULLIF(m.email, ''),
+       m.birthday,
+       COALESCE(m.city_id, 0),
+       NULLIF(m.address, ''),
+       m.status,
+       0,
+       'P1 回填自动生成',
+       m.created_at,
+       m.updated_at
+  FROM hg_admin_member m
+ WHERE NOT EXISTS (SELECT 1 FROM hg_admin_account a WHERE a.id = m.id);
+
+-- 回填 account_id；剩余非零空值按 username 兜底（仅本次迁移，幂等）
+UPDATE hg_admin_member m SET account_id = a.id
+  FROM hg_admin_account a
+ WHERE m.account_id = 0 AND a.username = m.username;
+
+-- 活跃成员关系唯一索引：必须在 account_id 回填之后创建，否则一行 account_id=0 会冲突。
+-- P1 阶段限定 account_id > 0：尚未双写的旧写入路径 account_id=0 不参与唯一。
+-- P1-03 完成事务双写后 account_id 恒非 0，P3 可收紧/移除该谓词。
+CREATE UNIQUE INDEX IF NOT EXISTS uk_admin_member_account_tenant
+  ON hg_admin_member (account_id, tenant_id) WHERE deleted_at IS NULL AND account_id > 0;
+
+-- 序列对齐：后续新增账号从 max(id)+1 起，避免撞已回填的显式 id
+SELECT setval(pg_get_serial_sequence('hg_admin_account', 'id'),
+              COALESCE((SELECT MAX(id) FROM hg_admin_account), 0) + 1, false);
+
+-- OAuth 账号化回填（P1-04）：按 oauth.member_id -> member.account_id 回填
+UPDATE hg_admin_oauth o SET account_id = m.account_id
+  FROM hg_admin_member m
+ WHERE o.account_id = 0 AND o.member_id = m.id AND m.account_id > 0;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_admin_oauth_account_client_openid
+  ON hg_admin_oauth (account_id, oauth_client, oauth_openid) WHERE account_id > 0;
+
+-- ---------- p10_account_multi_member_pgsql.sql (P3 开放多成员) ----------
+-- =============================================================
+-- P3：账号为唯一权威，成员表 open 多成员关系（不可逆边界）。
+--   1. 移除成员级 username/mobile 全局唯一（改由 hg_admin_account 唯一）
+--   2. 成员冗余列保留普通索引
+--   3. 活跃成员唯一 (account_id, tenant_id)：保留 account_id>0 谓词，
+--      仅对已账号化（双写）的成员生效；account_id=0 的历史/内部行不参与唯一，
+--      避免迁移期与测试夹具冲突，同时保证真实账号在同一租户唯一。
+-- =============================================================
+DROP INDEX IF EXISTS uk_admin_member_username;
+DROP INDEX IF EXISTS uk_admin_member_mobile;
+CREATE INDEX IF NOT EXISTS idx_admin_member_username ON hg_admin_member (username);
+CREATE INDEX IF NOT EXISTS idx_admin_member_mobile   ON hg_admin_member (mobile);
+DROP INDEX IF EXISTS uk_admin_member_account_tenant;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_admin_member_account_tenant
+  ON hg_admin_member (account_id, tenant_id) WHERE deleted_at IS NULL AND account_id > 0;
+
+-- P3 邀请表（开通/接受状态机，P3-02）
+CREATE TABLE IF NOT EXISTS hg_admin_tenant_invite (
+    id             BIGSERIAL PRIMARY KEY,
+    tenant_id      BIGINT NOT NULL,
+    account_id     BIGINT NOT NULL DEFAULT 0,
+    member_id      BIGINT NOT NULL DEFAULT 0,
+    dept_id        BIGINT NOT NULL DEFAULT 0,
+    role_id        BIGINT NOT NULL DEFAULT 0,
+    username       VARCHAR(64)  NOT NULL DEFAULT '',
+    mobile         VARCHAR(20)  NOT NULL DEFAULT '',
+    email          VARCHAR(60)  NOT NULL DEFAULT '',
+    invite_token   VARCHAR(128) NOT NULL DEFAULT '',
+    status         VARCHAR(16)  NOT NULL DEFAULT 'pending', -- pending/accepted/cancelled/expired
+    expire_at      timestamptz,
+    accepted_at    timestamptz,
+    remark         VARCHAR(255),
+    created_at     timestamptz,
+    updated_at     timestamptz
+);
+COMMENT ON TABLE hg_admin_tenant_invite IS '租户开通/加入邀请（P3 状态机）';
+COMMENT ON COLUMN hg_admin_tenant_invite.status IS '邀请状态：pending/accepted/cancelled/expired';
+CREATE INDEX IF NOT EXISTS idx_admin_tenant_invite_tenant ON hg_admin_tenant_invite (tenant_id, status);
+CREATE INDEX IF NOT EXISTS idx_admin_tenant_invite_account ON hg_admin_tenant_invite (account_id, status);
+-- 每个租户最多一条 pending 邀请（活跃唯一）
+CREATE UNIQUE INDEX IF NOT EXISTS uk_admin_tenant_invite_pending
+  ON hg_admin_tenant_invite (tenant_id) WHERE status = 'pending';

@@ -136,3 +136,11 @@ type AddIntegralReq struct {
 }
 
 type AddIntegralRes struct{}
+
+// RestoreReq 恢复成员关系（P5-02）
+type RestoreReq struct {
+	g.Meta `path:"/member/restore" method:"post" tags:"用户" summary:"恢复成员关系"`
+	adminin.MemberRestoreInp
+}
+
+type RestoreRes struct{}

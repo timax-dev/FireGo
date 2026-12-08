@@ -177,6 +177,11 @@ type MemberDeleteInp struct {
 
 type MemberDeleteModel struct{}
 
+// MemberRestoreInp 恢复成员关系（P5-02）
+type MemberRestoreInp struct {
+	Id int64 `json:"id" v:"required#成员ID不能为空" dc:"成员关系ID"`
+}
+
 // MemberViewInp 获取用户信息
 type MemberViewInp struct {
 	Id int64 `json:"id" dc:"用户ID"`
@@ -210,6 +215,13 @@ type MemberListModel struct {
 	RoleName string  `json:"roleName"    dc:"所属角色"`
 	PostIds  []int64 `json:"postIds"     dc:"岗位"`
 	DeptId   int64   `json:"deptId"      dc:"部门ID"`
+
+	// P5-01：账号维度展示（成员列表 Join 账号，账号资料以账号表为准）
+	AccountUsername string `json:"accountUsername" dc:"账号用户名"`
+	AccountMobile   string `json:"accountMobile"   dc:"账号手机号"`
+	AccountRealName string `json:"accountRealName" dc:"账号姓名"`
+	AccountAvatar   string `json:"accountAvatar"   dc:"账号头像"`
+	AccountStatus   int    `json:"accountStatus"   dc:"账号状态"`
 }
 
 // MemberCash 用户提现配置

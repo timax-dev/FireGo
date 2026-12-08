@@ -120,8 +120,12 @@ func TestTenantLog(t *testing.T) {
 	nAP := logCount(aLeader, logReqPrefix+"p")
 	c.check("T21h 租户查不到平台日志", nAP == 0, fmt.Sprintf("n=%d want=0", nAP))
 
-	nP := logCount(platform, logReqPrefix+"a")
-	c.check("T21i 平台可查到租户日志（运维需要）", nP == 1, fmt.Sprintf("n=%d want=1", nP))
+	// P0-03：平台默认只读 tenant_id=0；运维需显式跨租户（tcOpsCount）。
+	nPDefault := logCount(platform, logReqPrefix+"a")
+	c.check("T21i 平台默认范围查不到租户日志(P0-03)", nPDefault == 0, fmt.Sprintf("n=%d want=0", nPDefault))
+
+	nP := tcOpsCount(platform, "hg_sys_log", "req_id", logReqPrefix+"a")
+	c.check("T21j 平台超管运维视图可查到租户日志", nP == 1, fmt.Sprintf("n=%d want=1", nP))
 
 	t.Logf("P3-6 日志归属断言：通过 %d，失败 %d", c.pass, c.fail)
 }

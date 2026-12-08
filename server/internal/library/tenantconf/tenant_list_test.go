@@ -43,7 +43,7 @@ const (
 )
 
 func tlCleanup(ctx context.Context) {
-	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).
+	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().
 		WhereIn("id", []int64{tlFuture, tlNull, tlPast}).Delete()
 }
 

@@ -39,7 +39,12 @@ func init() {
 }
 
 // Model 资产变动ORM模型
+// P0-03：平台超管需跨租户查看成员资金流水（运维），默认声明跨租户读取；
+// 平台普通成员收敛到 tenant_id=0，租户身份仍按本租户过滤。
 func (s *sAdminCreditsLog) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	if len(option) == 0 {
+		option = append(option, handler.PlatformOpsOption())
+	}
 	return handler.Model(dao.AdminCreditsLog.Ctx(ctx), option...)
 }
 
@@ -50,12 +55,13 @@ func (s *sAdminCreditsLog) SaveBalance(ctx context.Context, in *adminin.CreditsL
 	}
 
 	var (
-		mb        *entity.AdminMember
-		daoMember = handler.Model(dao.AdminMember.Ctx(ctx)).Where(dao.AdminMember.Columns().Id, in.MemberId)
+		mb *entity.AdminMember
+		// P0-03：资产操作以目标成员为锚点，平台代租户加/扣款需跨租户读取目标成员。
+		daoMember = handler.Model(dao.AdminMember.Ctx(ctx), handler.PlatformOpsOption()).Where(dao.AdminMember.Columns().Id, in.MemberId)
 		data      = new(entity.AdminCreditsLog)
 	)
 
-	err = handler.Model(dao.AdminMember.Ctx(ctx)).
+	err = handler.Model(dao.AdminMember.Ctx(ctx), handler.PlatformOpsOption()).
 		Fields(dao.AdminMember.Columns().Balance, dao.AdminMember.Columns().TenantId).
 		Where(dao.AdminMember.Columns().Id, in.MemberId).
 		Scan(&mb)

@@ -88,6 +88,8 @@ type (
 		VerifyUnique(ctx context.Context, in *adminin.VerifyUniqueInp) (err error)
 		// Delete 删除用户
 		Delete(ctx context.Context, in *adminin.MemberDeleteInp) (err error)
+		// Restore 恢复成员关系（P5-02）
+		Restore(ctx context.Context, in *adminin.MemberRestoreInp) (err error)
 		// Edit 修改/新增用户
 		Edit(ctx context.Context, in *adminin.MemberEditInp) (err error)
 		// View 获取用户信息
@@ -255,6 +257,12 @@ type (
 		BindUserContext(ctx context.Context, claims *model.Identity) (err error)
 		// ApplyViewTenant 校验并设置平台超管代管的目标租户（G-07）
 		ApplyViewTenant(ctx context.Context, tenantId int64) (err error)
+		// SelectTenant 登录阶段选择租户（P2-03）
+		SelectTenant(ctx context.Context, in *adminin.SelectTenantInp) (res *adminin.LoginModel, err error)
+		// MyTenants 当前账号可用成员关系（P4-01 前置）
+		MyTenants(ctx context.Context) (list []*adminin.TenantCandidate, err error)
+		// SwitchTenant 会话内切换租户（P4-01 前置）
+		SwitchTenant(ctx context.Context, in *adminin.SwitchTenantInp) (res *adminin.SwitchTenantModel, err error)
 	}
 )
 

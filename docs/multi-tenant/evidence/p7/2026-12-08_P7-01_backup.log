@@ -1,0 +1,7 @@
+==> 备份 hotgo_staging 到 /tmp/p7-backup/hotgo_staging-20261208T011402Z.dump
+==> 计算 sha256
+628d9c4ae54c52e190422db07cc65ac06d99226126f32d18f203f81c8eedda13  /tmp/p7-backup/hotgo_staging-20261208T011402Z.dump
+==> 校验备份可解析（pg_restore --list）
+警告：无 pg_restore，跳过结构校验
+备份完成：/tmp/p7-backup/hotgo_staging-20261208T011402Z.dump
+记录：时间=20261208T011402Z 库=hotgo_staging 大小=416K

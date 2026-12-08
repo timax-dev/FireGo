@@ -36,9 +36,9 @@ const (
 )
 
 func p7Cleanup(ctx context.Context) {
-	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).WhereLike("username", "p7view_%").Delete()
+	_, _ = g.DB().Model("hg_admin_member").Ctx(ctx).Unscoped().WhereLike("username", "p7view_%").Delete()
 	_, _ = g.DB().Model("hg_sys_config").Ctx(ctx).WhereIn("tenant_id", []int64{p7TenantOK}).Delete()
-	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).
+	_, _ = g.DB().Model("hg_sys_tenant").Ctx(ctx).Unscoped().
 		WhereIn("id", []int64{p7TenantOK, p7TenantDisabled, p7TenantExpired}).Delete()
 	tenantconf.Invalidate(ctx, p7TenantOK)
 }
@@ -72,6 +72,15 @@ func p7MemberCount(ctx context.Context, where ...any) int {
 		m = m.Where(where[0], where[1:]...)
 	}
 	n, err := m.Count()
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+// p7MemberCountOps 走平台运维跨租户入口统计成员数（P0-03）
+func p7MemberCountOps(ctx context.Context) int {
+	n, err := handler.Model(dao.AdminMember.Ctx(ctx), handler.PlatformOpsOption()).Count()
 	if err != nil {
 		return -1
 	}
@@ -132,23 +141,21 @@ func TestViewTenant(t *testing.T) {
 	c.check("V12 代管态租户管理仍可用(assertPlatform 认真实身份)", errTenantList == nil,
 		fmt.Sprintf("err=%v", errTenantList))
 
-	// 写入行为：代管态下写也被收敛在视图租户内（比只收敛读更严）。
-	// 代管租户8 时改租户960 的行：应影响 0 行，且原归属不变。
-	resUpd, errUpd := handler.Model(dao.AdminMember.Ctx(platform)).
+	// 写入行为（P0-04）：代管态为只读模式，任何业务写入一律拒绝，
+	// 且数据不被改动。代管代写必须走独立的显式授权接口。
+	_, errUpd := handler.Model(dao.AdminMember.Ctx(platform)).
 		Where("username", "p7view_u1").Data(g.Map{"real_name": "p7view_cross"}).Update()
-	affected, _ := resUpd.RowsAffected()
-	still960 := tcCount(ctx, "hg_admin_member", gdbMap("username", "p7view_u1", "tenant_id", p7TenantOK))
-	c.check("V13 代管态不能跨视图租户写入", errUpd == nil && affected == 0 && still960 == 1,
-		fmt.Sprintf("err=%v affected=%d stillIn960=%d", errUpd, affected, still960))
+	crossApplied := tcCount(ctx, "hg_admin_member", gdbMap("username", "p7view_u1", "real_name", "p7view_cross"))
+	c.check("V13 代管态写入被拒绝(P0-04)", errUpd != nil && crossApplied == 0,
+		fmt.Sprintf("err=%v applied=%d", errUpd, crossApplied))
 
-	// 代管其自身租户960 时写入：应成功且不改变归属（证明未劫持 tenant_id）
+	// 即使代管目标就是该行所属租户，写入同样被拒绝（只读代管无例外）
 	_ = service.AdminSite().ApplyViewTenant(platform, p7TenantOK)
-	resOwn, errOwn := handler.Model(dao.AdminMember.Ctx(platform)).
+	_, errOwn := handler.Model(dao.AdminMember.Ctx(platform)).
 		Where("username", "p7view_u1").Data(g.Map{"real_name": "p7view_renamed"}).Update()
-	affOwn, _ := resOwn.RowsAffected()
-	still960b := tcCount(ctx, "hg_admin_member", gdbMap("username", "p7view_u1", "tenant_id", p7TenantOK))
-	c.check("V14 代管本租户写入成功且归属不变", errOwn == nil && affOwn == 1 && still960b == 1,
-		fmt.Sprintf("err=%v affected=%d stillIn960=%d", errOwn, affOwn, still960b))
+	ownApplied := tcCount(ctx, "hg_admin_member", gdbMap("username", "p7view_u1", "real_name", "p7view_renamed"))
+	c.check("V14 代管本租户写入也被拒绝(P0-04)", errOwn != nil && ownApplied == 0,
+		fmt.Sprintf("err=%v applied=%d", errOwn, ownApplied))
 
 	// ---------------- 租户级配置随代管视图解析 ----------------
 	if _, err := tenantconf.EnsureTenantOverride(ctx, p7TenantOK, []string{"basicName"}); err != nil {
@@ -165,11 +172,16 @@ func TestViewTenant(t *testing.T) {
 	c.check("V15 代管态配置按目标租户解析", errRows == nil && hit,
 		fmt.Sprintf("err=%v hitTenant960=%v", errRows, hit))
 
-	// ---------------- 退出代管：恢复平台跨租户 ----------------
+	// ---------------- 退出代管：恢复平台默认范围 ----------------
 	contexts.SetViewTenant(platform, 0)
 	c.check("V16 退出代管后 IsImpersonating 为假", !contexts.IsImpersonating(platform), "")
-	c.check("V17 退出代管后恢复跨租户可见", p7MemberCount(platform) >= 7,
-		fmt.Sprintf("n=%d", p7MemberCount(platform)))
+	// P0-03：平台默认只读 tenant_id=0，不再隐式跨租户；跨租户需显式运维选项。
+	c.check("V17 退出代管后恢复平台默认范围（仅 tenant_id=0）",
+		p7MemberCount(platform) == tcCount(ctx, "hg_admin_member", "tenant_id", 0),
+		fmt.Sprintf("default=%d platform=%d", tcCount(ctx, "hg_admin_member", "tenant_id", 0), p7MemberCount(platform)))
+	// 运维视图（平台超管显式跨租户）仍可看到全部
+	c.check("V17b 平台超管显式跨租户可见全部成员", p7MemberCountOps(platform) >= 7,
+		fmt.Sprintf("n=%d", p7MemberCountOps(platform)))
 	c.check("V18 未代管平台有效租户ID为0", contexts.GetEffectiveTenantId(platform) == 0,
 		fmt.Sprintf("got=%d", contexts.GetEffectiveTenantId(platform)))
 

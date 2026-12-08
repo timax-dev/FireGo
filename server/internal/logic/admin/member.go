@@ -21,6 +21,8 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/global"
+	"hotgo/internal/library/accountsync"
+	"hotgo/internal/library/authmode"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
@@ -60,6 +62,11 @@ func init() {
 // P3：hg_admin_member 已加 tenant_id，租户身份只可见本租户成员，
 // 平台身份（company）跨租户可见；写入由 SaveTenant 维护归属。
 func (s *sAdminMember) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	// P0-03：平台超管需跨租户运维查看（部门/成员/日志/附件/订单等），
+	// 默认声明跨租户读取；平台普通成员仍收敛到 tenant_id=0，租户身份不受影响。
+	if len(option) == 0 {
+		option = append(option, handler.PlatformOpsOption())
+	}
 	return handler.Model(dao.AdminMember.Ctx(ctx), option...)
 }
 
@@ -359,7 +366,19 @@ func (s *sAdminMember) ResetPwd(ctx context.Context, in *adminin.MemberResetPwdI
 		memberId = contexts.GetUserId(ctx)
 	)
 
-	if err = s.FilterAuthModel(ctx, memberId).WherePri(in.Id).Scan(&mb); err != nil {
+	// P2-04 权限拆分：密码重置属账号级凭据，禁止租户管理员调用，仅本人或平台可操作。
+	if !authmode.CanManageAccountCredential(ctx, contexts.GetTenantId(ctx), memberId, in.Id) {
+		err = gerror.New("仅本人或平台管理员可重置密码，租户管理员不能修改账号级凭据")
+		return
+	}
+
+	// 本人可重置自己的密码：按 ID 直查（FilterAuthModel 的数据权限可能不含本人以外的范围，
+	// 但对“自己”必须放行）；平台管理员重置他成员时，目标必须在自身数据权限内。
+	scanMod := s.Model(ctx)
+	if !(memberId == in.Id) {
+		scanMod = s.FilterAuthModel(ctx, memberId)
+	}
+	if err = scanMod.WherePri(in.Id).Scan(&mb); err != nil {
 		err = gerror.Wrap(err, "获取用户信息失败，请稍后重试！")
 		return
 	}
@@ -369,15 +388,27 @@ func (s *sAdminMember) ResetPwd(ctx context.Context, in *adminin.MemberResetPwdI
 		return
 	}
 
-	update := g.Map{
-		dao.AdminMember.Columns().PasswordHash: gmd5.MustEncryptString(in.Password + mb.Salt),
-	}
-
-	if _, err = s.FilterAuthModel(ctx, memberId).WherePri(in.Id).Data(update).Update(); err != nil {
-		err = gerror.Wrap(err, "用户密码重置失败，请稍后重试！")
+	// P1-03/P2：同事务双写账号并递增 auth_version，使旧会话失效
+	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
+		update := g.Map{
+			dao.AdminMember.Columns().PasswordHash: gmd5.MustEncryptString(in.Password + mb.Salt),
+		}
+		if _, err = tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).WherePri(in.Id).Data(update).Update(); err != nil {
+			err = gerror.Wrap(err, "用户密码重置失败，请稍后重试！")
+			return
+		}
+		var fresh *entity.AdminMember
+		if e := tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).WherePri(in.Id).Scan(&fresh); e != nil {
+			err = gerror.Wrap(e, "双写读取成员失败")
+			return
+		}
+		if fresh != nil {
+			if _, err = accountsync.SyncFromMember(ctx, tx, fresh, accountsync.CredentialChange{Password: true}); err != nil {
+				return
+			}
+		}
 		return
-	}
-	return
+	})
 }
 
 // VerifyUnique 验证管理员唯一属性
@@ -386,28 +417,66 @@ func (s *sAdminMember) VerifyUnique(ctx context.Context, in *adminin.VerifyUniqu
 		return
 	}
 
-	cols := dao.AdminMember.Columns()
-	msgMap := g.MapStrStr{
-		cols.Username:   "用户名已存在，请换一个",
-		cols.Email:      "邮箱已存在，请换一个",
-		cols.Mobile:     "手机号已存在，请换一个",
-		cols.InviteCode: "邀请码已存在，请换一个",
+	// P3：账号（hg_admin_account）是全局唯一权威；成员表已不再唯一。
+	// 用户名/手机号/邮箱唯一性改在账号表校验（全局），邀请码仍在成员表（全局唯一，非账号级）。
+	accCols := dao.AdminAccount.Columns()
+	memberCols := dao.AdminMember.Columns()
+	accMsg := g.MapStrStr{
+		accCols.Username: "用户名已存在，请换一个",
+		accCols.Email:    "邮箱已存在，请换一个",
+		accCols.Mobile:   "手机号已存在，请换一个",
 	}
 
 	for k, v := range in.Where {
 		if v == "" {
 			continue
 		}
-		message, ok := msgMap[k]
+		// 邀请码仍按成员表全局校验
+		if k == memberCols.InviteCode {
+			if err = hgorm.IsUnique(ctx, &dao.AdminMember, g.Map{k: v}, "邀请码已存在，请换一个", 0); err != nil {
+				return
+			}
+			continue
+		}
+		message, ok := accMsg[k]
 		if !ok {
 			err = gerror.Newf("字段 [ %v ] 未配置唯一属性验证", k)
 			return
 		}
-		if err = hgorm.IsUnique(ctx, &dao.AdminMember, g.Map{k: v}, message, in.Id); err != nil {
+		// 账号级唯一：按 account id 排除自身
+		if err = isAccountUnique(ctx, k, gconv.String(v), in.Id); err != nil {
+			err = gerror.New(message)
 			return
 		}
 	}
 	return
+}
+
+// isAccountUnique 账号级唯一校验（username/mobile/email），排除指定成员所属账号自身。
+func isAccountUnique(ctx context.Context, field string, value string, excludeMemberId int64) error {
+	m := dao.AdminAccount.Ctx(ctx).Safe()
+	cols := dao.AdminAccount.Columns()
+	// 手机号空值不参与唯一
+	if value == "" {
+		return nil
+	}
+	if field == cols.Mobile && value == "" {
+		return nil
+	}
+	m = m.Where(field, value)
+	if excludeMemberId > 0 {
+		if accId, _ := g.DB().Model(dao.AdminMember.Table()).Ctx(ctx).Fields(dao.AdminMember.Columns().AccountId).WherePri(excludeMemberId).Value(); accId.Int64() > 0 {
+			m = m.WhereNot(cols.Id, accId.Int64())
+		}
+	}
+	exist, err := m.Exist()
+	if err != nil {
+		return err
+	}
+	if exist {
+		return gerror.New("重复")
+	}
+	return nil
 }
 
 // translateMemberUniqueErr 将 username/mobile 全局唯一索引的重复键错误转为友好提示。
@@ -425,10 +494,19 @@ func translateMemberUniqueErr(err error) error {
 	}
 	msg := err.Error()
 	switch {
-	case gstr.Contains(msg, "uk_admin_member_username"):
+	// P3：账号级唯一索引名（p9 迁移）
+	case gstr.Contains(msg, "uk_admin_account_username"):
 		return gerror.New("用户名已被使用（全局唯一），请更换后重试！")
-	case gstr.Contains(msg, "uk_admin_member_mobile"):
+	case gstr.Contains(msg, "uk_admin_account_mobile"):
 		return gerror.New("手机号已被使用（全局唯一），请更换后重试！")
+	// 兼容 P1/P2 成员级唯一索引（若尚未执行 p10）
+	case gstr.Contains(msg, "uk_admin_member_username"):
+		return gerror.New("用户名已被使用，请更换后重试！")
+	case gstr.Contains(msg, "uk_admin_member_mobile"):
+		return gerror.New("手机号已被使用，请更换后重试！")
+	// 活跃成员唯一（同账号同租户）
+	case gstr.Contains(msg, "uk_admin_member_account_tenant"):
+		return gerror.New("该账号已在本租户拥有成员关系")
 	default:
 		return err
 	}
@@ -470,18 +548,50 @@ func (s *sAdminMember) Delete(ctx context.Context, in *adminin.MemberDeleteInp) 
 	}
 
 	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
-		if _, err = s.FilterAuthModel(ctx, memberId).WherePri(in.Id).Delete(); err != nil {
+		// P5-02：软删除成员关系（保留账号），并递增 session_version 使旧 Token 不复活。
+		// 账号本身保留；仅移出本租户。恢复时再递增一次 session_version。
+		cols := dao.AdminMember.Columns()
+		if _, err = tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).
+			WherePri(in.Id).Data(g.Map{cols.DeletedAt: gtime.Now()}).Update(); err != nil {
 			err = gerror.Wrap(err, "删除用户失败，请稍后重试！")
 			return
 		}
-
-		if _, err = handler.Model(dao.AdminMemberPost.Ctx(ctx)).Where(dao.AdminMemberPost.Columns().MemberId, in.Id).Delete(); err != nil {
-			err = gerror.Wrap(err, "删除用户岗位失败，请稍后重试！")
+		delId := gconv.Int64(in.Id)
+		if err = accountsync.BumpSessionVersion(ctx, tx, delId); err != nil {
+			return
 		}
 
-		// 这里如果需要，可以加入更多删除用户的相关处理
-		// ...
+		if _, err = handler.Model(dao.AdminMemberPost.Ctx(ctx)).Where(dao.AdminMemberPost.Columns().MemberId, delId).Delete(); err != nil {
+			err = gerror.Wrap(err, "删除用户岗位失败，请稍后重试！")
+		}
 		return
+	})
+}
+
+// Restore 恢复被软删的成员关系（P5-02）。
+// 租户管理员可恢复本租户成员；恢复后递增 session_version，旧 Token 不复活。
+func (s *sAdminMember) Restore(ctx context.Context, in *adminin.MemberRestoreInp) (err error) {
+	if in.Id <= 0 {
+		return gerror.New("成员ID不能为空")
+	}
+	cols := dao.AdminMember.Columns()
+	var mb *entity.AdminMember
+	if err = s.FilterAuthModel(ctx, contexts.GetUserId(ctx)).Unscoped().WherePri(in.Id).Scan(&mb); err != nil {
+		return gerror.Wrap(err, "获取成员信息失败")
+	}
+	if mb == nil {
+		return gerror.New("成员不存在")
+	}
+	if mb.DeletedAt == nil {
+		return gerror.New("成员未被删除，无需恢复")
+	}
+	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
+		// Unscoped：行已被软删，普通 Update 会被 deleted_at IS NULL 过滤而影响 0 行
+		if _, err = tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).Unscoped().
+			WherePri(mb.Id).Data(g.Map{cols.DeletedAt: gdb.Raw("NULL")}).Update(); err != nil {
+			return gerror.Wrap(err, "恢复成员失败")
+		}
+		return accountsync.BumpSessionVersion(ctx, tx, mb.Id)
 	})
 }
 
@@ -561,6 +671,13 @@ func (s *sAdminMember) Edit(ctx context.Context, in *adminin.MemberEditInp) (err
 			mod = mod.FieldsEx(cols.PasswordHash)
 		}
 
+		// P1-03 双写：先读出成员当前值，用于判定哪些凭据字段真正变化。
+		var before *entity.AdminMember
+		if err = s.Model(ctx).WherePri(in.Id).Scan(&before); err != nil {
+			err = gerror.Wrap(err, "获取用户信息失败，请稍后重试！")
+			return err
+		}
+
 		return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
 			if _, err = mod.WherePri(in.Id).Data(in).Update(); err != nil {
 				if uErr := translateMemberUniqueErr(err); uErr != err {
@@ -573,6 +690,31 @@ func (s *sAdminMember) Edit(ctx context.Context, in *adminin.MemberEditInp) (err
 			// 更新岗位
 			if err = service.AdminMemberPost().UpdatePostIds(ctx, in.Id, in.PostIds); err != nil {
 				err = gerror.Wrap(err, "更新用户岗位失败，请稍后重试！")
+			}
+
+			// P1-03：同事务双写全局账号（凭据变化递增 auth_version）。
+			var after *entity.AdminMember
+			if e := tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).WherePri(in.Id).Scan(&after); e != nil {
+				err = gerror.Wrap(e, "双写读取成员失败")
+				return
+			}
+			if after != nil {
+				change := accountsync.CredentialChange{
+					Password: in.Password != "",
+					Mobile:   before != nil && before.Mobile != after.Mobile,
+					Status:   before != nil && before.Status != after.Status,
+					Username: before != nil && before.Username != after.Username,
+					ResetToken: before != nil && before.PasswordResetToken != after.PasswordResetToken,
+				}
+				if _, err = accountsync.SyncFromMember(ctx, tx, after, change); err != nil {
+					return
+				}
+				// 成员停用：递增会话版本，旧 Token 不复活
+				if change.Status && after.Status != consts.StatusEnabled {
+					if err = accountsync.BumpSessionVersion(ctx, tx, after.Id); err != nil {
+						return
+					}
+				}
 			}
 
 			needLoadSuperAdmin = in.RoleId == s.superAdmin.RoleId
@@ -602,7 +744,8 @@ func (s *sAdminMember) Edit(ctx context.Context, in *adminin.MemberEditInp) (err
 	// 新增成员的租户归属以目标部门为准：平台代租户建号时上下文租户为0，
 	// SaveTenant 对平台身份不重写归属，必须显式指定；租户身份下 SaveTenant
 	// 会再以上下文租户覆盖（与部门归属一致），此处显式赋值保证两种身份都确定。
-	deptTenantId, err := handler.Model(dao.AdminDept.Ctx(ctx)).
+	// P0-03：平台默认只读 tenant_id=0，代租户建号需跨租户读取目标部门，故走运维入口。
+	deptTenantId, err := handler.Model(dao.AdminDept.Ctx(ctx), handler.PlatformOpsOption()).
 		Fields(dao.AdminDept.Columns().TenantId).WherePri(in.DeptId).Value()
 	if err != nil {
 		return gerror.Wrap(err, "获取部门租户归属失败！")
@@ -622,6 +765,18 @@ func (s *sAdminMember) Edit(ctx context.Context, in *adminin.MemberEditInp) (err
 		// 更新岗位
 		if err = service.AdminMemberPost().UpdatePostIds(ctx, id, in.PostIds); err != nil {
 			err = gerror.Wrap(err, "新增用户岗位失败，请稍后重试！")
+		}
+
+		// P1-03：同事务双写全局账号（新账号 auth_version=0）。
+		var created *entity.AdminMember
+		if e := tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).WherePri(id).Scan(&created); e != nil {
+			err = gerror.Wrap(e, "双写读取新成员失败")
+			return
+		}
+		if created != nil {
+			if _, err = accountsync.SyncFromMember(ctx, tx, created, accountsync.CredentialChange{}); err != nil {
+				return
+			}
 		}
 
 		needLoadSuperAdmin = in.RoleId == s.superAdmin.RoleId
@@ -689,6 +844,25 @@ func (s *sAdminMember) List(ctx context.Context, in *adminin.MemberListInp) (lis
 		return
 	}
 
+	// P5-01：批量 Join 账号信息（账号资料以账号表为准）
+	accIds := make([]int64, 0, len(list))
+	for _, v := range list {
+		if v.AccountId > 0 {
+			accIds = append(accIds, v.AccountId)
+		}
+	}
+	accMap := map[int64]*entity.AdminAccount{}
+	if len(accIds) > 0 {
+		cols := dao.AdminAccount.Columns()
+		var accs []*entity.AdminAccount
+		if e := dao.AdminAccount.Ctx(ctx).Unscoped().Fields(cols.Id, cols.Username, cols.Mobile, cols.RealName, cols.Avatar, cols.Status).
+			WhereIn(cols.Id, accIds).Scan(&accs); e == nil {
+			for _, a := range accs {
+				accMap[a.Id] = a
+			}
+		}
+	}
+
 	for _, v := range list {
 		v.PasswordHash = ""
 		v.Salt = ""
@@ -698,6 +872,13 @@ func (s *sAdminMember) List(ctx context.Context, in *adminin.MemberListInp) (lis
 			return nil, 0, err
 		}
 		v.PostIds = g.NewVar(columns).Int64s()
+		if a := accMap[v.AccountId]; a != nil {
+			v.AccountUsername = a.Username
+			v.AccountMobile = a.Mobile
+			v.AccountRealName = a.RealName
+			v.AccountAvatar = a.Avatar
+			v.AccountStatus = a.Status
+		}
 	}
 	return
 }
@@ -709,10 +890,28 @@ func (s *sAdminMember) Status(ctx context.Context, in *adminin.MemberStatusInp) 
 		return
 	}
 
-	if _, err = s.FilterAuthModel(ctx, contexts.GetUserId(ctx)).WherePri(in.Id).Data(dao.AdminMember.Columns().Status, in.Status).Update(); err != nil {
-		err = gerror.Wrap(err, "更新用户状态失败，请稍后重试！")
-	}
-	return
+	// P1-03：状态变更属凭据类变更，需同事务双写账号并递增版本使旧会话失效。
+	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
+		if _, err = s.FilterAuthModel(ctx, contexts.GetUserId(ctx)).WherePri(in.Id).
+			Data(dao.AdminMember.Columns().Status, in.Status).Update(); err != nil {
+			err = gerror.Wrap(err, "更新用户状态失败，请稍后重试！")
+			return
+		}
+		var mb *entity.AdminMember
+		if e := tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).WherePri(in.Id).Scan(&mb); e != nil {
+			err = gerror.Wrap(e, "双写读取成员失败")
+			return
+		}
+		if mb != nil {
+			if _, err = accountsync.SyncFromMember(ctx, tx, mb, accountsync.CredentialChange{Status: true}); err != nil {
+				return
+			}
+			if err = accountsync.BumpSessionVersion(ctx, tx, mb.Id); err != nil {
+				return
+			}
+		}
+		return
+	})
 }
 
 // GenTree 生成关系树
@@ -903,26 +1102,83 @@ func (s *sAdminMember) GetIdsByKeyword(ctx context.Context, ks string) (res []in
 }
 
 // VerifySuperId 验证是否为超管
+//
+// P0-05：除命中超管缓存外，还要求该成员当前的「激活成员关系」仍是平台 super：
+// 平台租户、company 部门、角色 key=super、且未软删/未停用。缓存可能滞后于
+// 关系变更（如角色被改、部门被调、成员被软删），单靠缓存会把已降权成员继续当超管。
+// 该查询按 ID 直连（不计租户），并在 `deleted_at` 列存在时排除软删行。
 func (s *sAdminMember) VerifySuperId(ctx context.Context, verifyId int64) bool {
-	s.superAdmin.RLock()
-	defer s.superAdmin.RUnlock()
-
-	if s.superAdmin == nil || s.superAdmin.MemberIds == nil {
-		g.Log().Error(ctx, "superAdmin is not initialized.")
+	if verifyId <= 0 {
 		return false
 	}
 
-	_, ok := s.superAdmin.MemberIds[verifyId]
-	return ok
+	s.superAdmin.RLock()
+	ids := s.superAdmin.MemberIds
+	s.superAdmin.RUnlock()
+	if ids == nil {
+		g.Log().Error(ctx, "superAdmin is not initialized.")
+		return false
+	}
+	if _, ok := ids[verifyId]; !ok {
+		return false
+	}
+
+	// 二次校验：以数据库当前成员关系为准，防止缓存滞后导致的超管残留。
+	valid, err := s.isActivePlatformSuper(ctx, verifyId)
+	if err != nil {
+		g.Log().Errorf(ctx, "VerifySuperId 校验成员关系失败，按非超管处理 memberId:%v err:%+v", verifyId, err)
+		return false
+	}
+	return valid
+}
+
+// isActivePlatformSuper 判断成员当前是否为激活的平台超管关系。
+func (s *sAdminMember) isActivePlatformSuper(ctx context.Context, memberId int64) (bool, error) {
+	var (
+		memberCols = dao.AdminMember.Columns()
+		roleCols   = dao.AdminRole.Columns()
+		deptCols   = dao.AdminDept.Columns()
+	)
+
+	m := g.Model(gstr.Join([]string{dao.AdminMember.Table(), "m"}, " ")).Ctx(ctx).
+		LeftJoin(gstr.Join([]string{dao.AdminDept.Table(), "d"}, " "), "m.dept_id=d.id").
+		LeftJoin(gstr.Join([]string{dao.AdminRole.Table(), "r"}, " "), "m.role_id=r.id").
+		Fields("m."+memberCols.Id).
+		Where("m."+memberCols.Id, memberId).
+		Where("m."+memberCols.TenantId, consts.PlatformTenantId).
+		Where("m."+memberCols.Status, consts.StatusEnabled).
+		Where("d."+deptCols.Type, consts.DeptTypeCompany).
+		Where("r."+roleCols.Key, consts.SuperRoleKey).
+		Where("r."+roleCols.TenantId, consts.PlatformTenantId)
+
+	// 成员表存在 deleted_at 时排除软删行（列可能尚未迁移，故用元数据判断）。
+	fields, ferr := hgorm.TableFieldsSafe(g.DB().Model(dao.AdminMember.Table()).Ctx(ctx).Safe())
+	if ferr == nil && gstr.InArray(fields, "deleted_at") {
+		m = m.WhereNull("m.deleted_at")
+	}
+
+	v, err := m.Value()
+	if err != nil {
+		return false, err
+	}
+	return !v.IsEmpty() && !v.IsNil(), nil
 }
 
 // LoadSuperAdmin 加载超管数据
-// 超管缓存是进程级全局数据，必须跨租户加载全部超管成员：集群同步（无身份）与
-// Edit 后刷新（可能带租户身份）都会调用。若走租户过滤，会把缓存裁剪成当前租户
-// 子集甚至清空（超管均为平台 tenant_id=0），导致 VerifySuperId 全局失效，
-// 故此处保持直连，不经统一入口。
+//
+// P0-05：超管判定必须同时满足「平台租户 tenant_id=0 + company 部门 + super 角色」。
+// 此前仅按 role.key='super' 查询，非平台租户若存在同名 super 角色（开通/存量/人工数据
+// 都可能绕过 Edit 入口），其成员会被误识别为平台超管，导致全部租户守卫失效。
+// 这里同时限定角色与成员两侧：角色取平台行（tenant_id=0），成员取平台成员且所属部门为 company。
+// 直连原因：超管缓存是进程级全局数据，集群同步（无身份）与 Edit 后刷新（可能带租户身份）都会调用，
+// 若走租户过滤会被裁剪成当前租户子集甚至清空。
 func (s *sAdminMember) LoadSuperAdmin(ctx context.Context) {
-	value, err := dao.AdminRole.Ctx(ctx).Fields(dao.AdminRole.Columns().Id).Where(dao.AdminRole.Columns().Key, consts.SuperRoleKey).Value()
+	roleCols := dao.AdminRole.Columns()
+	value, err := dao.AdminRole.Ctx(ctx).
+		Fields(roleCols.Id).
+		Where(roleCols.Key, consts.SuperRoleKey).
+		Where(roleCols.TenantId, consts.PlatformTenantId).
+		Value()
 	if err != nil {
 		g.Log().Errorf(ctx, "LoadSuperAdmin AdminRole err:%+v", err)
 		return
@@ -933,7 +1189,19 @@ func (s *sAdminMember) LoadSuperAdmin(ctx context.Context) {
 		return
 	}
 
-	array, err := dao.AdminMember.Ctx(ctx).Fields(dao.AdminMember.Columns().Id).Where(dao.AdminMember.Columns().RoleId, value).Array()
+	// 成员必须同属平台租户且部门类型为 company，避免他租户同名 super 角色成员被误判。
+	var (
+		memberCols = dao.AdminMember.Columns()
+		deptCols   = dao.AdminDept.Columns()
+		array      []gdb.Value
+	)
+	array, err = g.Model(gstr.Join([]string{dao.AdminMember.Table(), "m"}, " ")).Ctx(ctx).
+		LeftJoin(gstr.Join([]string{dao.AdminDept.Table(), "d"}, " "), "m.dept_id=d.id").
+		Fields("m." + memberCols.Id).
+		Where("m."+memberCols.RoleId, value).
+		Where("m."+memberCols.TenantId, consts.PlatformTenantId).
+		Where("d."+deptCols.Type, consts.DeptTypeCompany).
+		Array()
 	if err != nil {
 		g.Log().Errorf(ctx, "LoadSuperAdmin AdminMember err:%+v", err)
 		return

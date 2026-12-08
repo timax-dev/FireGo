@@ -209,6 +209,12 @@ func Clear(ctx context.Context) (err error) {
 
 // 查库不持 Enforcer 锁，避免阻塞鉴权
 func Refresh(ctx context.Context) (err error) {
+	// Enforcer 尚未初始化（启动早期 clusterFullSync 可能先于 InitEnforcer 触发）：
+	// 记 Debug 并跳过，避免 nil 指针 panic；后续 InitEnforcer 会完成首次全量加载。
+	if Enforcer == nil {
+		g.Log().Debug(ctx, "casbin.Refresh 跳过：Enforcer 尚未初始化")
+		return nil
+	}
 	refreshMu.Lock()
 	defer refreshMu.Unlock()
 

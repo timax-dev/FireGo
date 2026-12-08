@@ -24,5 +24,6 @@ type SysTenant struct {
 	Remark    any         // 备注
 	CreatedAt *gtime.Time // 创建时间
 	UpdatedAt *gtime.Time // 更新时间
-	DeletedAt *gtime.Time // 软删除时间，NULL 表示未删除
+	DeletedAt          *gtime.Time // 软删除时间，NULL 表示未删除
+	ProvisioningStatus any         // 开通状态
 }

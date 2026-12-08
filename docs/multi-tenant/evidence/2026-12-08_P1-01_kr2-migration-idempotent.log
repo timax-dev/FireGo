@@ -1,0 +1,42 @@
+CREATE TABLE
+psql:/tmp/p9.sql:40: NOTICE:  relation "hg_admin_account" already exists, skipping
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+CREATE INDEX
+psql:/tmp/p9.sql:49: NOTICE:  relation "uk_admin_account_username" already exists, skipping
+psql:/tmp/p9.sql:52: NOTICE:  relation "uk_admin_account_mobile" already exists, skipping
+CREATE INDEX
+psql:/tmp/p9.sql:55: NOTICE:  column "account_id" of relation "hg_admin_member" already exists, skipping
+ALTER TABLE
+psql:/tmp/p9.sql:56: NOTICE:  column "deleted_at" of relation "hg_admin_member" already exists, skipping
+ALTER TABLE
+psql:/tmp/p9.sql:57: NOTICE:  column "session_version" of relation "hg_admin_member" already exists, skipping
+ALTER TABLE
+COMMENT
+COMMENT
+COMMENT
+psql:/tmp/p9.sql:63: NOTICE:  column "provisioning_status" of relation "hg_sys_tenant" already exists, skipping
+ALTER TABLE
+COMMENT
+UPDATE 0
+psql:/tmp/p9.sql:70: NOTICE:  column "account_id" of relation "hg_admin_oauth" already exists, skipping
+ALTER TABLE
+COMMENT
+psql:/tmp/p9.sql:72: NOTICE:  relation "idx_admin_oauth_account_id" already exists, skipping
+CREATE INDEX
+psql:/tmp/p9.sql:75: NOTICE:  column "account_id" of relation "hg_sys_log" already exists, skipping
+ALTER TABLE
+COMMENT
+INSERT 0 0
+UPDATE 0
+psql:/tmp/p9.sql:101: NOTICE:  relation "uk_admin_member_account_tenant" already exists, skipping
+CREATE INDEX
+ setval 
+--------
+     14
+(1 row)
+

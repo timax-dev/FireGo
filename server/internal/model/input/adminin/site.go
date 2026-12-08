@@ -39,11 +39,56 @@ type LoginFailCount struct {
 }
 
 // LoginModel 统一登录响应
+//
+// P2：多成员账号登录时不下发 Token，而是返回 SelectionToken + Tenants 让前端选择；
+// 单成员账号保持原样（Token 直接下发，前端无需感知）。
 type LoginModel struct {
-	Id       int64  `json:"id"              dc:"用户ID"`
+	Id       int64  `json:"id"              dc:"用户ID（成员关系ID）"`
 	Username string `json:"username"        dc:"用户名"`
 	Token    string `json:"token"           dc:"登录token"`
 	Expires  int64  `json:"expires"         dc:"登录有效期"`
+
+	// NeedSelect 是否需要选择租户（多成员关系）
+	NeedSelect bool `json:"needSelect" dc:"是否需要选择租户"`
+	// SelectionToken 选择挑战令牌（未认证，仅可用于 selectTenant），不下发业务 Token
+	SelectionToken string `json:"selectionToken" dc:"选择挑战令牌"`
+	// Tenants 可选成员关系（只含展示字段）
+	Tenants []*TenantCandidate `json:"tenants" dc:"可用成员关系"`
+}
+
+// TenantCandidate 登录可选租户（成员关系）展示字段
+type TenantCandidate struct {
+	MemberId   int64  `json:"memberId"   dc:"成员关系ID"`
+	TenantId   int64  `json:"tenantId"   dc:"租户ID"`
+	TenantName string `json:"tenantName" dc:"租户名称"`
+	TenantCode string `json:"tenantCode" dc:"租户编码"`
+	DeptName   string `json:"deptName"   dc:"部门名称"`
+	RoleName   string `json:"roleName"   dc:"角色名称"`
+	IsPlatform bool   `json:"isPlatform" dc:"是否平台成员"`
+}
+
+// SelectTenantInp 登录阶段选择租户
+type SelectTenantInp struct {
+	SelectionToken string `json:"selectionToken" v:"required#选择令牌不能为空" dc:"选择挑战令牌"`
+	MemberId       int64  `json:"memberId"       v:"required#成员关系不能为空" dc:"目标成员关系ID"`
+}
+
+// MyTenantsInp 我的租户（当前账号可用成员关系）
+type MyTenantsInp struct {
+	// 无入参；从上下文账号识别
+}
+
+// SwitchTenantInp 会话内切换租户
+type SwitchTenantInp struct {
+	MemberId int64 `json:"memberId" v:"required#成员关系不能为空" dc:"目标成员关系ID"`
+}
+
+// SwitchTenantModel 切换结果
+type SwitchTenantModel struct {
+	SwitchStatus     string `json:"switchStatus"     dc:"switched|rejected|unknown"`
+	OldSessionStatus string `json:"oldSessionStatus" dc:"active|revoked|unknown"`
+	Token            string `json:"token"            dc:"新token（成功时）"`
+	Expires          int64  `json:"expires"          dc:"新token有效期"`
 }
 
 // AccountLoginInp 账号登录

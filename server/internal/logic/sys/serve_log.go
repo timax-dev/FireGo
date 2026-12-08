@@ -36,15 +36,21 @@ func init() {
 
 // Model 服务日志Orm模型
 func (s *sSysServeLog) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	// P0-03：平台超管需跨租户运维查看（部门/成员/日志/附件/订单等），
+	// 默认声明跨租户读取；平台普通成员仍收敛到 tenant_id=0，租户身份不受影响。
+	if len(option) == 0 {
+		option = append(option, handler.PlatformOpsOption())
+	}
 	return handler.Model(dao.SysServeLog.Ctx(ctx), option...)
 }
 
 // List 获取服务日志列表
 func (s *sSysServeLog) List(ctx context.Context, in *sysin.ServeLogListInp) (list []*sysin.ServeLogListModel, totalCount int, err error) {
 	// 服务日志 LeftJoin 访问日志（两表均含 tenant_id），默认 FilterTenant 追加未限定 tenant_id 会触发歧义列，
-	// 故跳过默认过滤，改用限定主表租户列的 FilterTenantWithField（守卫与 FilterTenant 完全一致）。
+	// 故跳过默认过滤，改用限定的跨租户版本：平台超管可跨租户运维查看（P0-03），
+	// 平台普通成员收敛到 tenant_id=0，租户身份仍按本租户过滤。
 	mod := s.Model(ctx, &handler.Option{SkipFilterTenant: true}).
-		Handler(handler.FilterTenantWithField(dao.SysServeLog.Table() + "." + dao.SysServeLog.Columns().TenantId))
+		Handler(handler.FilterTenantPlatformCrossWithField(dao.SysServeLog.Table() + "." + dao.SysServeLog.Columns().TenantId))
 
 	// 查询链路ID
 	if in.TraceId != "" {

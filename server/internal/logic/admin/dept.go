@@ -36,6 +36,11 @@ func init() {
 
 // Model 部门ORM模型
 func (s *sAdminDept) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	// P0-03：平台超管需跨租户运维查看（部门/成员/日志/附件/订单等），
+	// 默认声明跨租户读取；平台普通成员仍收敛到 tenant_id=0，租户身份不受影响。
+	if len(option) == 0 {
+		option = append(option, handler.PlatformOpsOption())
+	}
 	return handler.Model(dao.AdminDept.Ctx(ctx), option...)
 }
 

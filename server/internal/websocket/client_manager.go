@@ -339,3 +339,24 @@ func SendToTag(tag string, response *WResponse) {
 	}
 	clientManager.TagBroadcast <- tagRes
 }
+
+// CloseUserConnections 关闭指定用户的全部 WebSocket 连接（P0-10）。
+//
+// 供账号停用、凭据变更、成员删除、登出、切换租户等场景主动调用：
+// 服务端主动关闭旧连接，迫使客户端用新凭据重新握手，而非依赖前端自觉重连。
+// 消息级重验（见 identity.go）是兜底防线，本函数是即时收敛。
+func (manager *ClientManager) CloseUserConnections(userId int64) int {
+	if userId <= 0 {
+		return 0
+	}
+	clients := manager.GetUserClient(userId)
+	for _, c := range clients {
+		Close(c)
+	}
+	return len(clients)
+}
+
+// CloseUserConnections 包级便捷方法。
+func CloseUserConnections(userId int64) int {
+	return clientManager.CloseUserConnections(userId)
+}

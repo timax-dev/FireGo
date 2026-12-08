@@ -2,21 +2,20 @@
 //
 // 运行：server 目录下 go test ./internal/library/tenantconf/ -run TestBackgroundTaskTenant -v
 //
-// 本项的结论与既有实现口径（勿误改为「给后台任务注入单一租户上下文」）：
+// P0-01 起语义变更（勿误改为「给后台任务注入单一租户上下文」）：
 //   - 队列生产端 queue.Push/DelayPush 无 ctx 参数（用包级 ctx），无法在 Push 处读取调用方身份，
 //     因此归属一律由调用方固化进消息体；当前全部 3 个 Push 调用点均为日志且已携带 tenant_id。
 //   - 队列消费者仅 3 个日志消费者，反序列化载荷后走 RealWrite 裸直连落库，
 //     归属取自载荷而非 ctx，故无需注入租户上下文（注入也不会生效）。
-//   - 定时任务 CloseOrder 属平台级批处理，必须跨租户处理全部过期订单；
-//     无身份上下文在 FilterTenant 中先于元数据/阻断检查放行，正是该语义的实现基础。
-//     若给它注入单一租户上下文，反而会漏处理其他租户 —— 那是缺陷而非修复。
+//   - 定时任务是平台级无身份调用，必须**显式声明**全租户 SystemScope
+//     （cron.GenCronCtx 已内置 contexts.NewAllScope("cron:<name>")）。
+//     无身份且未声明作用域的查询在 FilterTenant 中一律 fail-closed，
+//     旧「无身份即全量」语义已关闭。
 //   - WebSocketAuth 已调用与 AdminAuth 相同的 DeliverUserContext（含 DB 解析租户与停用/到期校验），
 //     租户上下文在握手阶段即已恢复，无需另做。
 //
-// 本测试锁定的是上述「无身份 = 跨租户放行」语义在真实生产任务与真实业务表上的正确性，
-// 以及租户身份介入时隔离仍然生效（对照）。既有 T11/T15d 只覆盖 addon 示例表的 Select，
-// 此处覆盖 hg_admin_order 上真实 CloseOrder 的 Update 路径与阻断态。
-//
+// 本测试锁定：无身份缺作用域时 fail-closed、显式全租户作用域下真实 CloseOrder 的
+// 跨租户批处理正确性，以及租户身份介入时隔离仍然生效（对照）。
 // 夹具 order_sn 统一 p4bt 前缀，用完即删；若库中存在会被批处理误伤的非夹具订单则整体跳过。
 
 package tenantconf_test
@@ -34,6 +33,7 @@ import (
 
 	"hotgo/internal/consts"
 	"hotgo/internal/crons"
+	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/cron"
 	"hotgo/internal/library/hgorm"
 	"hotgo/internal/model/entity"
@@ -137,22 +137,29 @@ func TestBackgroundTaskTenant(t *testing.T) {
 		}
 	}
 
-	// ---------------- 无身份查询：跨租户放行 ----------------
+	// ---------------- 无身份查询：缺省 fail-closed ----------------
 	btSetCfg(t, "multiTenant.enable", true)
 	btSetCfg(t, "multiTenant.blockOnMissing", false)
 
 	n, err := service.AdminOrder().Model(ctx).WhereLike("order_sn", btPrefix+"%").Count()
-	c.check("BT01 无身份上下文跨租户可见全部夹具订单", err == nil && n == 5,
-		fmt.Sprintf("n=%d want=5 err=%v", n, err))
+	c.check("BT01 无身份缺 SystemScope 时 fail-closed(P0-01)", err == nil && n == 0,
+		fmt.Sprintf("n=%d want=0 err=%v", n, err))
 
-	// 阻断态下无身份仍须放行：放行分支先于元数据/审计检查，平台批处理不得被 fail-closed 误伤
+	// 显式全租户作用域（等价 cron.GenCronCtx）：平台批处理可跨租户
+	allCtx := contexts.WithSystemScope(ctx, contexts.NewAllScope("cron:test"))
+	nAll, errAll := service.AdminOrder().Model(allCtx).WhereLike("order_sn", btPrefix+"%").Count()
+	c.check("BT02 显式 all 作用域跨租户可见全部夹具(P0-01)", errAll == nil && nAll == 5,
+		fmt.Sprintf("n=%d want=5 err=%v", nAll, errAll))
+
+	// 阻断态下显式作用域仍须放行：批处理不得被 fail-closed 误伤
 	btSetCfg(t, "multiTenant.blockOnMissing", true)
-	nBlock, errBlock := service.AdminOrder().Model(ctx).WhereLike("order_sn", btPrefix+"%").Count()
-	c.check("BT02 阻断态下无身份批处理仍放行", errBlock == nil && nBlock == 5,
+	nBlock, errBlock := service.AdminOrder().Model(allCtx).WhereLike("order_sn", btPrefix+"%").Count()
+	c.check("BT02b 阻断态下显式作用域仍放行", errBlock == nil && nBlock == 5,
 		fmt.Sprintf("n=%d want=5 err=%v", nBlock, errBlock))
+	btSetCfg(t, "multiTenant.blockOnMissing", false)
 
 	// ---------------- 真实 CloseOrder：平台级批处理跨租户生效 ----------------
-	if err = crons.CloseOrder.Execute(ctx, btParser()); err != nil {
+	if err = crons.CloseOrder.Execute(allCtx, btParser()); err != nil {
 		t.Fatalf("CloseOrder 无身份执行失败: %+v", err)
 	}
 	c.check("BT03 无身份批处理关闭本租户过期订单", btStatus(ctx, "a") == consts.OrderStatusClose,

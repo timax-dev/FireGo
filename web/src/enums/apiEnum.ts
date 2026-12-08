@@ -8,6 +8,9 @@ export enum ApiEnum {
   SiteMobileLogin = '/site/mobileLogin', // 手机号登录
   SiteLoginConfig = '/site/loginConfig', // 登录配置
   SiteLogout = '/site/logout', // 注销
+  SiteSelectTenant = '/site/selectTenant', // 登录选择租户
+  SiteMyTenants = '/site/myTenants', // 我的租户
+  SiteSwitchTenant = '/site/switchTenant', // 切换租户
   SiteConfig = '/site/config', // 配置信息
 
   // 用户

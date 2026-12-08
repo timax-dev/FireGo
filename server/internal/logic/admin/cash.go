@@ -41,6 +41,11 @@ func init() {
 // P3：hg_admin_cash 已加 tenant_id，租户身份只可见本租户提现记录；
 // View/Payment 限超管（平台）访问，FilterTenant 对平台身份放行，保持跨租户。
 func (s *sAdminCash) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
+	// P0-03：平台超管需跨租户运维查看（部门/成员/日志/附件/订单等），
+	// 默认声明跨租户读取；平台普通成员仍收敛到 tenant_id=0，租户身份不受影响。
+	if len(option) == 0 {
+		option = append(option, handler.PlatformOpsOption())
+	}
 	return handler.Model(dao.AdminCash.Ctx(ctx), option...)
 }
 

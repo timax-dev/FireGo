@@ -101,7 +101,8 @@ func Invalidate(ctx context.Context, tenantId int64) {
 // 非平台身份缺租户时返回错误，不猜测归属也不回退平台默认（fail-closed）。
 // 平台超管代管某租户时按目标租户解析，使配置/字典与代管视图一致（G-07）。
 func currentTenantId(ctx context.Context) (int64, error) {
-	if contexts.Get(ctx).User == nil {
+	// 无 model.Context（启动引导、定时任务、队列消费者）视为平台默认，不 panic。
+	if c := contexts.Get(ctx); c == nil || c.User == nil {
 		return 0, nil
 	}
 	if contexts.IsCompanyDept(ctx) {

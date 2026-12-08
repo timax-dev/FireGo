@@ -40,4 +40,7 @@ type AdminMember struct {
 	CreatedAt          *gtime.Time `json:"createdAt"          orm:"created_at"           description:"创建时间"`
 	UpdatedAt          *gtime.Time `json:"updatedAt"          orm:"updated_at"           description:"修改时间"`
 	TenantId           int64       `json:"tenantId"           orm:"tenant_id"            description:"租户ID，0为平台"`
+	AccountId          int64       `json:"accountId"          orm:"account_id"           description:"所属全局账号ID"`
+	DeletedAt          *gtime.Time `json:"deletedAt"          orm:"deleted_at"           description:"软删除时间，NULL 表示未删除"`
+	SessionVersion     int64       `json:"sessionVersion"     orm:"session_version"      description:"会话版本：成员停用/删除/恢复时递增"`
 }

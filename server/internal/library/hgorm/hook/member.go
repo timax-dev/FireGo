@@ -17,12 +17,12 @@ import (
 // MemberInfo 后台用户信息
 //
 // 注意：gdb 的 Model.Hook() 是**覆盖**语义，调用方 .Hook(MemberInfo) 会顶掉
-// 统一入口挂载的租户审计钩子。因此这里内部显式串联 AuditTenantSelect：
-// 先做租户兜底审计（非平台身份缺失租户条件时告警/阻断），再补全部门/角色名称
-// 并抹除敏感字段，两者都不丢。调用方无需再手工串联。
+// 统一入口挂载的租户钩子（共享表守卫 + 兜底审计）。因此这里内部显式串联 TenantHooks：
+// 先做共享表白名单守卫与租户兜底审计，再补全部门/角色名称并抹除敏感字段，均不丢。
+// 调用方无需再手工串联。
 var MemberInfo = gdb.HookHandler{
 	Select: func(ctx context.Context, in *gdb.HookSelectInput) (result gdb.Result, err error) {
-		result, err = AuditTenantSelect.Select(ctx, in)
+		result, err = TenantHooks.Select(ctx, in)
 		if err != nil {
 			return
 		}
@@ -88,11 +88,11 @@ type MemberSumma struct {
 // MemberSummary 操作人摘要信息
 //
 // 与 MemberInfo 同理：Model.Hook() 是覆盖语义，挂载本钩子会顶掉统一入口的
-// 租户审计钩子，故内部先串联 AuditTenantSelect 再补全摘要，避免审计被静默丢弃。
+// 租户钩子，故内部先串联 TenantHooks（共享表守卫 + 审计）再补全摘要，避免被静默丢弃。
 // 摘要内的成员名称查询保持跨租户直连（平台查看租户记录时需要展示操作人姓名）。
 var MemberSummary = gdb.HookHandler{
 	Select: func(ctx context.Context, in *gdb.HookSelectInput) (result gdb.Result, err error) {
-		result, err = AuditTenantSelect.Select(ctx, in)
+		result, err = TenantHooks.Select(ctx, in)
 		if err != nil {
 			return
 		}

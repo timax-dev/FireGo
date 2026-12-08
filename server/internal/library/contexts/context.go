@@ -282,3 +282,12 @@ func GetData(ctx context.Context) g.Map {
 	}
 	return c.Data
 }
+
+// GetAccountId 获取当前全局账号ID（P2，member 模式可能为 0）。
+func GetAccountId(ctx context.Context) int64 {
+	user := GetUser(ctx)
+	if user == nil {
+		return 0
+	}
+	return user.AccountId
+}

@@ -26,4 +26,5 @@ type AdminOauth struct {
 	CreatedAt    *gtime.Time `json:"createdAt"    orm:"created_at"    description:"创建时间"`
 	UpdatedAt    *gtime.Time `json:"updatedAt"    orm:"updated_at"    description:"修改时间"`
 	TenantId     int64       `json:"tenantId"     orm:"tenant_id"     description:"租户ID，0为平台"`
+	AccountId    int64       `json:"accountId"    orm:"account_id"    description:"所属全局账号ID"`
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"hotgo/internal/model"
 	"hotgo/internal/model/input/adminin"
+	"hotgo/internal/model/input/sysin"
 )
 
 // LoginLogoutReq 注销登录
@@ -88,3 +89,42 @@ type SitePingReq struct {
 }
 
 type SitePingRes struct{}
+
+// SelectTenantReq 登录阶段选择租户（P2-03）
+type SelectTenantReq struct {
+	g.Meta `path:"/site/selectTenant" method:"post" tags:"后台基础" summary:"登录选择租户"`
+	adminin.SelectTenantInp
+}
+
+type SelectTenantRes struct {
+	*adminin.LoginModel
+}
+
+// MyTenantsReq 我的租户
+type MyTenantsReq struct {
+	g.Meta `path:"/site/myTenants" method:"get" tags:"后台基础" summary:"我的租户列表"`
+}
+
+type MyTenantsRes struct {
+	List []*adminin.TenantCandidate `json:"list" dc:"可用成员关系"`
+}
+
+// SwitchTenantReq 会话内切换租户
+type SwitchTenantReq struct {
+	g.Meta `path:"/site/switchTenant" method:"post" tags:"后台基础" summary:"切换租户"`
+	adminin.SwitchTenantInp
+}
+
+type SwitchTenantRes struct {
+	*adminin.SwitchTenantModel
+}
+
+// AcceptInvitationReq 接受开通/加入邀请（P4-02，登录前可调用）
+type AcceptInvitationReq struct {
+	g.Meta `path:"/site/acceptInvitation" method:"post" tags:"后台基础" summary:"接受开通邀请"`
+	sysin.AcceptInvitationInp
+}
+
+type AcceptInvitationRes struct {
+	sysin.AcceptInvitationModel
+}

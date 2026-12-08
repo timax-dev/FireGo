@@ -238,6 +238,13 @@ func (h *hookSaveTenant) handle() (result sql.Result, err error) {
 		return h.next()
 	}
 
+	// P0-04 只读代管写守卫：平台超管代管租户期间，业务写请求一律拒绝。
+	// 代管只用于「只读查看」；代租户写入必须走独立的显式代写接口（目标租户、单独授权、审计），
+	// 否则新增行会落到平台（tenant_id=0）或误写他租户，且仅靠前端禁用按钮无法防守。
+	if contexts.IsImpersonating(h.ctx) {
+		return nil, gerror.New("代管租户为只读模式，禁止写入；如需代租户操作请联系平台管理员")
+	}
+
 	var (
 		update   = make(g.Map)
 		fields   = h.getFields()

@@ -1,0 +1,25 @@
+==> 从种子新建验证库 hotgo_ci_verify
+NOTICE:  database "hotgo_ci_verify" does not exist, skipping
+NOTICE:  operator ~~ does not exist, skipping
+NOTICE:  operator !~~ does not exist, skipping
+NOTICE:  已新增菜单按钮 /tenant/open
+NOTICE:  已新增菜单按钮 /tenant/renew
+NOTICE:  已新增菜单按钮 /tenant/stats
+    种子导入完成
+    服务端副本: /tmp/tenant-ci-server-ZVdYdl
+==> 运行回归测试
+
+================ 结果 ================
+断言 PASS=468  FAIL=0  (go test exit=0)
+ok  	hotgo/internal/library/hgorm	0.869s
+ok  	hotgo/internal/library/hgorm/handler	0.137s
+ok  	hotgo/internal/library/hgorm/hook	0.173s
+ok  	hotgo/internal/library/casbin	0.848s
+ok  	hotgo/internal/library/tenantconf	5.060s
+ok  	hotgo/internal/library/hggen/views	0.026s
+ok  	hotgo/internal/library/migrate	4.759s
+ok  	hotgo/internal/logic/admin	1.434s
+ok  	hotgo/internal/logic/middleware	0.044s
+ok  	hotgo/internal/global	1.227s
+ok  	hotgo/internal/library/storager	0.028s
+全部通过。完整日志: /tmp/tenant-reg-CtsXXR.log

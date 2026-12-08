@@ -30,6 +30,7 @@ func Admin(ctx context.Context, group *ghttp.RouterGroup) {
 		)
 		group.Middleware(service.Middleware().AdminAuth)
 		group.Bind(
+			common.SiteAuth,  // 我的租户/切换租户（需登录身份，P4-01）
 			common.Console,   // 控制台
 			common.Ems,       // 邮件
 			common.Sms,       // 短信

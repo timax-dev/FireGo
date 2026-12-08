@@ -13,6 +13,7 @@ import (
 	"github.com/gogf/gf/v2/os/glog"
 	"github.com/gogf/gf/v2/os/gtime"
 	"hotgo/internal/consts"
+	"hotgo/internal/library/contexts"
 	"hotgo/internal/model/entity"
 	"strings"
 )
@@ -23,9 +24,14 @@ func GenCronSn(sysCron *entity.SysCron) string {
 }
 
 // GenCronCtx 生成任务上下文
+//
+// P0-01：定时任务是平台级无身份调用，必须显式声明「全租户」SystemScope，
+// 用途记为 "cron:<任务名>"，由 FilterTenant 逐次审计。禁止依赖
+// 「无身份即全量」的旧隐式语义；未声明作用域的无身份查询会 fail-closed。
 func GenCronCtx(sysCron *entity.SysCron) (ctx context.Context) {
 	ctx = context.WithValue(gctx.New(), consts.ContextKeyCronArgs, strings.Split(sysCron.Params, consts.CronSplitStr))
 	ctx = context.WithValue(ctx, consts.ContextKeyCronSn, GenCronSn(sysCron))
+	ctx = contexts.WithSystemScope(ctx, contexts.NewAllScope("cron:"+sysCron.Name))
 	return ctx
 }
 

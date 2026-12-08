@@ -533,10 +533,17 @@ func (s *sAdminRole) VerifyRoleId(ctx context.Context, id int64) (err error) {
 }
 
 // GetSubRoleIds 获取所有下级角色ID
+//
+// P0-03：平台超管需按角色树跨租户判定（开通租户、为租户建号都要引用他租户角色），
+// 故超管使用运维跨租户入口；租户身份仍按本租户过滤，看不到他租户角色。
 func (s *sAdminRole) GetSubRoleIds(ctx context.Context, roleId int64, isSuper bool) (ids []int64, err error) {
-	mod := s.Model(ctx).Fields(dao.AdminRole.Columns().Id)
-	if !isSuper {
-		mod = mod.WhereNot(dao.AdminRole.Columns().Id, roleId).WhereLike(dao.AdminRole.Columns().Tree, "%"+tree.GetIdLabel(roleId)+"%")
+	var mod *gdb.Model
+	if isSuper {
+		mod = s.Model(ctx, handler.PlatformOpsOption()).Fields(dao.AdminRole.Columns().Id)
+	} else {
+		mod = s.Model(ctx).Fields(dao.AdminRole.Columns().Id).
+			WhereNot(dao.AdminRole.Columns().Id, roleId).
+			WhereLike(dao.AdminRole.Columns().Tree, "%"+tree.GetIdLabel(roleId)+"%")
 	}
 
 	columns, err := mod.Array()

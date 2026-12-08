@@ -135,6 +135,9 @@
         </n-tooltip>
       </div>
 
+      <!-- 我的租户切换（账号多成员关系，P5-03；与平台代管分开） -->
+      <MyTenantSwitch />
+
       <!-- 租户代管切换（仅平台身份可见，G-07） -->
       <TenantSwitch />
 
@@ -230,6 +233,7 @@
   import { availableLocales, useI18nStore } from '@/store/modules/i18n';
   import Search from './Search.vue';
   import TenantSwitch from './TenantSwitch.vue';
+  import MyTenantSwitch from './MyTenantSwitch.vue';
 
   export default defineComponent({
     name: 'PageHeader',
@@ -241,6 +245,7 @@
       SystemMessage,
       Search,
       TenantSwitch,
+      MyTenantSwitch,
     },
     props: {
       collapsed: {

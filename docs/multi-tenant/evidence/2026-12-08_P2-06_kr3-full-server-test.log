@@ -1,0 +1,198 @@
+?   	hotgo	[no test files]
+?   	hotgo/addons	[no test files]
+?   	hotgo/addons/hgexample	[no test files]
+?   	hotgo/addons/hgexample/api/admin/comp	[no test files]
+?   	hotgo/addons/hgexample/api/admin/config	[no test files]
+?   	hotgo/addons/hgexample/api/admin/index	[no test files]
+?   	hotgo/addons/hgexample/api/admin/table	[no test files]
+?   	hotgo/addons/hgexample/api/admin/tenantorder	[no test files]
+?   	hotgo/addons/hgexample/api/admin/treetable	[no test files]
+?   	hotgo/addons/hgexample/api/api/index	[no test files]
+?   	hotgo/addons/hgexample/api/home/index	[no test files]
+?   	hotgo/addons/hgexample/api/websocket/index	[no test files]
+?   	hotgo/addons/hgexample/controller/admin/sys	[no test files]
+?   	hotgo/addons/hgexample/controller/api	[no test files]
+?   	hotgo/addons/hgexample/controller/home	[no test files]
+?   	hotgo/addons/hgexample/controller/websocket	[no test files]
+?   	hotgo/addons/hgexample/controller/websocket/handler	[no test files]
+?   	hotgo/addons/hgexample/crons	[no test files]
+?   	hotgo/addons/hgexample/global	[no test files]
+?   	hotgo/addons/hgexample/logic	[no test files]
+?   	hotgo/addons/hgexample/logic/sys	[no test files]
+?   	hotgo/addons/hgexample/model	[no test files]
+?   	hotgo/addons/hgexample/model/input/sysin	[no test files]
+?   	hotgo/addons/hgexample/queues	[no test files]
+?   	hotgo/addons/hgexample/router	[no test files]
+?   	hotgo/addons/hgexample/router/genrouter	[no test files]
+?   	hotgo/addons/hgexample/service	[no test files]
+?   	hotgo/addons/modules	[no test files]
+?   	hotgo/api/admin/addons	[no test files]
+?   	hotgo/api/admin/attachment	[no test files]
+?   	hotgo/api/admin/blacklist	[no test files]
+?   	hotgo/api/admin/cash	[no test files]
+?   	hotgo/api/admin/common	[no test files]
+?   	hotgo/api/admin/config	[no test files]
+?   	hotgo/api/admin/creditslog	[no test files]
+?   	hotgo/api/admin/cron	[no test files]
+?   	hotgo/api/admin/curddemo	[no test files]
+?   	hotgo/api/admin/dept	[no test files]
+?   	hotgo/api/admin/dict	[no test files]
+?   	hotgo/api/admin/emslog	[no test files]
+?   	hotgo/api/admin/gencodes	[no test files]
+?   	hotgo/api/admin/log	[no test files]
+?   	hotgo/api/admin/loginlog	[no test files]
+?   	hotgo/api/admin/member	[no test files]
+?   	hotgo/api/admin/menu	[no test files]
+?   	hotgo/api/admin/monitor	[no test files]
+?   	hotgo/api/admin/normaltreedemo	[no test files]
+?   	hotgo/api/admin/notice	[no test files]
+?   	hotgo/api/admin/optiontreedemo	[no test files]
+?   	hotgo/api/admin/order	[no test files]
+?   	hotgo/api/admin/pay	[no test files]
+?   	hotgo/api/admin/post	[no test files]
+?   	hotgo/api/admin/provinces	[no test files]
+?   	hotgo/api/admin/role	[no test files]
+?   	hotgo/api/admin/servelicense	[no test files]
+?   	hotgo/api/admin/servelog	[no test files]
+?   	hotgo/api/admin/smslog	[no test files]
+?   	hotgo/api/admin/tenant	[no test files]
+?   	hotgo/api/admin/testcategory	[no test files]
+?   	hotgo/api/api/common	[no test files]
+?   	hotgo/api/api/member	[no test files]
+?   	hotgo/api/api/member/v1	[no test files]
+?   	hotgo/api/api/pay	[no test files]
+?   	hotgo/api/api/pay/v1	[no test files]
+?   	hotgo/api/home/base	[no test files]
+?   	hotgo/api/servmsg	[no test files]
+?   	hotgo/api/websocket/base	[no test files]
+?   	hotgo/internal/cmd	[no test files]
+?   	hotgo/internal/cmd/upgrade/fix	[no test files]
+?   	hotgo/internal/consts	[no test files]
+?   	hotgo/internal/controller/admin/admin	[no test files]
+?   	hotgo/internal/controller/admin/common	[no test files]
+?   	hotgo/internal/controller/admin/pay	[no test files]
+?   	hotgo/internal/controller/admin/sys	[no test files]
+?   	hotgo/internal/controller/api/common	[no test files]
+?   	hotgo/internal/controller/api/member	[no test files]
+?   	hotgo/internal/controller/api/pay	[no test files]
+?   	hotgo/internal/controller/home/base	[no test files]
+?   	hotgo/internal/controller/websocket	[no test files]
+?   	hotgo/internal/controller/websocket/handler/admin	[no test files]
+?   	hotgo/internal/controller/websocket/handler/common	[no test files]
+?   	hotgo/internal/crons	[no test files]
+?   	hotgo/internal/dao	[no test files]
+?   	hotgo/internal/dao/internal	[no test files]
+ok  	hotgo/internal/global	1.503s
+?   	hotgo/internal/library/accountsync	[no test files]
+?   	hotgo/internal/library/addons	[no test files]
+?   	hotgo/internal/library/authmode	[no test files]
+ok  	hotgo/internal/library/cache	0.017s
+?   	hotgo/internal/library/cache/file	[no test files]
+?   	hotgo/internal/library/cache/pgsql	[no test files]
+?   	hotgo/internal/library/captcha	[no test files]
+ok  	hotgo/internal/library/casbin	1.115s
+?   	hotgo/internal/library/contexts	[no test files]
+?   	hotgo/internal/library/cron	[no test files]
+?   	hotgo/internal/library/debris	[no test files]
+?   	hotgo/internal/library/dict	[no test files]
+?   	hotgo/internal/library/ems	[no test files]
+?   	hotgo/internal/library/hggen	[no test files]
+?   	hotgo/internal/library/hggen/internal/cmd	[no test files]
+?   	hotgo/internal/library/hggen/internal/cmd/genctrl	[no test files]
+?   	hotgo/internal/library/hggen/internal/cmd/gendao	[no test files]
+?   	hotgo/internal/library/hggen/internal/cmd/genenums	[no test files]
+?   	hotgo/internal/library/hggen/internal/cmd/genpb	[no test files]
+?   	hotgo/internal/library/hggen/internal/cmd/genpbentity	[no test files]
+?   	hotgo/internal/library/hggen/internal/cmd/genservice	[no test files]
+?   	hotgo/internal/library/hggen/internal/consts	[no test files]
+?   	hotgo/internal/library/hggen/internal/service	[no test files]
+?   	hotgo/internal/library/hggen/internal/utility/allyes	[no test files]
+?   	hotgo/internal/library/hggen/internal/utility/mlog	[no test files]
+?   	hotgo/internal/library/hggen/internal/utility/utils	[no test files]
+ok  	hotgo/internal/library/hggen/views	0.016s
+?   	hotgo/internal/library/hggen/views/gohtml	[no test files]
+ok  	hotgo/internal/library/hgorm	1.162s
+ok  	hotgo/internal/library/hgorm/handler	0.108s
+ok  	hotgo/internal/library/hgorm/hook	0.247s
+ok  	hotgo/internal/library/hgrds/lock	78.515s
+ok  	hotgo/internal/library/hgrds/pubsub	0.030s
+ok  	hotgo/internal/library/location	0.471s
+ok  	hotgo/internal/library/migrate	3.879s
+2026-12-08T02:35:25.047+08:00 [DEBU] {5fae3d1e810cef18d77840310723c2af} /media/vdb/dsh-work/sms/server/internal/library/network/tcp/client.go:166: connect to 127.0.0.1:8002 error: net.DialTimeout failed with network "tcp", address "127.0.0.1:8002", timeout "10s": dial tcp 127.0.0.1:8002: connect: connection refused
+[ASSERT] EXPECT  != 
+1.  hotgo/internal/library/network/tcp_test.TestSendMsg.func2
+    /media/vdb/dsh-work/sms/server/internal/library/network/tcp/tcp_example_test.go:114
+2.  hotgo/internal/library/network/tcp_test.TestSendMsg
+    /media/vdb/dsh-work/sms/server/internal/library/network/tcp/tcp_example_test.go:113
+--- FAIL: TestSendMsg (1.01s)
+panic: runtime error: invalid memory address or nil pointer dereference [recovered, repanicked]
+[signal SIGSEGV: segmentation violation code=0x1 addr=0x30 pc=0x8497d2]
+
+goroutine 10 [running]:
+testing.tRunner.func1.2({0x92c680, 0xeebad0})
+	/home/ctyun/tools/go/src/testing/testing.go:1872 +0x237
+testing.tRunner.func1()
+	/home/ctyun/tools/go/src/testing/testing.go:1875 +0x35b
+panic({0x92c680?, 0xeebad0?})
+	/home/ctyun/tools/go/src/runtime/panic.go:783 +0x132
+hotgo/internal/library/network/tcp.(*Conn).Send(0xc0000bee00?, {0xac24d0?, 0xc000242720?}, {0x8e0c60?, 0xc000384080?})
+	/media/vdb/dsh-work/sms/server/internal/library/network/tcp/conn.go:128 +0x32
+hotgo/internal/library/network/tcp_test.TestSendMsg(0xc0000bee00?)
+	/media/vdb/dsh-work/sms/server/internal/library/network/tcp/tcp_example_test.go:118 +0x18a
+testing.tRunner(0xc0000bee00, 0xa28ce8)
+	/home/ctyun/tools/go/src/testing/testing.go:1934 +0xea
+created by testing.(*T).Run in goroutine 1
+	/home/ctyun/tools/go/src/testing/testing.go:1997 +0x465
+FAIL	hotgo/internal/library/network/tcp	1.033s
+?   	hotgo/internal/library/payment	[no test files]
+?   	hotgo/internal/library/payment/alipay	[no test files]
+?   	hotgo/internal/library/payment/qqpay	[no test files]
+?   	hotgo/internal/library/payment/wxpay	[no test files]
+ok  	hotgo/internal/library/queue	0.028s
+?   	hotgo/internal/library/queue/disk	[no test files]
+?   	hotgo/internal/library/response	[no test files]
+?   	hotgo/internal/library/sms	[no test files]
+ok  	hotgo/internal/library/storager	0.029s
+ok  	hotgo/internal/library/tenantconf	4.950s
+?   	hotgo/internal/library/token	[no test files]
+?   	hotgo/internal/library/validate	[no test files]
+?   	hotgo/internal/library/wechat	[no test files]
+?   	hotgo/internal/logic	[no test files]
+ok  	hotgo/internal/logic/admin	1.558s
+ok  	hotgo/internal/logic/common	0.047s
+?   	hotgo/internal/logic/hook	[no test files]
+ok  	hotgo/internal/logic/middleware	0.029s
+?   	hotgo/internal/logic/pay	[no test files]
+?   	hotgo/internal/logic/sys	[no test files]
+?   	hotgo/internal/logic/tcpclient	[no test files]
+?   	hotgo/internal/logic/tcpserver	[no test files]
+?   	hotgo/internal/logic/view	[no test files]
+?   	hotgo/internal/model	[no test files]
+?   	hotgo/internal/model/do	[no test files]
+?   	hotgo/internal/model/entity	[no test files]
+?   	hotgo/internal/model/input/adminin	[no test files]
+?   	hotgo/internal/model/input/commonin	[no test files]
+?   	hotgo/internal/model/input/form	[no test files]
+?   	hotgo/internal/model/input/payin	[no test files]
+?   	hotgo/internal/model/input/servmsgin	[no test files]
+?   	hotgo/internal/model/input/sysin	[no test files]
+?   	hotgo/internal/model/input/websocketin	[no test files]
+?   	hotgo/internal/packed	[no test files]
+?   	hotgo/internal/queues	[no test files]
+?   	hotgo/internal/router	[no test files]
+?   	hotgo/internal/router/genrouter	[no test files]
+?   	hotgo/internal/service	[no test files]
+ok  	hotgo/internal/websocket	0.010s
+?   	hotgo/utility/charset	[no test files]
+?   	hotgo/utility/convert	[no test files]
+?   	hotgo/utility/db	[no test files]
+?   	hotgo/utility/encrypt	[no test files]
+ok  	hotgo/utility/excel	0.027s
+?   	hotgo/utility/file	[no test files]
+?   	hotgo/utility/format	[no test files]
+?   	hotgo/utility/simple	[no test files]
+?   	hotgo/utility/tree	[no test files]
+?   	hotgo/utility/url	[no test files]
+?   	hotgo/utility/useragent	[no test files]
+ok  	hotgo/utility/validate	0.011s
+FAIL

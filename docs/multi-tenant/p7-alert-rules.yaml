@@ -1,0 +1,86 @@
+# 多租户上线门禁 P7-03：监控告警规则（Prometheus/Alertmanager 模板）
+#
+# 说明：本文件是告警规则**模板**，落地需接入实际日志/指标采集（Loki/Elasticsearch +
+# Prometheus）。规则中的指标名与标签按下文「采集约定」对齐；上线前由运维按环境补齐
+# exporter/label。P7 未执行前本文件仅作为待落地清单。
+#
+# 采集约定：
+#   - 应用日志经 Loki/promtail 采集，label: app="hotgo", level, job；
+#   - 关键告警基于 logs 计数（logql）或应用自埋点指标（如有）；
+#   - 无应用指标时，用 logql 派生告警在 Loki ruler 中配置；此处给出 Prometheus 形式注释。
+
+groups:
+  - name: hotgo-multitenant
+    rules:
+      # 高：casbin 策略重载失败（该节点权限可能偏宽）
+      - alert: HotgoCasbinReloadFailed
+        expr: increase(hotgo_log_error_total{msg=~".*syncCasbin 重载 casbin 策略失败.*"}[5m]) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "casbin 策略重载失败，节点权限判定可能偏宽"
+          runbook: "docs/multi-tenant/03-operations.md §7"
+
+      # 高：兜底审计命中/阻断（可能存在隔离缺口）
+      - alert: HotgoTenantAuditBlocked
+        expr: increase(hotgo_log_warn_total{msg=~".*多租户审计.*绕过统一隔离入口.*"}[10m]) > 3
+        labels: { severity: critical }
+        annotations:
+          summary: "多租户兜底审计命中，检查是否有绕过统一入口的查询"
+
+      # 中：登录失败突增
+      - alert: HotgoLoginFailSpike
+        expr: increase(hotgo_login_fail_total[5m]) > 50
+        labels: { severity: warning }
+        annotations:
+          summary: "登录失败突增，疑似撞库或被锁"
+
+      # 中：越权访问(62)突增
+      - alert: HotgoUnauthorizedSpike
+        expr: increase(hotgo_http_62_total[5m]) > 20
+        labels: { severity: warning }
+
+      # 中：慢查询
+      - alert: HotgoSlowQuery
+        expr: increase(hotgo_db_slow_query_total[10m]) > 5
+        labels: { severity: warning }
+
+      # 高：迁移抢锁超时中止（发布受阻）
+      - alert: HotgoMigrateLockTimeout
+        expr: increase(hotgo_log_fatal_total{msg=~".*迁移.*锁.*超时.*"}[10m]) > 0
+        labels: { severity: critical }
+
+      # 高：Redis 订阅退出/重连失败（失效广播可能中断）
+      - alert: HotgoPubsubReconnect
+        expr: increase(hotgo_log_warn_total{msg=~".*pubsub 订阅中断.*|.*pubsub 连接失败.*"}[10m]) > 3
+        labels: { severity: critical }
+        annotations:
+          summary: "Pub/Sub 反复断连，检查 Redis 可用性与重连兜底日志"
+
+      # 高：集群缓存非 redis 或不可用
+      - alert: HotgoClusterCacheMisconfig
+        expr: increase(hotgo_log_fatal_total{msg=~".*集群部署.*cache.adapter=redis.*"}[10m]) > 0
+        labels: { severity: critical }
+
+      # 高：代管写请求或平台隐式跨租户访问
+      - alert: HotgoImpersonationWriteRejected
+        expr: increase(hotgo_log_warn_total{msg=~".*代管态写请求被拒.*"}[10m]) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "出现代管态写请求（应为只读）；确认是否存在前端误用"
+
+      # 高：非平台 super 角色或异常身份
+      - alert: HotgoSuperAdminAnomaly
+        expr: increase(hotgo_log_error_total{msg=~".*VerifySuperId 校验成员关系失败.*"}[10m]) > 0
+        labels: { severity: critical }
+
+      # 高：旧身份 WebSocket 持续活跃
+      - alert: HotgoWsStaleIdentity
+        expr: increase(hotgo_log_warn_total{msg=~".*websocket 身份重验失败.*"}[10m]) > 5
+        labels: { severity: critical }
+
+      # 高：迁移 checksum 不一致（应阻止发布）
+      - alert: HotgoMigrationChecksumMismatch
+        expr: increase(hotgo_log_fatal_total{msg=~".*数据库迁移中止.*内容已变更.*"}[10m]) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "已应用迁移脚本被改写，发布被中止；核对结构差异"

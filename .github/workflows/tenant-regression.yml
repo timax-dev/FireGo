@@ -6,7 +6,7 @@ name: 多租户回归
 #
 # 说明：本工作流尚未在真实 runner 上执行过（本地无 GitHub Actions 环境）。
 # 其核心步骤（种子导入 → 副本配置改写 → 全量断言）已在本地等价实跑验证，
-# 见 docs/多租户升级/evidence/2026-12-07_G-06_kr4-ci.log。
+# 见 docs/multi-tenant/evidence/2026-12-07_G-06_kr4-ci.log。
 
 on:
   push:

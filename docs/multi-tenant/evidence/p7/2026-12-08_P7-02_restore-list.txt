@@ -1,0 +1,1041 @@
+;
+; Archive created at 2026-12-08 01:14:02 UTC
+;     dbname: hotgo_staging
+;     TOC Entries: 1030
+;     Compression: gzip
+;     Dump Version: 1.16-0
+;     Format: CUSTOM
+;     Integer: 4 bytes
+;     Offset: 8 bytes
+;     Dumped from database version: 18.6
+;     Dumped by pg_dump version: 18.6
+;
+;
+; Selected TOC Entries:
+;
+4; 3079 728348 EXTENSION - btree_gin 
+4742; 0 0 COMMENT - EXTENSION btree_gin 
+5; 3079 728784 EXTENSION - btree_gist 
+4743; 0 0 COMMENT - EXTENSION btree_gist 
+2; 3079 728223 EXTENSION - pg_stat_statements 
+4744; 0 0 COMMENT - EXTENSION pg_stat_statements 
+3; 3079 728267 EXTENSION - pg_trgm 
+4745; 0 0 COMMENT - EXTENSION pg_trgm 
+317; 1255 729510 FUNCTION public hotgo_jsonb_like(jsonb, text) postgres
+638; 1255 729511 FUNCTION public hotgo_jsonb_not_like(jsonb, text) postgres
+2249; 2617 729513 OPERATOR public !~~ postgres
+2248; 2617 729512 OPERATOR public ~~ postgres
+226; 1259 729515 TABLE public hg_addon_hgexample_table postgres
+4746; 0 0 COMMENT public TABLE hg_addon_hgexample_table postgres
+4747; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.id postgres
+4748; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.pid postgres
+4749; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.level postgres
+4750; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.tree postgres
+4751; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.category_id postgres
+4752; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.flag postgres
+4753; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.title postgres
+4754; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.description postgres
+4755; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.content postgres
+4756; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.image postgres
+4757; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.images postgres
+4758; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.attachfile postgres
+4759; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.attachfiles postgres
+4760; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.map postgres
+4761; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.star postgres
+4762; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.price postgres
+4763; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.views postgres
+4764; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.activity_at postgres
+4765; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.start_at postgres
+4766; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.end_at postgres
+4767; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.switch postgres
+4768; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.sort postgres
+4769; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.avatar postgres
+4770; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.sex postgres
+4771; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.qq postgres
+4772; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.email postgres
+4773; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.mobile postgres
+4774; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.hobby postgres
+4775; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.channel postgres
+4776; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.city_id postgres
+4777; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.remark postgres
+4778; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.status postgres
+4779; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.created_by postgres
+4780; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.updated_by postgres
+4781; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.created_at postgres
+4782; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.updated_at postgres
+4783; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.deleted_at postgres
+4784; 0 0 COMMENT public COLUMN hg_addon_hgexample_table.tenant_id postgres
+225; 1259 729514 SEQUENCE public hg_addon_hgexample_table_id_seq postgres
+4785; 0 0 SEQUENCE OWNED BY public hg_addon_hgexample_table_id_seq postgres
+228; 1259 729542 TABLE public hg_addon_hgexample_tenant_order postgres
+4786; 0 0 COMMENT public TABLE hg_addon_hgexample_tenant_order postgres
+4787; 0 0 COMMENT public COLUMN hg_addon_hgexample_tenant_order.id postgres
+4788; 0 0 COMMENT public COLUMN hg_addon_hgexample_tenant_order.tenant_id postgres
+4789; 0 0 COMMENT public COLUMN hg_addon_hgexample_tenant_order.merchant_id postgres
+4790; 0 0 COMMENT public COLUMN hg_addon_hgexample_tenant_order.user_id postgres
+4791; 0 0 COMMENT public COLUMN hg_addon_hgexample_tenant_order.product_name postgres
+4792; 0 0 COMMENT public COLUMN hg_addon_hgexample_tenant_order.order_sn postgres
+4793; 0 0 COMMENT public COLUMN hg_addon_hgexample_tenant_order.money postgres
+4794; 0 0 COMMENT public COLUMN hg_addon_hgexample_tenant_order.remark postgres
+4795; 0 0 COMMENT public COLUMN hg_addon_hgexample_tenant_order.status postgres
+4796; 0 0 COMMENT public COLUMN hg_addon_hgexample_tenant_order.created_at postgres
+4797; 0 0 COMMENT public COLUMN hg_addon_hgexample_tenant_order.updated_at postgres
+227; 1259 729541 SEQUENCE public hg_addon_hgexample_tenant_order_id_seq postgres
+4798; 0 0 SEQUENCE OWNED BY public hg_addon_hgexample_tenant_order_id_seq postgres
+306; 1259 730403 TABLE public hg_admin_account postgres
+4799; 0 0 COMMENT public TABLE hg_admin_account postgres
+4800; 0 0 COMMENT public COLUMN hg_admin_account.username postgres
+4801; 0 0 COMMENT public COLUMN hg_admin_account.mobile postgres
+4802; 0 0 COMMENT public COLUMN hg_admin_account.status postgres
+4803; 0 0 COMMENT public COLUMN hg_admin_account.auth_version postgres
+4804; 0 0 COMMENT public COLUMN hg_admin_account.deleted_at postgres
+305; 1259 730402 SEQUENCE public hg_admin_account_id_seq postgres
+4805; 0 0 SEQUENCE OWNED BY public hg_admin_account_id_seq postgres
+230; 1259 729556 TABLE public hg_admin_cash postgres
+4806; 0 0 COMMENT public TABLE hg_admin_cash postgres
+4807; 0 0 COMMENT public COLUMN hg_admin_cash.id postgres
+4808; 0 0 COMMENT public COLUMN hg_admin_cash.member_id postgres
+4809; 0 0 COMMENT public COLUMN hg_admin_cash.money postgres
+4810; 0 0 COMMENT public COLUMN hg_admin_cash.fee postgres
+4811; 0 0 COMMENT public COLUMN hg_admin_cash.last_money postgres
+4812; 0 0 COMMENT public COLUMN hg_admin_cash.ip postgres
+4813; 0 0 COMMENT public COLUMN hg_admin_cash.status postgres
+4814; 0 0 COMMENT public COLUMN hg_admin_cash.msg postgres
+4815; 0 0 COMMENT public COLUMN hg_admin_cash.handle_at postgres
+4816; 0 0 COMMENT public COLUMN hg_admin_cash.created_at postgres
+4817; 0 0 COMMENT public COLUMN hg_admin_cash.tenant_id postgres
+229; 1259 729555 SEQUENCE public hg_admin_cash_id_seq postgres
+4818; 0 0 SEQUENCE OWNED BY public hg_admin_cash_id_seq postgres
+232; 1259 729572 TABLE public hg_admin_credits_log postgres
+4819; 0 0 COMMENT public TABLE hg_admin_credits_log postgres
+4820; 0 0 COMMENT public COLUMN hg_admin_credits_log.id postgres
+4821; 0 0 COMMENT public COLUMN hg_admin_credits_log.member_id postgres
+4822; 0 0 COMMENT public COLUMN hg_admin_credits_log.app_id postgres
+4823; 0 0 COMMENT public COLUMN hg_admin_credits_log.addons_name postgres
+4824; 0 0 COMMENT public COLUMN hg_admin_credits_log.credit_type postgres
+4825; 0 0 COMMENT public COLUMN hg_admin_credits_log.credit_group postgres
+4826; 0 0 COMMENT public COLUMN hg_admin_credits_log.before_num postgres
+4827; 0 0 COMMENT public COLUMN hg_admin_credits_log.num postgres
+4828; 0 0 COMMENT public COLUMN hg_admin_credits_log.after_num postgres
+4829; 0 0 COMMENT public COLUMN hg_admin_credits_log.remark postgres
+4830; 0 0 COMMENT public COLUMN hg_admin_credits_log.ip postgres
+4831; 0 0 COMMENT public COLUMN hg_admin_credits_log.map_id postgres
+4832; 0 0 COMMENT public COLUMN hg_admin_credits_log.status postgres
+4833; 0 0 COMMENT public COLUMN hg_admin_credits_log.created_at postgres
+4834; 0 0 COMMENT public COLUMN hg_admin_credits_log.updated_at postgres
+4835; 0 0 COMMENT public COLUMN hg_admin_credits_log.tenant_id postgres
+231; 1259 729571 SEQUENCE public hg_admin_credits_log_id_seq postgres
+4836; 0 0 SEQUENCE OWNED BY public hg_admin_credits_log_id_seq postgres
+234; 1259 729591 TABLE public hg_admin_dept postgres
+4837; 0 0 COMMENT public TABLE hg_admin_dept postgres
+4838; 0 0 COMMENT public COLUMN hg_admin_dept.id postgres
+4839; 0 0 COMMENT public COLUMN hg_admin_dept.pid postgres
+4840; 0 0 COMMENT public COLUMN hg_admin_dept.name postgres
+4841; 0 0 COMMENT public COLUMN hg_admin_dept.code postgres
+4842; 0 0 COMMENT public COLUMN hg_admin_dept.type postgres
+4843; 0 0 COMMENT public COLUMN hg_admin_dept.leader postgres
+4844; 0 0 COMMENT public COLUMN hg_admin_dept.phone postgres
+4845; 0 0 COMMENT public COLUMN hg_admin_dept.email postgres
+4846; 0 0 COMMENT public COLUMN hg_admin_dept.level postgres
+4847; 0 0 COMMENT public COLUMN hg_admin_dept.tree postgres
+4848; 0 0 COMMENT public COLUMN hg_admin_dept.sort postgres
+4849; 0 0 COMMENT public COLUMN hg_admin_dept.status postgres
+4850; 0 0 COMMENT public COLUMN hg_admin_dept.created_at postgres
+4851; 0 0 COMMENT public COLUMN hg_admin_dept.updated_at postgres
+4852; 0 0 COMMENT public COLUMN hg_admin_dept.tenant_id postgres
+233; 1259 729590 SEQUENCE public hg_admin_dept_id_seq postgres
+4853; 0 0 SEQUENCE OWNED BY public hg_admin_dept_id_seq postgres
+236; 1259 729605 TABLE public hg_admin_member postgres
+4854; 0 0 COMMENT public TABLE hg_admin_member postgres
+4855; 0 0 COMMENT public COLUMN hg_admin_member.id postgres
+4856; 0 0 COMMENT public COLUMN hg_admin_member.dept_id postgres
+4857; 0 0 COMMENT public COLUMN hg_admin_member.role_id postgres
+4858; 0 0 COMMENT public COLUMN hg_admin_member.real_name postgres
+4859; 0 0 COMMENT public COLUMN hg_admin_member.username postgres
+4860; 0 0 COMMENT public COLUMN hg_admin_member.password_hash postgres
+4861; 0 0 COMMENT public COLUMN hg_admin_member.salt postgres
+4862; 0 0 COMMENT public COLUMN hg_admin_member.password_reset_token postgres
+4863; 0 0 COMMENT public COLUMN hg_admin_member.integral postgres
+4864; 0 0 COMMENT public COLUMN hg_admin_member.balance postgres
+4865; 0 0 COMMENT public COLUMN hg_admin_member.avatar postgres
+4866; 0 0 COMMENT public COLUMN hg_admin_member.sex postgres
+4867; 0 0 COMMENT public COLUMN hg_admin_member.qq postgres
+4868; 0 0 COMMENT public COLUMN hg_admin_member.email postgres
+4869; 0 0 COMMENT public COLUMN hg_admin_member.mobile postgres
+4870; 0 0 COMMENT public COLUMN hg_admin_member.birthday postgres
+4871; 0 0 COMMENT public COLUMN hg_admin_member.city_id postgres
+4872; 0 0 COMMENT public COLUMN hg_admin_member.address postgres
+4873; 0 0 COMMENT public COLUMN hg_admin_member.pid postgres
+4874; 0 0 COMMENT public COLUMN hg_admin_member.level postgres
+4875; 0 0 COMMENT public COLUMN hg_admin_member.tree postgres
+4876; 0 0 COMMENT public COLUMN hg_admin_member.invite_code postgres
+4877; 0 0 COMMENT public COLUMN hg_admin_member.cash postgres
+4878; 0 0 COMMENT public COLUMN hg_admin_member.last_active_at postgres
+4879; 0 0 COMMENT public COLUMN hg_admin_member.remark postgres
+4880; 0 0 COMMENT public COLUMN hg_admin_member.status postgres
+4881; 0 0 COMMENT public COLUMN hg_admin_member.created_at postgres
+4882; 0 0 COMMENT public COLUMN hg_admin_member.updated_at postgres
+4883; 0 0 COMMENT public COLUMN hg_admin_member.tenant_id postgres
+4884; 0 0 COMMENT public COLUMN hg_admin_member.account_id postgres
+4885; 0 0 COMMENT public COLUMN hg_admin_member.deleted_at postgres
+4886; 0 0 COMMENT public COLUMN hg_admin_member.session_version postgres
+235; 1259 729604 SEQUENCE public hg_admin_member_id_seq postgres
+4887; 0 0 SEQUENCE OWNED BY public hg_admin_member_id_seq postgres
+237; 1259 729637 TABLE public hg_admin_member_post postgres
+4888; 0 0 COMMENT public TABLE hg_admin_member_post postgres
+4889; 0 0 COMMENT public COLUMN hg_admin_member_post.member_id postgres
+4890; 0 0 COMMENT public COLUMN hg_admin_member_post.post_id postgres
+4891; 0 0 COMMENT public COLUMN hg_admin_member_post.tenant_id postgres
+238; 1259 729644 TABLE public hg_admin_member_role postgres
+4892; 0 0 COMMENT public TABLE hg_admin_member_role postgres
+4893; 0 0 COMMENT public COLUMN hg_admin_member_role.member_id postgres
+4894; 0 0 COMMENT public COLUMN hg_admin_member_role.role_id postgres
+4895; 0 0 COMMENT public COLUMN hg_admin_member_role.tenant_id postgres
+240; 1259 729652 TABLE public hg_admin_menu postgres
+4896; 0 0 COMMENT public TABLE hg_admin_menu postgres
+4897; 0 0 COMMENT public COLUMN hg_admin_menu.id postgres
+4898; 0 0 COMMENT public COLUMN hg_admin_menu.pid postgres
+4899; 0 0 COMMENT public COLUMN hg_admin_menu.level postgres
+4900; 0 0 COMMENT public COLUMN hg_admin_menu.tree postgres
+4901; 0 0 COMMENT public COLUMN hg_admin_menu.title postgres
+4902; 0 0 COMMENT public COLUMN hg_admin_menu.name postgres
+4903; 0 0 COMMENT public COLUMN hg_admin_menu.path postgres
+4904; 0 0 COMMENT public COLUMN hg_admin_menu.icon postgres
+4905; 0 0 COMMENT public COLUMN hg_admin_menu.type postgres
+4906; 0 0 COMMENT public COLUMN hg_admin_menu.redirect postgres
+4907; 0 0 COMMENT public COLUMN hg_admin_menu.permissions postgres
+4908; 0 0 COMMENT public COLUMN hg_admin_menu.permission_name postgres
+4909; 0 0 COMMENT public COLUMN hg_admin_menu.component postgres
+4910; 0 0 COMMENT public COLUMN hg_admin_menu.always_show postgres
+4911; 0 0 COMMENT public COLUMN hg_admin_menu.active_menu postgres
+4912; 0 0 COMMENT public COLUMN hg_admin_menu.is_root postgres
+4913; 0 0 COMMENT public COLUMN hg_admin_menu.is_frame postgres
+4914; 0 0 COMMENT public COLUMN hg_admin_menu.frame_src postgres
+4915; 0 0 COMMENT public COLUMN hg_admin_menu.keep_alive postgres
+4916; 0 0 COMMENT public COLUMN hg_admin_menu.hidden postgres
+4917; 0 0 COMMENT public COLUMN hg_admin_menu.affix postgres
+4918; 0 0 COMMENT public COLUMN hg_admin_menu.sort postgres
+4919; 0 0 COMMENT public COLUMN hg_admin_menu.remark postgres
+4920; 0 0 COMMENT public COLUMN hg_admin_menu.status postgres
+4921; 0 0 COMMENT public COLUMN hg_admin_menu.updated_at postgres
+4922; 0 0 COMMENT public COLUMN hg_admin_menu.created_at postgres
+239; 1259 729651 SEQUENCE public hg_admin_menu_id_seq postgres
+4923; 0 0 SEQUENCE OWNED BY public hg_admin_menu_id_seq postgres
+242; 1259 729677 TABLE public hg_admin_notice postgres
+4924; 0 0 COMMENT public TABLE hg_admin_notice postgres
+4925; 0 0 COMMENT public COLUMN hg_admin_notice.id postgres
+4926; 0 0 COMMENT public COLUMN hg_admin_notice.title postgres
+4927; 0 0 COMMENT public COLUMN hg_admin_notice.type postgres
+4928; 0 0 COMMENT public COLUMN hg_admin_notice.tag postgres
+4929; 0 0 COMMENT public COLUMN hg_admin_notice.content postgres
+4930; 0 0 COMMENT public COLUMN hg_admin_notice.receiver postgres
+4931; 0 0 COMMENT public COLUMN hg_admin_notice.remark postgres
+4932; 0 0 COMMENT public COLUMN hg_admin_notice.sort postgres
+4933; 0 0 COMMENT public COLUMN hg_admin_notice.status postgres
+4934; 0 0 COMMENT public COLUMN hg_admin_notice.created_by postgres
+4935; 0 0 COMMENT public COLUMN hg_admin_notice.updated_by postgres
+4936; 0 0 COMMENT public COLUMN hg_admin_notice.created_at postgres
+4937; 0 0 COMMENT public COLUMN hg_admin_notice.updated_at postgres
+4938; 0 0 COMMENT public COLUMN hg_admin_notice.deleted_at postgres
+4939; 0 0 COMMENT public COLUMN hg_admin_notice.tenant_id postgres
+241; 1259 729676 SEQUENCE public hg_admin_notice_id_seq postgres
+4940; 0 0 SEQUENCE OWNED BY public hg_admin_notice_id_seq postgres
+244; 1259 729695 TABLE public hg_admin_notice_read postgres
+4941; 0 0 COMMENT public TABLE hg_admin_notice_read postgres
+4942; 0 0 COMMENT public COLUMN hg_admin_notice_read.id postgres
+4943; 0 0 COMMENT public COLUMN hg_admin_notice_read.notice_id postgres
+4944; 0 0 COMMENT public COLUMN hg_admin_notice_read.member_id postgres
+4945; 0 0 COMMENT public COLUMN hg_admin_notice_read.clicks postgres
+4946; 0 0 COMMENT public COLUMN hg_admin_notice_read.updated_at postgres
+4947; 0 0 COMMENT public COLUMN hg_admin_notice_read.created_at postgres
+4948; 0 0 COMMENT public COLUMN hg_admin_notice_read.tenant_id postgres
+243; 1259 729694 SEQUENCE public hg_admin_notice_read_id_seq postgres
+4949; 0 0 SEQUENCE OWNED BY public hg_admin_notice_read_id_seq postgres
+246; 1259 729706 TABLE public hg_admin_oauth postgres
+4950; 0 0 COMMENT public TABLE hg_admin_oauth postgres
+4951; 0 0 COMMENT public COLUMN hg_admin_oauth.id postgres
+4952; 0 0 COMMENT public COLUMN hg_admin_oauth.member_id postgres
+4953; 0 0 COMMENT public COLUMN hg_admin_oauth.unionid postgres
+4954; 0 0 COMMENT public COLUMN hg_admin_oauth.oauth_client postgres
+4955; 0 0 COMMENT public COLUMN hg_admin_oauth.oauth_openid postgres
+4956; 0 0 COMMENT public COLUMN hg_admin_oauth.sex postgres
+4957; 0 0 COMMENT public COLUMN hg_admin_oauth.nickname postgres
+4958; 0 0 COMMENT public COLUMN hg_admin_oauth.head_portrait postgres
+4959; 0 0 COMMENT public COLUMN hg_admin_oauth.birthday postgres
+4960; 0 0 COMMENT public COLUMN hg_admin_oauth.country postgres
+4961; 0 0 COMMENT public COLUMN hg_admin_oauth.province postgres
+4962; 0 0 COMMENT public COLUMN hg_admin_oauth.city postgres
+4963; 0 0 COMMENT public COLUMN hg_admin_oauth.status postgres
+4964; 0 0 COMMENT public COLUMN hg_admin_oauth.created_at postgres
+4965; 0 0 COMMENT public COLUMN hg_admin_oauth.updated_at postgres
+4966; 0 0 COMMENT public COLUMN hg_admin_oauth.tenant_id postgres
+4967; 0 0 COMMENT public COLUMN hg_admin_oauth.account_id postgres
+245; 1259 729705 SEQUENCE public hg_admin_oauth_id_seq postgres
+4968; 0 0 SEQUENCE OWNED BY public hg_admin_oauth_id_seq postgres
+248; 1259 729723 TABLE public hg_admin_order postgres
+4969; 0 0 COMMENT public TABLE hg_admin_order postgres
+4970; 0 0 COMMENT public COLUMN hg_admin_order.id postgres
+4971; 0 0 COMMENT public COLUMN hg_admin_order.member_id postgres
+4972; 0 0 COMMENT public COLUMN hg_admin_order.order_type postgres
+4973; 0 0 COMMENT public COLUMN hg_admin_order.product_id postgres
+4974; 0 0 COMMENT public COLUMN hg_admin_order.order_sn postgres
+4975; 0 0 COMMENT public COLUMN hg_admin_order.money postgres
+4976; 0 0 COMMENT public COLUMN hg_admin_order.remark postgres
+4977; 0 0 COMMENT public COLUMN hg_admin_order.refund_reason postgres
+4978; 0 0 COMMENT public COLUMN hg_admin_order.reject_refund_reason postgres
+4979; 0 0 COMMENT public COLUMN hg_admin_order.status postgres
+4980; 0 0 COMMENT public COLUMN hg_admin_order.created_at postgres
+4981; 0 0 COMMENT public COLUMN hg_admin_order.updated_at postgres
+4982; 0 0 COMMENT public COLUMN hg_admin_order.tenant_id postgres
+247; 1259 729722 SEQUENCE public hg_admin_order_id_seq postgres
+4983; 0 0 SEQUENCE OWNED BY public hg_admin_order_id_seq postgres
+250; 1259 729738 TABLE public hg_admin_post postgres
+4984; 0 0 COMMENT public TABLE hg_admin_post postgres
+4985; 0 0 COMMENT public COLUMN hg_admin_post.id postgres
+4986; 0 0 COMMENT public COLUMN hg_admin_post.code postgres
+4987; 0 0 COMMENT public COLUMN hg_admin_post.name postgres
+4988; 0 0 COMMENT public COLUMN hg_admin_post.remark postgres
+4989; 0 0 COMMENT public COLUMN hg_admin_post.sort postgres
+4990; 0 0 COMMENT public COLUMN hg_admin_post.status postgres
+4991; 0 0 COMMENT public COLUMN hg_admin_post.created_at postgres
+4992; 0 0 COMMENT public COLUMN hg_admin_post.updated_at postgres
+4993; 0 0 COMMENT public COLUMN hg_admin_post.tenant_id postgres
+249; 1259 729737 SEQUENCE public hg_admin_post_id_seq postgres
+4994; 0 0 SEQUENCE OWNED BY public hg_admin_post_id_seq postgres
+252; 1259 729752 TABLE public hg_admin_role postgres
+4995; 0 0 COMMENT public TABLE hg_admin_role postgres
+4996; 0 0 COMMENT public COLUMN hg_admin_role.id postgres
+4997; 0 0 COMMENT public COLUMN hg_admin_role.name postgres
+4998; 0 0 COMMENT public COLUMN hg_admin_role.key postgres
+4999; 0 0 COMMENT public COLUMN hg_admin_role.data_scope postgres
+5000; 0 0 COMMENT public COLUMN hg_admin_role.custom_dept postgres
+5001; 0 0 COMMENT public COLUMN hg_admin_role.pid postgres
+5002; 0 0 COMMENT public COLUMN hg_admin_role.level postgres
+5003; 0 0 COMMENT public COLUMN hg_admin_role.tree postgres
+5004; 0 0 COMMENT public COLUMN hg_admin_role.remark postgres
+5005; 0 0 COMMENT public COLUMN hg_admin_role.sort postgres
+5006; 0 0 COMMENT public COLUMN hg_admin_role.status postgres
+5007; 0 0 COMMENT public COLUMN hg_admin_role.created_at postgres
+5008; 0 0 COMMENT public COLUMN hg_admin_role.updated_at postgres
+5009; 0 0 COMMENT public COLUMN hg_admin_role.tenant_id postgres
+254; 1259 729772 TABLE public hg_admin_role_casbin postgres
+5010; 0 0 COMMENT public TABLE hg_admin_role_casbin postgres
+253; 1259 729771 SEQUENCE public hg_admin_role_casbin_id_seq postgres
+5011; 0 0 SEQUENCE OWNED BY public hg_admin_role_casbin_id_seq postgres
+251; 1259 729751 SEQUENCE public hg_admin_role_id_seq postgres
+5012; 0 0 SEQUENCE OWNED BY public hg_admin_role_id_seq postgres
+255; 1259 729781 TABLE public hg_admin_role_menu postgres
+5013; 0 0 COMMENT public TABLE hg_admin_role_menu postgres
+5014; 0 0 COMMENT public COLUMN hg_admin_role_menu.role_id postgres
+5015; 0 0 COMMENT public COLUMN hg_admin_role_menu.menu_id postgres
+308; 1259 730447 TABLE public hg_admin_tenant_invite postgres
+5016; 0 0 COMMENT public TABLE hg_admin_tenant_invite postgres
+5017; 0 0 COMMENT public COLUMN hg_admin_tenant_invite.status postgres
+307; 1259 730446 SEQUENCE public hg_admin_tenant_invite_id_seq postgres
+5018; 0 0 SEQUENCE OWNED BY public hg_admin_tenant_invite_id_seq postgres
+257; 1259 729789 TABLE public hg_pay_log postgres
+5019; 0 0 COMMENT public TABLE hg_pay_log postgres
+5020; 0 0 COMMENT public COLUMN hg_pay_log.id postgres
+5021; 0 0 COMMENT public COLUMN hg_pay_log.member_id postgres
+5022; 0 0 COMMENT public COLUMN hg_pay_log.app_id postgres
+5023; 0 0 COMMENT public COLUMN hg_pay_log.addons_name postgres
+5024; 0 0 COMMENT public COLUMN hg_pay_log.order_sn postgres
+5025; 0 0 COMMENT public COLUMN hg_pay_log.order_group postgres
+5026; 0 0 COMMENT public COLUMN hg_pay_log.openid postgres
+5027; 0 0 COMMENT public COLUMN hg_pay_log.mch_id postgres
+5028; 0 0 COMMENT public COLUMN hg_pay_log.subject postgres
+5029; 0 0 COMMENT public COLUMN hg_pay_log.detail postgres
+5030; 0 0 COMMENT public COLUMN hg_pay_log.auth_code postgres
+5031; 0 0 COMMENT public COLUMN hg_pay_log.out_trade_no postgres
+5032; 0 0 COMMENT public COLUMN hg_pay_log.transaction_id postgres
+5033; 0 0 COMMENT public COLUMN hg_pay_log.pay_type postgres
+5034; 0 0 COMMENT public COLUMN hg_pay_log.pay_amount postgres
+5035; 0 0 COMMENT public COLUMN hg_pay_log.actual_amount postgres
+5036; 0 0 COMMENT public COLUMN hg_pay_log.pay_status postgres
+5037; 0 0 COMMENT public COLUMN hg_pay_log.pay_at postgres
+5038; 0 0 COMMENT public COLUMN hg_pay_log.trade_type postgres
+5039; 0 0 COMMENT public COLUMN hg_pay_log.refund_sn postgres
+5040; 0 0 COMMENT public COLUMN hg_pay_log.is_refund postgres
+5041; 0 0 COMMENT public COLUMN hg_pay_log.custom postgres
+5042; 0 0 COMMENT public COLUMN hg_pay_log.create_ip postgres
+5043; 0 0 COMMENT public COLUMN hg_pay_log.pay_ip postgres
+5044; 0 0 COMMENT public COLUMN hg_pay_log.notify_url postgres
+5045; 0 0 COMMENT public COLUMN hg_pay_log.return_url postgres
+5046; 0 0 COMMENT public COLUMN hg_pay_log.trace_ids postgres
+5047; 0 0 COMMENT public COLUMN hg_pay_log.status postgres
+5048; 0 0 COMMENT public COLUMN hg_pay_log.created_at postgres
+5049; 0 0 COMMENT public COLUMN hg_pay_log.updated_at postgres
+5050; 0 0 COMMENT public COLUMN hg_pay_log.tenant_id postgres
+256; 1259 729788 SEQUENCE public hg_pay_log_id_seq postgres
+5051; 0 0 SEQUENCE OWNED BY public hg_pay_log_id_seq postgres
+259; 1259 729814 TABLE public hg_pay_refund postgres
+5052; 0 0 COMMENT public TABLE hg_pay_refund postgres
+5053; 0 0 COMMENT public COLUMN hg_pay_refund.id postgres
+5054; 0 0 COMMENT public COLUMN hg_pay_refund.member_id postgres
+5055; 0 0 COMMENT public COLUMN hg_pay_refund.app_id postgres
+5056; 0 0 COMMENT public COLUMN hg_pay_refund.order_sn postgres
+5057; 0 0 COMMENT public COLUMN hg_pay_refund.refund_trade_no postgres
+5058; 0 0 COMMENT public COLUMN hg_pay_refund.refund_money postgres
+5059; 0 0 COMMENT public COLUMN hg_pay_refund.refund_way postgres
+5060; 0 0 COMMENT public COLUMN hg_pay_refund.ip postgres
+5061; 0 0 COMMENT public COLUMN hg_pay_refund.reason postgres
+5062; 0 0 COMMENT public COLUMN hg_pay_refund.remark postgres
+5063; 0 0 COMMENT public COLUMN hg_pay_refund.status postgres
+5064; 0 0 COMMENT public COLUMN hg_pay_refund.created_at postgres
+5065; 0 0 COMMENT public COLUMN hg_pay_refund.updated_at postgres
+5066; 0 0 COMMENT public COLUMN hg_pay_refund.tenant_id postgres
+258; 1259 729813 SEQUENCE public hg_pay_refund_id_seq postgres
+5067; 0 0 SEQUENCE OWNED BY public hg_pay_refund_id_seq postgres
+261; 1259 729827 TABLE public hg_sys_addons_config postgres
+5068; 0 0 COMMENT public TABLE hg_sys_addons_config postgres
+5069; 0 0 COMMENT public COLUMN hg_sys_addons_config.id postgres
+5070; 0 0 COMMENT public COLUMN hg_sys_addons_config.addon_name postgres
+5071; 0 0 COMMENT public COLUMN hg_sys_addons_config."group" postgres
+5072; 0 0 COMMENT public COLUMN hg_sys_addons_config.name postgres
+5073; 0 0 COMMENT public COLUMN hg_sys_addons_config.type postgres
+5074; 0 0 COMMENT public COLUMN hg_sys_addons_config.key postgres
+5075; 0 0 COMMENT public COLUMN hg_sys_addons_config.value postgres
+5076; 0 0 COMMENT public COLUMN hg_sys_addons_config.default_value postgres
+5077; 0 0 COMMENT public COLUMN hg_sys_addons_config.sort postgres
+5078; 0 0 COMMENT public COLUMN hg_sys_addons_config.tip postgres
+5079; 0 0 COMMENT public COLUMN hg_sys_addons_config.is_default postgres
+5080; 0 0 COMMENT public COLUMN hg_sys_addons_config.status postgres
+5081; 0 0 COMMENT public COLUMN hg_sys_addons_config.created_at postgres
+5082; 0 0 COMMENT public COLUMN hg_sys_addons_config.updated_at postgres
+260; 1259 729826 SEQUENCE public hg_sys_addons_config_id_seq postgres
+5083; 0 0 SEQUENCE OWNED BY public hg_sys_addons_config_id_seq postgres
+263; 1259 729848 TABLE public hg_sys_addons_install postgres
+5084; 0 0 COMMENT public TABLE hg_sys_addons_install postgres
+5085; 0 0 COMMENT public COLUMN hg_sys_addons_install.id postgres
+5086; 0 0 COMMENT public COLUMN hg_sys_addons_install.name postgres
+5087; 0 0 COMMENT public COLUMN hg_sys_addons_install.version postgres
+5088; 0 0 COMMENT public COLUMN hg_sys_addons_install.status postgres
+5089; 0 0 COMMENT public COLUMN hg_sys_addons_install.created_at postgres
+5090; 0 0 COMMENT public COLUMN hg_sys_addons_install.updated_at postgres
+262; 1259 729847 SEQUENCE public hg_sys_addons_install_id_seq postgres
+5091; 0 0 SEQUENCE OWNED BY public hg_sys_addons_install_id_seq postgres
+265; 1259 729860 TABLE public hg_sys_attachment postgres
+5092; 0 0 COMMENT public TABLE hg_sys_attachment postgres
+5093; 0 0 COMMENT public COLUMN hg_sys_attachment.id postgres
+5094; 0 0 COMMENT public COLUMN hg_sys_attachment.app_id postgres
+5095; 0 0 COMMENT public COLUMN hg_sys_attachment.member_id postgres
+5096; 0 0 COMMENT public COLUMN hg_sys_attachment.cate_id postgres
+5097; 0 0 COMMENT public COLUMN hg_sys_attachment.drive postgres
+5098; 0 0 COMMENT public COLUMN hg_sys_attachment.name postgres
+5099; 0 0 COMMENT public COLUMN hg_sys_attachment.kind postgres
+5100; 0 0 COMMENT public COLUMN hg_sys_attachment.mime_type postgres
+5101; 0 0 COMMENT public COLUMN hg_sys_attachment.naive_type postgres
+5102; 0 0 COMMENT public COLUMN hg_sys_attachment.path postgres
+5103; 0 0 COMMENT public COLUMN hg_sys_attachment.file_url postgres
+5104; 0 0 COMMENT public COLUMN hg_sys_attachment.size postgres
+5105; 0 0 COMMENT public COLUMN hg_sys_attachment.ext postgres
+5106; 0 0 COMMENT public COLUMN hg_sys_attachment.md5 postgres
+5107; 0 0 COMMENT public COLUMN hg_sys_attachment.status postgres
+5108; 0 0 COMMENT public COLUMN hg_sys_attachment.created_at postgres
+5109; 0 0 COMMENT public COLUMN hg_sys_attachment.updated_at postgres
+5110; 0 0 COMMENT public COLUMN hg_sys_attachment.tenant_id postgres
+264; 1259 729859 SEQUENCE public hg_sys_attachment_id_seq postgres
+5111; 0 0 SEQUENCE OWNED BY public hg_sys_attachment_id_seq postgres
+267; 1259 729879 TABLE public hg_sys_blacklist postgres
+5112; 0 0 COMMENT public TABLE hg_sys_blacklist postgres
+5113; 0 0 COMMENT public COLUMN hg_sys_blacklist.id postgres
+5114; 0 0 COMMENT public COLUMN hg_sys_blacklist.ip postgres
+5115; 0 0 COMMENT public COLUMN hg_sys_blacklist.remark postgres
+5116; 0 0 COMMENT public COLUMN hg_sys_blacklist.status postgres
+5117; 0 0 COMMENT public COLUMN hg_sys_blacklist.created_at postgres
+5118; 0 0 COMMENT public COLUMN hg_sys_blacklist.updated_at postgres
+266; 1259 729878 SEQUENCE public hg_sys_blacklist_id_seq postgres
+5119; 0 0 SEQUENCE OWNED BY public hg_sys_blacklist_id_seq postgres
+300; 1259 730239 TABLE public hg_sys_cache postgres
+5120; 0 0 COMMENT public TABLE hg_sys_cache postgres
+5121; 0 0 COMMENT public COLUMN hg_sys_cache.expire_at postgres
+269; 1259 729891 TABLE public hg_sys_config postgres
+5122; 0 0 COMMENT public TABLE hg_sys_config postgres
+5123; 0 0 COMMENT public COLUMN hg_sys_config.id postgres
+5124; 0 0 COMMENT public COLUMN hg_sys_config."group" postgres
+5125; 0 0 COMMENT public COLUMN hg_sys_config.name postgres
+5126; 0 0 COMMENT public COLUMN hg_sys_config.type postgres
+5127; 0 0 COMMENT public COLUMN hg_sys_config.key postgres
+5128; 0 0 COMMENT public COLUMN hg_sys_config.value postgres
+5129; 0 0 COMMENT public COLUMN hg_sys_config.default_value postgres
+5130; 0 0 COMMENT public COLUMN hg_sys_config.sort postgres
+5131; 0 0 COMMENT public COLUMN hg_sys_config.tip postgres
+5132; 0 0 COMMENT public COLUMN hg_sys_config.is_default postgres
+5133; 0 0 COMMENT public COLUMN hg_sys_config.status postgres
+5134; 0 0 COMMENT public COLUMN hg_sys_config.created_at postgres
+5135; 0 0 COMMENT public COLUMN hg_sys_config.updated_at postgres
+5136; 0 0 COMMENT public COLUMN hg_sys_config.tenant_id postgres
+268; 1259 729890 SEQUENCE public hg_sys_config_id_seq postgres
+5137; 0 0 SEQUENCE OWNED BY public hg_sys_config_id_seq postgres
+271; 1259 729910 TABLE public hg_sys_cron postgres
+5138; 0 0 COMMENT public TABLE hg_sys_cron postgres
+5139; 0 0 COMMENT public COLUMN hg_sys_cron.id postgres
+5140; 0 0 COMMENT public COLUMN hg_sys_cron.group_id postgres
+5141; 0 0 COMMENT public COLUMN hg_sys_cron.title postgres
+5142; 0 0 COMMENT public COLUMN hg_sys_cron.name postgres
+5143; 0 0 COMMENT public COLUMN hg_sys_cron.params postgres
+5144; 0 0 COMMENT public COLUMN hg_sys_cron.pattern postgres
+5145; 0 0 COMMENT public COLUMN hg_sys_cron.policy postgres
+5146; 0 0 COMMENT public COLUMN hg_sys_cron.count postgres
+5147; 0 0 COMMENT public COLUMN hg_sys_cron.sort postgres
+5148; 0 0 COMMENT public COLUMN hg_sys_cron.remark postgres
+5149; 0 0 COMMENT public COLUMN hg_sys_cron.status postgres
+5150; 0 0 COMMENT public COLUMN hg_sys_cron.created_at postgres
+5151; 0 0 COMMENT public COLUMN hg_sys_cron.updated_at postgres
+273; 1259 729929 TABLE public hg_sys_cron_group postgres
+5152; 0 0 COMMENT public TABLE hg_sys_cron_group postgres
+5153; 0 0 COMMENT public COLUMN hg_sys_cron_group.id postgres
+5154; 0 0 COMMENT public COLUMN hg_sys_cron_group.pid postgres
+5155; 0 0 COMMENT public COLUMN hg_sys_cron_group.name postgres
+5156; 0 0 COMMENT public COLUMN hg_sys_cron_group.is_default postgres
+5157; 0 0 COMMENT public COLUMN hg_sys_cron_group.sort postgres
+5158; 0 0 COMMENT public COLUMN hg_sys_cron_group.remark postgres
+5159; 0 0 COMMENT public COLUMN hg_sys_cron_group.status postgres
+5160; 0 0 COMMENT public COLUMN hg_sys_cron_group.created_at postgres
+5161; 0 0 COMMENT public COLUMN hg_sys_cron_group.updated_at postgres
+272; 1259 729928 SEQUENCE public hg_sys_cron_group_id_seq postgres
+5162; 0 0 SEQUENCE OWNED BY public hg_sys_cron_group_id_seq postgres
+270; 1259 729909 SEQUENCE public hg_sys_cron_id_seq postgres
+5163; 0 0 SEQUENCE OWNED BY public hg_sys_cron_id_seq postgres
+275; 1259 729945 TABLE public hg_sys_dict_data postgres
+5164; 0 0 COMMENT public TABLE hg_sys_dict_data postgres
+5165; 0 0 COMMENT public COLUMN hg_sys_dict_data.id postgres
+5166; 0 0 COMMENT public COLUMN hg_sys_dict_data.label postgres
+5167; 0 0 COMMENT public COLUMN hg_sys_dict_data.value postgres
+5168; 0 0 COMMENT public COLUMN hg_sys_dict_data.value_type postgres
+5169; 0 0 COMMENT public COLUMN hg_sys_dict_data.type postgres
+5170; 0 0 COMMENT public COLUMN hg_sys_dict_data.list_class postgres
+5171; 0 0 COMMENT public COLUMN hg_sys_dict_data.is_default postgres
+5172; 0 0 COMMENT public COLUMN hg_sys_dict_data.sort postgres
+5173; 0 0 COMMENT public COLUMN hg_sys_dict_data.remark postgres
+5174; 0 0 COMMENT public COLUMN hg_sys_dict_data.status postgres
+5175; 0 0 COMMENT public COLUMN hg_sys_dict_data.created_at postgres
+5176; 0 0 COMMENT public COLUMN hg_sys_dict_data.updated_at postgres
+5177; 0 0 COMMENT public COLUMN hg_sys_dict_data.tenant_id postgres
+274; 1259 729944 SEQUENCE public hg_sys_dict_data_id_seq postgres
+5178; 0 0 SEQUENCE OWNED BY public hg_sys_dict_data_id_seq postgres
+277; 1259 729960 TABLE public hg_sys_dict_type postgres
+5179; 0 0 COMMENT public TABLE hg_sys_dict_type postgres
+5180; 0 0 COMMENT public COLUMN hg_sys_dict_type.id postgres
+5181; 0 0 COMMENT public COLUMN hg_sys_dict_type.pid postgres
+5182; 0 0 COMMENT public COLUMN hg_sys_dict_type.name postgres
+5183; 0 0 COMMENT public COLUMN hg_sys_dict_type.type postgres
+5184; 0 0 COMMENT public COLUMN hg_sys_dict_type.sort postgres
+5185; 0 0 COMMENT public COLUMN hg_sys_dict_type.remark postgres
+5186; 0 0 COMMENT public COLUMN hg_sys_dict_type.status postgres
+5187; 0 0 COMMENT public COLUMN hg_sys_dict_type.created_at postgres
+5188; 0 0 COMMENT public COLUMN hg_sys_dict_type.updated_at postgres
+5189; 0 0 COMMENT public COLUMN hg_sys_dict_type.tenant_id postgres
+276; 1259 729959 SEQUENCE public hg_sys_dict_type_id_seq postgres
+5190; 0 0 SEQUENCE OWNED BY public hg_sys_dict_type_id_seq postgres
+279; 1259 729976 TABLE public hg_sys_ems_log postgres
+5191; 0 0 COMMENT public TABLE hg_sys_ems_log postgres
+5192; 0 0 COMMENT public COLUMN hg_sys_ems_log.id postgres
+5193; 0 0 COMMENT public COLUMN hg_sys_ems_log.event postgres
+5194; 0 0 COMMENT public COLUMN hg_sys_ems_log.email postgres
+5195; 0 0 COMMENT public COLUMN hg_sys_ems_log.code postgres
+5196; 0 0 COMMENT public COLUMN hg_sys_ems_log.times postgres
+5197; 0 0 COMMENT public COLUMN hg_sys_ems_log.content postgres
+5198; 0 0 COMMENT public COLUMN hg_sys_ems_log.ip postgres
+5199; 0 0 COMMENT public COLUMN hg_sys_ems_log.status postgres
+5200; 0 0 COMMENT public COLUMN hg_sys_ems_log.created_at postgres
+5201; 0 0 COMMENT public COLUMN hg_sys_ems_log.updated_at postgres
+5202; 0 0 COMMENT public COLUMN hg_sys_ems_log.tenant_id postgres
+278; 1259 729975 SEQUENCE public hg_sys_ems_log_id_seq postgres
+5203; 0 0 SEQUENCE OWNED BY public hg_sys_ems_log_id_seq postgres
+281; 1259 729991 TABLE public hg_sys_gen_codes postgres
+5204; 0 0 COMMENT public TABLE hg_sys_gen_codes postgres
+5205; 0 0 COMMENT public COLUMN hg_sys_gen_codes.id postgres
+5206; 0 0 COMMENT public COLUMN hg_sys_gen_codes.gen_type postgres
+5207; 0 0 COMMENT public COLUMN hg_sys_gen_codes.gen_template postgres
+5208; 0 0 COMMENT public COLUMN hg_sys_gen_codes.var_name postgres
+5209; 0 0 COMMENT public COLUMN hg_sys_gen_codes.options postgres
+5210; 0 0 COMMENT public COLUMN hg_sys_gen_codes.db_name postgres
+5211; 0 0 COMMENT public COLUMN hg_sys_gen_codes.table_name postgres
+5212; 0 0 COMMENT public COLUMN hg_sys_gen_codes.table_comment postgres
+5213; 0 0 COMMENT public COLUMN hg_sys_gen_codes.dao_name postgres
+5214; 0 0 COMMENT public COLUMN hg_sys_gen_codes.master_columns postgres
+5215; 0 0 COMMENT public COLUMN hg_sys_gen_codes.addon_name postgres
+5216; 0 0 COMMENT public COLUMN hg_sys_gen_codes.status postgres
+5217; 0 0 COMMENT public COLUMN hg_sys_gen_codes.created_at postgres
+5218; 0 0 COMMENT public COLUMN hg_sys_gen_codes.updated_at postgres
+280; 1259 729990 SEQUENCE public hg_sys_gen_codes_id_seq postgres
+5219; 0 0 SEQUENCE OWNED BY public hg_sys_gen_codes_id_seq postgres
+283; 1259 730006 TABLE public hg_sys_gen_curd_demo postgres
+5220; 0 0 COMMENT public TABLE hg_sys_gen_curd_demo postgres
+5221; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.id postgres
+5222; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.category_id postgres
+5223; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.title postgres
+5224; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.description postgres
+5225; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.content postgres
+5226; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.image postgres
+5227; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.attachfile postgres
+5228; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.city_id postgres
+5229; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.switch postgres
+5230; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.sort postgres
+5231; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.status postgres
+5232; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.created_by postgres
+5233; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.updated_by postgres
+5234; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.deleted_by postgres
+5235; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.created_at postgres
+5236; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.updated_at postgres
+5237; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.deleted_at postgres
+5238; 0 0 COMMENT public COLUMN hg_sys_gen_curd_demo.tenant_id postgres
+282; 1259 730005 SEQUENCE public hg_sys_gen_curd_demo_id_seq postgres
+5239; 0 0 SEQUENCE OWNED BY public hg_sys_gen_curd_demo_id_seq postgres
+285; 1259 730025 TABLE public hg_sys_gen_tree_demo postgres
+5240; 0 0 COMMENT public TABLE hg_sys_gen_tree_demo postgres
+5241; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.id postgres
+5242; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.pid postgres
+5243; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.level postgres
+5244; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.tree postgres
+5245; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.category_id postgres
+5246; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.title postgres
+5247; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.description postgres
+5248; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.sort postgres
+5249; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.status postgres
+5250; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.created_by postgres
+5251; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.updated_by postgres
+5252; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.created_at postgres
+5253; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.updated_at postgres
+5254; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.deleted_at postgres
+5255; 0 0 COMMENT public COLUMN hg_sys_gen_tree_demo.tenant_id postgres
+284; 1259 730024 SEQUENCE public hg_sys_gen_tree_demo_id_seq postgres
+5256; 0 0 SEQUENCE OWNED BY public hg_sys_gen_tree_demo_id_seq postgres
+287; 1259 730041 TABLE public hg_sys_log postgres
+5257; 0 0 COMMENT public TABLE hg_sys_log postgres
+5258; 0 0 COMMENT public COLUMN hg_sys_log.id postgres
+5259; 0 0 COMMENT public COLUMN hg_sys_log.req_id postgres
+5260; 0 0 COMMENT public COLUMN hg_sys_log.app_id postgres
+5261; 0 0 COMMENT public COLUMN hg_sys_log.merchant_id postgres
+5262; 0 0 COMMENT public COLUMN hg_sys_log.member_id postgres
+5263; 0 0 COMMENT public COLUMN hg_sys_log.method postgres
+5264; 0 0 COMMENT public COLUMN hg_sys_log.module postgres
+5265; 0 0 COMMENT public COLUMN hg_sys_log.url postgres
+5266; 0 0 COMMENT public COLUMN hg_sys_log.get_data postgres
+5267; 0 0 COMMENT public COLUMN hg_sys_log.post_data postgres
+5268; 0 0 COMMENT public COLUMN hg_sys_log.header_data postgres
+5269; 0 0 COMMENT public COLUMN hg_sys_log.ip postgres
+5270; 0 0 COMMENT public COLUMN hg_sys_log.province_id postgres
+5271; 0 0 COMMENT public COLUMN hg_sys_log.city_id postgres
+5272; 0 0 COMMENT public COLUMN hg_sys_log.error_code postgres
+5273; 0 0 COMMENT public COLUMN hg_sys_log.error_msg postgres
+5274; 0 0 COMMENT public COLUMN hg_sys_log.error_data postgres
+5275; 0 0 COMMENT public COLUMN hg_sys_log.user_agent postgres
+5276; 0 0 COMMENT public COLUMN hg_sys_log.take_up_time postgres
+5277; 0 0 COMMENT public COLUMN hg_sys_log."timestamp" postgres
+5278; 0 0 COMMENT public COLUMN hg_sys_log.status postgres
+5279; 0 0 COMMENT public COLUMN hg_sys_log.created_at postgres
+5280; 0 0 COMMENT public COLUMN hg_sys_log.updated_at postgres
+5281; 0 0 COMMENT public COLUMN hg_sys_log.tenant_id postgres
+5282; 0 0 COMMENT public COLUMN hg_sys_log.view_tenant_id postgres
+5283; 0 0 COMMENT public COLUMN hg_sys_log.account_id postgres
+286; 1259 730040 SEQUENCE public hg_sys_log_id_seq postgres
+5284; 0 0 SEQUENCE OWNED BY public hg_sys_log_id_seq postgres
+289; 1259 730069 TABLE public hg_sys_login_log postgres
+5285; 0 0 COMMENT public TABLE hg_sys_login_log postgres
+5286; 0 0 COMMENT public COLUMN hg_sys_login_log.id postgres
+5287; 0 0 COMMENT public COLUMN hg_sys_login_log.req_id postgres
+5288; 0 0 COMMENT public COLUMN hg_sys_login_log.member_id postgres
+5289; 0 0 COMMENT public COLUMN hg_sys_login_log.username postgres
+5290; 0 0 COMMENT public COLUMN hg_sys_login_log.response postgres
+5291; 0 0 COMMENT public COLUMN hg_sys_login_log.login_at postgres
+5292; 0 0 COMMENT public COLUMN hg_sys_login_log.login_ip postgres
+5293; 0 0 COMMENT public COLUMN hg_sys_login_log.province_id postgres
+5294; 0 0 COMMENT public COLUMN hg_sys_login_log.city_id postgres
+5295; 0 0 COMMENT public COLUMN hg_sys_login_log.user_agent postgres
+5296; 0 0 COMMENT public COLUMN hg_sys_login_log.err_msg postgres
+5297; 0 0 COMMENT public COLUMN hg_sys_login_log.status postgres
+5298; 0 0 COMMENT public COLUMN hg_sys_login_log.created_at postgres
+5299; 0 0 COMMENT public COLUMN hg_sys_login_log.updated_at postgres
+5300; 0 0 COMMENT public COLUMN hg_sys_login_log.tenant_id postgres
+288; 1259 730068 SEQUENCE public hg_sys_login_log_id_seq postgres
+5301; 0 0 SEQUENCE OWNED BY public hg_sys_login_log_id_seq postgres
+291; 1259 730082 TABLE public hg_sys_provinces postgres
+5302; 0 0 COMMENT public TABLE hg_sys_provinces postgres
+5303; 0 0 COMMENT public COLUMN hg_sys_provinces.id postgres
+5304; 0 0 COMMENT public COLUMN hg_sys_provinces.title postgres
+5305; 0 0 COMMENT public COLUMN hg_sys_provinces.pinyin postgres
+5306; 0 0 COMMENT public COLUMN hg_sys_provinces.lng postgres
+5307; 0 0 COMMENT public COLUMN hg_sys_provinces.lat postgres
+5308; 0 0 COMMENT public COLUMN hg_sys_provinces.pid postgres
+5309; 0 0 COMMENT public COLUMN hg_sys_provinces.level postgres
+5310; 0 0 COMMENT public COLUMN hg_sys_provinces.tree postgres
+5311; 0 0 COMMENT public COLUMN hg_sys_provinces.sort postgres
+5312; 0 0 COMMENT public COLUMN hg_sys_provinces.status postgres
+5313; 0 0 COMMENT public COLUMN hg_sys_provinces.created_at postgres
+5314; 0 0 COMMENT public COLUMN hg_sys_provinces.updated_at postgres
+290; 1259 730081 SEQUENCE public hg_sys_provinces_id_seq postgres
+5315; 0 0 SEQUENCE OWNED BY public hg_sys_provinces_id_seq postgres
+302; 1259 730254 TABLE public hg_sys_queue_message postgres
+5316; 0 0 COMMENT public TABLE hg_sys_queue_message postgres
+5317; 0 0 COMMENT public COLUMN hg_sys_queue_message.status postgres
+5318; 0 0 COMMENT public COLUMN hg_sys_queue_message.execute_at postgres
+5319; 0 0 COMMENT public COLUMN hg_sys_queue_message.retry postgres
+301; 1259 730253 SEQUENCE public hg_sys_queue_message_id_seq postgres
+293; 1259 730105 TABLE public hg_sys_serve_license postgres
+5320; 0 0 COMMENT public TABLE hg_sys_serve_license postgres
+5321; 0 0 COMMENT public COLUMN hg_sys_serve_license.id postgres
+5322; 0 0 COMMENT public COLUMN hg_sys_serve_license."group" postgres
+5323; 0 0 COMMENT public COLUMN hg_sys_serve_license.name postgres
+5324; 0 0 COMMENT public COLUMN hg_sys_serve_license.appid postgres
+5325; 0 0 COMMENT public COLUMN hg_sys_serve_license.secret_key postgres
+5326; 0 0 COMMENT public COLUMN hg_sys_serve_license.remote_addr postgres
+5327; 0 0 COMMENT public COLUMN hg_sys_serve_license.online_limit postgres
+5328; 0 0 COMMENT public COLUMN hg_sys_serve_license.login_times postgres
+5329; 0 0 COMMENT public COLUMN hg_sys_serve_license.last_login_at postgres
+5330; 0 0 COMMENT public COLUMN hg_sys_serve_license.last_active_at postgres
+5331; 0 0 COMMENT public COLUMN hg_sys_serve_license.routes postgres
+5332; 0 0 COMMENT public COLUMN hg_sys_serve_license.allowed_ips postgres
+5333; 0 0 COMMENT public COLUMN hg_sys_serve_license.end_at postgres
+5334; 0 0 COMMENT public COLUMN hg_sys_serve_license.remark postgres
+5335; 0 0 COMMENT public COLUMN hg_sys_serve_license.status postgres
+5336; 0 0 COMMENT public COLUMN hg_sys_serve_license.created_at postgres
+5337; 0 0 COMMENT public COLUMN hg_sys_serve_license.updated_at postgres
+292; 1259 730104 SEQUENCE public hg_sys_serve_license_id_seq postgres
+5338; 0 0 SEQUENCE OWNED BY public hg_sys_serve_license_id_seq postgres
+295; 1259 730121 TABLE public hg_sys_serve_log postgres
+5339; 0 0 COMMENT public TABLE hg_sys_serve_log postgres
+5340; 0 0 COMMENT public COLUMN hg_sys_serve_log.id postgres
+5341; 0 0 COMMENT public COLUMN hg_sys_serve_log.trace_id postgres
+5342; 0 0 COMMENT public COLUMN hg_sys_serve_log.level_format postgres
+5343; 0 0 COMMENT public COLUMN hg_sys_serve_log.content postgres
+5344; 0 0 COMMENT public COLUMN hg_sys_serve_log.stack postgres
+5345; 0 0 COMMENT public COLUMN hg_sys_serve_log.line postgres
+5346; 0 0 COMMENT public COLUMN hg_sys_serve_log.trigger_ns postgres
+5347; 0 0 COMMENT public COLUMN hg_sys_serve_log.status postgres
+5348; 0 0 COMMENT public COLUMN hg_sys_serve_log.created_at postgres
+5349; 0 0 COMMENT public COLUMN hg_sys_serve_log.updated_at postgres
+5350; 0 0 COMMENT public COLUMN hg_sys_serve_log.tenant_id postgres
+294; 1259 730120 SEQUENCE public hg_sys_serve_log_id_seq postgres
+5351; 0 0 SEQUENCE OWNED BY public hg_sys_serve_log_id_seq postgres
+297; 1259 730136 TABLE public hg_sys_sms_log postgres
+5352; 0 0 COMMENT public TABLE hg_sys_sms_log postgres
+5353; 0 0 COMMENT public COLUMN hg_sys_sms_log.id postgres
+5354; 0 0 COMMENT public COLUMN hg_sys_sms_log.event postgres
+5355; 0 0 COMMENT public COLUMN hg_sys_sms_log.mobile postgres
+5356; 0 0 COMMENT public COLUMN hg_sys_sms_log.code postgres
+5357; 0 0 COMMENT public COLUMN hg_sys_sms_log.times postgres
+5358; 0 0 COMMENT public COLUMN hg_sys_sms_log.ip postgres
+5359; 0 0 COMMENT public COLUMN hg_sys_sms_log.status postgres
+5360; 0 0 COMMENT public COLUMN hg_sys_sms_log.created_at postgres
+5361; 0 0 COMMENT public COLUMN hg_sys_sms_log.updated_at postgres
+5362; 0 0 COMMENT public COLUMN hg_sys_sms_log.tenant_id postgres
+296; 1259 730135 SEQUENCE public hg_sys_sms_log_id_seq postgres
+5363; 0 0 SEQUENCE OWNED BY public hg_sys_sms_log_id_seq postgres
+304; 1259 730274 TABLE public hg_sys_tenant postgres
+5364; 0 0 COMMENT public TABLE hg_sys_tenant postgres
+5365; 0 0 COMMENT public COLUMN hg_sys_tenant.id postgres
+5366; 0 0 COMMENT public COLUMN hg_sys_tenant.name postgres
+5367; 0 0 COMMENT public COLUMN hg_sys_tenant.code postgres
+5368; 0 0 COMMENT public COLUMN hg_sys_tenant.status postgres
+5369; 0 0 COMMENT public COLUMN hg_sys_tenant.expire_at postgres
+5370; 0 0 COMMENT public COLUMN hg_sys_tenant.package_id postgres
+5371; 0 0 COMMENT public COLUMN hg_sys_tenant.domain postgres
+5372; 0 0 COMMENT public COLUMN hg_sys_tenant.config postgres
+5373; 0 0 COMMENT public COLUMN hg_sys_tenant.remark postgres
+5374; 0 0 COMMENT public COLUMN hg_sys_tenant.created_at postgres
+5375; 0 0 COMMENT public COLUMN hg_sys_tenant.updated_at postgres
+5376; 0 0 COMMENT public COLUMN hg_sys_tenant.deleted_at postgres
+5377; 0 0 COMMENT public COLUMN hg_sys_tenant.provisioning_status postgres
+303; 1259 730273 SEQUENCE public hg_sys_tenant_id_seq postgres
+5378; 0 0 SEQUENCE OWNED BY public hg_sys_tenant_id_seq postgres
+299; 1259 730151 TABLE public hg_test_category postgres
+5379; 0 0 COMMENT public TABLE hg_test_category postgres
+5380; 0 0 COMMENT public COLUMN hg_test_category.id postgres
+5381; 0 0 COMMENT public COLUMN hg_test_category.name postgres
+5382; 0 0 COMMENT public COLUMN hg_test_category.short_name postgres
+5383; 0 0 COMMENT public COLUMN hg_test_category.description postgres
+5384; 0 0 COMMENT public COLUMN hg_test_category.sort postgres
+5385; 0 0 COMMENT public COLUMN hg_test_category.remark postgres
+5386; 0 0 COMMENT public COLUMN hg_test_category.status postgres
+5387; 0 0 COMMENT public COLUMN hg_test_category.created_at postgres
+5388; 0 0 COMMENT public COLUMN hg_test_category.updated_at postgres
+5389; 0 0 COMMENT public COLUMN hg_test_category.deleted_at postgres
+5390; 0 0 COMMENT public COLUMN hg_test_category.tenant_id postgres
+298; 1259 730150 SEQUENCE public hg_test_category_id_seq postgres
+5391; 0 0 SEQUENCE OWNED BY public hg_test_category_id_seq postgres
+4031; 2604 729518 DEFAULT public hg_addon_hgexample_table id postgres
+4046; 2604 729545 DEFAULT public hg_addon_hgexample_tenant_order id postgres
+4278; 2604 730406 DEFAULT public hg_admin_account id postgres
+4048; 2604 729559 DEFAULT public hg_admin_cash id postgres
+4050; 2604 729575 DEFAULT public hg_admin_credits_log id postgres
+4060; 2604 729594 DEFAULT public hg_admin_dept id postgres
+4065; 2604 729608 DEFAULT public hg_admin_member id postgres
+4088; 2604 729655 DEFAULT public hg_admin_menu id postgres
+4100; 2604 729680 DEFAULT public hg_admin_notice id postgres
+4105; 2604 729698 DEFAULT public hg_admin_notice_read id postgres
+4108; 2604 729709 DEFAULT public hg_admin_oauth id postgres
+4118; 2604 729726 DEFAULT public hg_admin_order id postgres
+4123; 2604 729741 DEFAULT public hg_admin_post id postgres
+4125; 2604 729755 DEFAULT public hg_admin_role id postgres
+4132; 2604 729775 DEFAULT public hg_admin_role_casbin id postgres
+4288; 2604 730450 DEFAULT public hg_admin_tenant_invite id postgres
+4133; 2604 729792 DEFAULT public hg_pay_log id postgres
+4148; 2604 729817 DEFAULT public hg_pay_refund id postgres
+4153; 2604 729830 DEFAULT public hg_sys_addons_config id postgres
+4160; 2604 729851 DEFAULT public hg_sys_addons_install id postgres
+4163; 2604 729863 DEFAULT public hg_sys_attachment id postgres
+4170; 2604 729882 DEFAULT public hg_sys_blacklist id postgres
+4173; 2604 729894 DEFAULT public hg_sys_config id postgres
+4180; 2604 729913 DEFAULT public hg_sys_cron id postgres
+4185; 2604 729932 DEFAULT public hg_sys_cron_group id postgres
+4191; 2604 729948 DEFAULT public hg_sys_dict_data id postgres
+4197; 2604 729963 DEFAULT public hg_sys_dict_type id postgres
+4204; 2604 729979 DEFAULT public hg_sys_ems_log id postgres
+4208; 2604 729994 DEFAULT public hg_sys_gen_codes id postgres
+4211; 2604 730009 DEFAULT public hg_sys_gen_curd_demo id postgres
+4221; 2604 730028 DEFAULT public hg_sys_gen_tree_demo id postgres
+4228; 2604 730044 DEFAULT public hg_sys_log id postgres
+4241; 2604 730072 DEFAULT public hg_sys_login_log id postgres
+4245; 2604 730085 DEFAULT public hg_sys_provinces id postgres
+4254; 2604 730108 DEFAULT public hg_sys_serve_license id postgres
+4257; 2604 730124 DEFAULT public hg_sys_serve_log id postgres
+4260; 2604 730139 DEFAULT public hg_sys_sms_log id postgres
+4272; 2604 730277 DEFAULT public hg_sys_tenant id postgres
+4265; 2604 730154 DEFAULT public hg_test_category id postgres
+4653; 0 729515 TABLE DATA public hg_addon_hgexample_table postgres
+4655; 0 729542 TABLE DATA public hg_addon_hgexample_tenant_order postgres
+4733; 0 730403 TABLE DATA public hg_admin_account postgres
+4657; 0 729556 TABLE DATA public hg_admin_cash postgres
+4659; 0 729572 TABLE DATA public hg_admin_credits_log postgres
+4661; 0 729591 TABLE DATA public hg_admin_dept postgres
+4663; 0 729605 TABLE DATA public hg_admin_member postgres
+4664; 0 729637 TABLE DATA public hg_admin_member_post postgres
+4665; 0 729644 TABLE DATA public hg_admin_member_role postgres
+4667; 0 729652 TABLE DATA public hg_admin_menu postgres
+4669; 0 729677 TABLE DATA public hg_admin_notice postgres
+4671; 0 729695 TABLE DATA public hg_admin_notice_read postgres
+4673; 0 729706 TABLE DATA public hg_admin_oauth postgres
+4675; 0 729723 TABLE DATA public hg_admin_order postgres
+4677; 0 729738 TABLE DATA public hg_admin_post postgres
+4679; 0 729752 TABLE DATA public hg_admin_role postgres
+4681; 0 729772 TABLE DATA public hg_admin_role_casbin postgres
+4682; 0 729781 TABLE DATA public hg_admin_role_menu postgres
+4735; 0 730447 TABLE DATA public hg_admin_tenant_invite postgres
+4684; 0 729789 TABLE DATA public hg_pay_log postgres
+4686; 0 729814 TABLE DATA public hg_pay_refund postgres
+4688; 0 729827 TABLE DATA public hg_sys_addons_config postgres
+4690; 0 729848 TABLE DATA public hg_sys_addons_install postgres
+4692; 0 729860 TABLE DATA public hg_sys_attachment postgres
+4694; 0 729879 TABLE DATA public hg_sys_blacklist postgres
+4727; 0 730239 TABLE DATA public hg_sys_cache postgres
+4696; 0 729891 TABLE DATA public hg_sys_config postgres
+4698; 0 729910 TABLE DATA public hg_sys_cron postgres
+4700; 0 729929 TABLE DATA public hg_sys_cron_group postgres
+4702; 0 729945 TABLE DATA public hg_sys_dict_data postgres
+4704; 0 729960 TABLE DATA public hg_sys_dict_type postgres
+4706; 0 729976 TABLE DATA public hg_sys_ems_log postgres
+4708; 0 729991 TABLE DATA public hg_sys_gen_codes postgres
+4710; 0 730006 TABLE DATA public hg_sys_gen_curd_demo postgres
+4712; 0 730025 TABLE DATA public hg_sys_gen_tree_demo postgres
+4714; 0 730041 TABLE DATA public hg_sys_log postgres
+4716; 0 730069 TABLE DATA public hg_sys_login_log postgres
+4718; 0 730082 TABLE DATA public hg_sys_provinces postgres
+4729; 0 730254 TABLE DATA public hg_sys_queue_message postgres
+4720; 0 730105 TABLE DATA public hg_sys_serve_license postgres
+4722; 0 730121 TABLE DATA public hg_sys_serve_log postgres
+4724; 0 730136 TABLE DATA public hg_sys_sms_log postgres
+4731; 0 730274 TABLE DATA public hg_sys_tenant postgres
+4726; 0 730151 TABLE DATA public hg_test_category postgres
+5392; 0 0 SEQUENCE SET public hg_addon_hgexample_table_id_seq postgres
+5393; 0 0 SEQUENCE SET public hg_addon_hgexample_tenant_order_id_seq postgres
+5394; 0 0 SEQUENCE SET public hg_admin_account_id_seq postgres
+5395; 0 0 SEQUENCE SET public hg_admin_cash_id_seq postgres
+5396; 0 0 SEQUENCE SET public hg_admin_credits_log_id_seq postgres
+5397; 0 0 SEQUENCE SET public hg_admin_dept_id_seq postgres
+5398; 0 0 SEQUENCE SET public hg_admin_member_id_seq postgres
+5399; 0 0 SEQUENCE SET public hg_admin_menu_id_seq postgres
+5400; 0 0 SEQUENCE SET public hg_admin_notice_id_seq postgres
+5401; 0 0 SEQUENCE SET public hg_admin_notice_read_id_seq postgres
+5402; 0 0 SEQUENCE SET public hg_admin_oauth_id_seq postgres
+5403; 0 0 SEQUENCE SET public hg_admin_order_id_seq postgres
+5404; 0 0 SEQUENCE SET public hg_admin_post_id_seq postgres
+5405; 0 0 SEQUENCE SET public hg_admin_role_casbin_id_seq postgres
+5406; 0 0 SEQUENCE SET public hg_admin_role_id_seq postgres
+5407; 0 0 SEQUENCE SET public hg_admin_tenant_invite_id_seq postgres
+5408; 0 0 SEQUENCE SET public hg_pay_log_id_seq postgres
+5409; 0 0 SEQUENCE SET public hg_pay_refund_id_seq postgres
+5410; 0 0 SEQUENCE SET public hg_sys_addons_config_id_seq postgres
+5411; 0 0 SEQUENCE SET public hg_sys_addons_install_id_seq postgres
+5412; 0 0 SEQUENCE SET public hg_sys_attachment_id_seq postgres
+5413; 0 0 SEQUENCE SET public hg_sys_blacklist_id_seq postgres
+5414; 0 0 SEQUENCE SET public hg_sys_config_id_seq postgres
+5415; 0 0 SEQUENCE SET public hg_sys_cron_group_id_seq postgres
+5416; 0 0 SEQUENCE SET public hg_sys_cron_id_seq postgres
+5417; 0 0 SEQUENCE SET public hg_sys_dict_data_id_seq postgres
+5418; 0 0 SEQUENCE SET public hg_sys_dict_type_id_seq postgres
+5419; 0 0 SEQUENCE SET public hg_sys_ems_log_id_seq postgres
+5420; 0 0 SEQUENCE SET public hg_sys_gen_codes_id_seq postgres
+5421; 0 0 SEQUENCE SET public hg_sys_gen_curd_demo_id_seq postgres
+5422; 0 0 SEQUENCE SET public hg_sys_gen_tree_demo_id_seq postgres
+5423; 0 0 SEQUENCE SET public hg_sys_log_id_seq postgres
+5424; 0 0 SEQUENCE SET public hg_sys_login_log_id_seq postgres
+5425; 0 0 SEQUENCE SET public hg_sys_provinces_id_seq postgres
+5426; 0 0 SEQUENCE SET public hg_sys_queue_message_id_seq postgres
+5427; 0 0 SEQUENCE SET public hg_sys_serve_license_id_seq postgres
+5428; 0 0 SEQUENCE SET public hg_sys_serve_log_id_seq postgres
+5429; 0 0 SEQUENCE SET public hg_sys_sms_log_id_seq postgres
+5430; 0 0 SEQUENCE SET public hg_sys_tenant_id_seq postgres
+5431; 0 0 SEQUENCE SET public hg_test_category_id_seq postgres
+4299; 2606 729540 CONSTRAINT public hg_addon_hgexample_table hg_addon_hgexample_table_pkey postgres
+4304; 2606 729554 CONSTRAINT public hg_addon_hgexample_tenant_order hg_addon_hgexample_tenant_order_pkey postgres
+4495; 2606 730427 CONSTRAINT public hg_admin_account hg_admin_account_pkey postgres
+4309; 2606 729570 CONSTRAINT public hg_admin_cash hg_admin_cash_pkey postgres
+4314; 2606 729589 CONSTRAINT public hg_admin_credits_log hg_admin_credits_log_pkey postgres
+4319; 2606 729603 CONSTRAINT public hg_admin_dept hg_admin_dept_pkey postgres
+4325; 2606 729634 CONSTRAINT public hg_admin_member hg_admin_member_pkey postgres
+4333; 2606 729643 CONSTRAINT public hg_admin_member_post hg_admin_member_post_pkey postgres
+4337; 2606 729650 CONSTRAINT public hg_admin_member_role hg_admin_member_role_pkey postgres
+4343; 2606 729675 CONSTRAINT public hg_admin_menu hg_admin_menu_pkey postgres
+4347; 2606 729692 CONSTRAINT public hg_admin_notice hg_admin_notice_pkey postgres
+4353; 2606 729704 CONSTRAINT public hg_admin_notice_read hg_admin_notice_read_pkey postgres
+4359; 2606 729721 CONSTRAINT public hg_admin_oauth hg_admin_oauth_pkey postgres
+4366; 2606 729736 CONSTRAINT public hg_admin_order hg_admin_order_pkey postgres
+4370; 2606 729750 CONSTRAINT public hg_admin_post hg_admin_post_pkey postgres
+4379; 2606 729780 CONSTRAINT public hg_admin_role_casbin hg_admin_role_casbin_pkey postgres
+4381; 2606 729787 CONSTRAINT public hg_admin_role_menu hg_admin_role_menu_pkey postgres
+4374; 2606 729770 CONSTRAINT public hg_admin_role hg_admin_role_pkey postgres
+4499; 2606 730474 CONSTRAINT public hg_admin_tenant_invite hg_admin_tenant_invite_pkey postgres
+4385; 2606 729812 CONSTRAINT public hg_pay_log hg_pay_log_pkey postgres
+4390; 2606 729825 CONSTRAINT public hg_pay_refund hg_pay_refund_pkey postgres
+4397; 2606 729846 CONSTRAINT public hg_sys_addons_config hg_sys_addons_config_pkey postgres
+4400; 2606 729858 CONSTRAINT public hg_sys_addons_install hg_sys_addons_install_pkey postgres
+4403; 2606 729876 CONSTRAINT public hg_sys_attachment hg_sys_attachment_pkey postgres
+4409; 2606 729889 CONSTRAINT public hg_sys_blacklist hg_sys_blacklist_pkey postgres
+4484; 2606 730251 CONSTRAINT public hg_sys_cache hg_sys_cache_pkey postgres
+4413; 2606 729908 CONSTRAINT public hg_sys_config hg_sys_config_pkey postgres
+4419; 2606 729943 CONSTRAINT public hg_sys_cron_group hg_sys_cron_group_pkey postgres
+4417; 2606 729927 CONSTRAINT public hg_sys_cron hg_sys_cron_pkey postgres
+4422; 2606 729958 CONSTRAINT public hg_sys_dict_data hg_sys_dict_data_pkey postgres
+4426; 2606 729974 CONSTRAINT public hg_sys_dict_type hg_sys_dict_type_pkey postgres
+4430; 2606 729989 CONSTRAINT public hg_sys_ems_log hg_sys_ems_log_pkey postgres
+4434; 2606 730004 CONSTRAINT public hg_sys_gen_codes hg_sys_gen_codes_pkey postgres
+4436; 2606 730023 CONSTRAINT public hg_sys_gen_curd_demo hg_sys_gen_curd_demo_pkey postgres
+4439; 2606 730039 CONSTRAINT public hg_sys_gen_tree_demo hg_sys_gen_tree_demo_pkey postgres
+4442; 2606 730061 CONSTRAINT public hg_sys_log hg_sys_log_pkey postgres
+4456; 2606 730080 CONSTRAINT public hg_sys_login_log hg_sys_login_log_pkey postgres
+4462; 2606 730102 CONSTRAINT public hg_sys_provinces hg_sys_provinces_pkey postgres
+4486; 2606 730271 CONSTRAINT public hg_sys_queue_message hg_sys_queue_message_pkey postgres
+4466; 2606 730119 CONSTRAINT public hg_sys_serve_license hg_sys_serve_license_pkey postgres
+4469; 2606 730132 CONSTRAINT public hg_sys_serve_log hg_sys_serve_log_pkey postgres
+4476; 2606 730148 CONSTRAINT public hg_sys_sms_log hg_sys_sms_log_pkey postgres
+4489; 2606 730290 CONSTRAINT public hg_sys_tenant hg_sys_tenant_pkey postgres
+4481; 2606 730162 CONSTRAINT public hg_test_category hg_test_category_pkey postgres
+4420; 1259 730197 INDEX public dict_data_idx postgres
+4428; 1259 730199 INDEX public ems_log_email_idx postgres
+4301; 1259 730169 INDEX public hg_addon_hgexample_tenant_order_merchant_id_idx postgres
+4302; 1259 730167 INDEX public hg_addon_hgexample_tenant_order_order_sn_idx postgres
+4305; 1259 730170 INDEX public hg_addon_hgexample_tenant_order_tenant_id_idx postgres
+4306; 1259 730168 INDEX public hg_addon_hgexample_tenant_order_user_id_idx postgres
+4307; 1259 730171 INDEX public hg_admin_cash_member_id_idx postgres
+4312; 1259 730172 INDEX public hg_admin_credits_log_member_id_idx postgres
+4317; 1259 730173 INDEX public hg_admin_dept_pid_idx postgres
+4321; 1259 730175 INDEX public hg_admin_member_dept_id_idx postgres
+4322; 1259 730174 INDEX public hg_admin_member_invite_code_idx postgres
+4323; 1259 730176 INDEX public hg_admin_member_pid_idx postgres
+4340; 1259 730177 INDEX public hg_admin_menu_name_idx postgres
+4341; 1259 730178 INDEX public hg_admin_menu_pid_idx postgres
+4344; 1259 730179 INDEX public hg_admin_menu_status_idx postgres
+4345; 1259 730180 INDEX public hg_admin_menu_type_idx postgres
+4351; 1259 730181 INDEX public hg_admin_notice_read_notice_id_member_id_idx postgres
+4356; 1259 730183 INDEX public hg_admin_oauth_member_id_idx postgres
+4357; 1259 730182 INDEX public hg_admin_oauth_oauth_client_oauth_openid_idx postgres
+4363; 1259 730185 INDEX public hg_admin_order_member_id_idx postgres
+4364; 1259 730184 INDEX public hg_admin_order_order_sn_idx postgres
+4382; 1259 730187 INDEX public hg_pay_log_member_id_idx postgres
+4383; 1259 730186 INDEX public hg_pay_log_order_sn_idx postgres
+4388; 1259 730188 INDEX public hg_pay_refund_order_sn_idx postgres
+4393; 1259 730191 INDEX public hg_sys_addons_config_addon_name_group_idx postgres
+4394; 1259 730190 INDEX public hg_sys_addons_config_addon_name_idx postgres
+4395; 1259 730189 INDEX public hg_sys_addons_config_addon_name_key_idx postgres
+4398; 1259 730192 INDEX public hg_sys_addons_install_name_idx postgres
+4401; 1259 730193 INDEX public hg_sys_attachment_md5_idx postgres
+4407; 1259 730194 INDEX public hg_sys_blacklist_ip_idx postgres
+4410; 1259 730195 INDEX public hg_sys_config_group_idx postgres
+4411; 1259 730196 INDEX public hg_sys_config_key_idx postgres
+4310; 1259 730324 INDEX public idx_admin_cash_tenant_member postgres
+4311; 1259 730325 INDEX public idx_admin_cash_tenant_status postgres
+4315; 1259 730327 INDEX public idx_admin_credits_tenant_group postgres
+4316; 1259 730326 INDEX public idx_admin_credits_tenant_member postgres
+4320; 1259 730298 INDEX public idx_admin_dept_tenant_pid postgres
+4326; 1259 730444 INDEX public idx_admin_member_mobile postgres
+4334; 1259 730376 INDEX public idx_admin_member_post_tenant_member postgres
+4335; 1259 730377 INDEX public idx_admin_member_post_tenant_post postgres
+4338; 1259 730378 INDEX public idx_admin_member_role_tenant_member postgres
+4339; 1259 730379 INDEX public idx_admin_member_role_tenant_role postgres
+4327; 1259 730299 INDEX public idx_admin_member_tenant_dept postgres
+4328; 1259 730443 INDEX public idx_admin_member_username postgres
+4354; 1259 730383 INDEX public idx_admin_notice_read_tenant_member postgres
+4355; 1259 730384 INDEX public idx_admin_notice_read_tenant_notice postgres
+4348; 1259 730382 INDEX public idx_admin_notice_tenant_creator postgres
+4349; 1259 730381 INDEX public idx_admin_notice_tenant_status postgres
+4360; 1259 730438 INDEX public idx_admin_oauth_account_id postgres
+4361; 1259 730380 INDEX public idx_admin_oauth_tenant_member postgres
+4367; 1259 730322 INDEX public idx_admin_order_tenant_member postgres
+4368; 1259 730323 INDEX public idx_admin_order_tenant_sn postgres
+4371; 1259 730374 INDEX public idx_admin_post_tenant_code postgres
+4372; 1259 730375 INDEX public idx_admin_post_tenant_status postgres
+4375; 1259 730392 INDEX public idx_admin_role_tenant_pid postgres
+4376; 1259 730391 INDEX public idx_admin_role_tenant_status postgres
+4500; 1259 730476 INDEX public idx_admin_tenant_invite_account postgres
+4501; 1259 730475 INDEX public idx_admin_tenant_invite_tenant postgres
+4437; 1259 730386 INDEX public idx_gen_curd_demo_tenant_cate postgres
+4440; 1259 730387 INDEX public idx_gen_tree_demo_tenant_cate postgres
+4329; 1259 729635 INDEX public idx_hg_admin_member_status_real_name postgres
+4330; 1259 729636 INDEX public idx_hg_admin_member_username_trgm postgres
+4350; 1259 729693 INDEX public idx_hg_admin_notice_status_title postgres
+4404; 1259 729877 INDEX public idx_hg_sys_attachment_member_name postgres
+4443; 1259 730062 INDEX public idx_hg_sys_log_created_url postgres
+4444; 1259 730066 INDEX public idx_hg_sys_log_error_data_trgm postgres
+4445; 1259 730067 INDEX public idx_hg_sys_log_error_msg_trgm postgres
+4446; 1259 730063 INDEX public idx_hg_sys_log_get_data_trgm postgres
+4447; 1259 730065 INDEX public idx_hg_sys_log_header_data_trgm postgres
+4448; 1259 730064 INDEX public idx_hg_sys_log_post_data_trgm postgres
+4463; 1259 730103 INDEX public idx_hg_sys_provinces_title_trgm postgres
+4487; 1259 730272 INDEX public idx_hg_sys_queue_message_due postgres
+4470; 1259 730133 INDEX public idx_hg_sys_serve_log_created_content postgres
+4471; 1259 730134 INDEX public idx_hg_sys_serve_log_stack_trgm postgres
+4300; 1259 730385 INDEX public idx_hgexample_table_tenant_cate postgres
+4386; 1259 730328 INDEX public idx_pay_log_tenant_member postgres
+4387; 1259 730329 INDEX public idx_pay_log_tenant_sn postgres
+4391; 1259 730330 INDEX public idx_pay_refund_tenant_member postgres
+4392; 1259 730331 INDEX public idx_pay_refund_tenant_sn postgres
+4405; 1259 730333 INDEX public idx_sys_attachment_tenant_cate postgres
+4406; 1259 730332 INDEX public idx_sys_attachment_tenant_member postgres
+4414; 1259 730389 INDEX public idx_sys_config_tenant_group postgres
+4423; 1259 730390 INDEX public idx_sys_dict_data_tenant_type postgres
+4431; 1259 730340 INDEX public idx_sys_ems_log_tenant_email postgres
+4432; 1259 730341 INDEX public idx_sys_ems_log_tenant_event postgres
+4449; 1259 730334 INDEX public idx_sys_log_tenant_member postgres
+4450; 1259 730335 INDEX public idx_sys_log_tenant_merchant postgres
+4451; 1259 730401 INDEX public idx_sys_log_view_tenant_id postgres
+4457; 1259 730336 INDEX public idx_sys_login_log_tenant_member postgres
+4458; 1259 730337 INDEX public idx_sys_login_log_tenant_username postgres
+4472; 1259 730395 INDEX public idx_sys_serve_log_tenant_id postgres
+4477; 1259 730339 INDEX public idx_sys_sms_log_tenant_event postgres
+4478; 1259 730338 INDEX public idx_sys_sms_log_tenant_mobile postgres
+4490; 1259 730398 INDEX public idx_sys_tenant_deleted_at postgres
+4491; 1259 730292 INDEX public idx_sys_tenant_domain postgres
+4492; 1259 730293 INDEX public idx_sys_tenant_status postgres
+4482; 1259 730388 INDEX public idx_test_category_tenant_status postgres
+4452; 1259 730200 INDEX public log_error_code_idx postgres
+4453; 1259 730202 INDEX public log_member_id_idx postgres
+4454; 1259 730201 INDEX public log_req_id_idx postgres
+4459; 1259 730203 INDEX public login_log_member_id_idx postgres
+4460; 1259 730204 INDEX public login_log_req_id_idx postgres
+4464; 1259 730205 INDEX public provinces_pid_idx postgres
+4467; 1259 730206 INDEX public serve_license_appid_idx postgres
+4473; 1259 730207 INDEX public serve_log_level_format_idx postgres
+4474; 1259 730208 INDEX public serve_log_trace_id_idx postgres
+4479; 1259 730209 INDEX public sms_log_mobile_idx postgres
+4496; 1259 730429 INDEX public uk_admin_account_mobile postgres
+4497; 1259 730428 INDEX public uk_admin_account_username postgres
+4331; 1259 730445 INDEX public uk_admin_member_account_tenant postgres
+4362; 1259 730442 INDEX public uk_admin_oauth_account_client_openid postgres
+4377; 1259 730373 INDEX public uk_admin_role_tenant_key postgres
+4502; 1259 730477 INDEX public uk_admin_tenant_invite_pending postgres
+4415; 1259 730372 INDEX public uk_sys_config_tenant_key postgres
+4424; 1259 730371 INDEX public uk_sys_dict_data_tenant_type_value postgres
+4427; 1259 730370 INDEX public uk_sys_dict_type_tenant_type postgres
+4493; 1259 730291 INDEX public uk_sys_tenant_code postgres

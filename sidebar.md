@@ -54,5 +54,14 @@
     - [独立部署](/docs/guide-zh-CN/web-deploy.md)
 
 
+- 多租户
+    - [文档索引](/docs/multi-tenant/README.md)
+    - [设计规范](/docs/multi-tenant/01-design.md)
+    - [安装与部署](/docs/multi-tenant/02-deployment.md)
+    - [运维手册](/docs/multi-tenant/03-operations.md)
+    - [C 目标架构](/docs/multi-tenant/04-global-account-membership.md)
+    - [Goal 执行计划](/docs/multi-tenant/05-goal-plan.md)
+
+
 - 附录
     - [网址收录](/docs/guide-zh-CN/append-website.md)

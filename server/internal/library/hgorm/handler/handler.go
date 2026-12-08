@@ -17,6 +17,10 @@ type Option struct {
 	FilterAuth       bool // 过滤权限
 	ForceCache       bool // 强制缓存
 	SkipFilterTenant bool // 显式跳过多租户过滤（仅限平台级主数据，如租户表本身）
+	// CrossTenant 平台身份显式跨租户读取（P0-03）。
+	// 默认平台身份只读 tenant_id=0；只有经权限校验后显式置位才允许跨租户，
+	// 且每次跨租户读取都会写入审计日志。租户身份忽略该选项。
+	CrossTenant bool
 }
 
 // DefaultOption 默认预处理选项
@@ -24,16 +28,20 @@ var DefaultOption = &Option{
 	FilterAuth: true,
 }
 
-// tenantHooks 合并「Select 兜底审计」与「写入归属维护」两个钩子。
+// PlatformOpsOption 平台运维端点的跨租户读取选项（P0-03）。
 //
-// 注意：gf 的 Model.Hook 是**覆盖**语义（gdb_model_hook.go: model.hookHandler = hook），
-// 链式调用 m.Hook(A).Hook(B) 会让 B 顶掉 A，而不是叠加。
-// 因此必须显式合并各操作回调。两者操作互不重叠：审计只有 Select，SaveTenant 只有 Insert/Update。
-var tenantHooks = gdb.HookHandler{
-	Select: hook.AuditTenantSelect.Select,
-	Insert: hook.SaveTenant.Insert,
-	Update: hook.SaveTenant.Update,
+// 用于需要平台超管跨租户查看的运维模块（部门、成员、日志、附件、订单等）。
+// 只有平台超管（super 角色）会真正跨租户读取并写审计；平台普通成员仍收敛到
+// tenant_id=0，租户身份完全不受影响（仍按本租户过滤）。
+// 返回新实例，避免调用方改写污染全局默认值。
+func PlatformOpsOption() *Option {
+	return &Option{FilterAuth: true, CrossTenant: true}
 }
+
+// tenantHooks 合并「Select 兜底审计」与「写入归属维护」两个钩子。
+// tenantHooks 指向统一的租户钩子组合器（P0-06）。
+// 组合逻辑集中在 hook.TenantHooks，确保守卫顺序与「Hook 覆盖语义」问题只在一处维护。
+var tenantHooks = hook.TenantHooks
 
 // Model 统一 ORM 预处理入口
 // 多租户过滤默认开启：FilterTenant 自身只对【含 tenant_id 且非平台身份】的查询生效，
@@ -66,7 +74,11 @@ func Model(m *gdb.Model, opt ...*Option) *gdb.Model {
 		m = m.Handler(ForceCache)
 	}
 	if !option.SkipFilterTenant {
-		m = m.Handler(FilterTenant)
+		if option.CrossTenant {
+			m = m.Handler(FilterTenantPlatformCross)
+		} else {
+			m = m.Handler(FilterTenant)
+		}
 	}
 	return m.Hook(tenantHooks)
 }

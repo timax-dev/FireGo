@@ -28,4 +28,5 @@ type AdminOauth struct {
 	CreatedAt    *gtime.Time // 创建时间
 	UpdatedAt    *gtime.Time // 修改时间
 	TenantId     any         // 租户ID，0为平台
+	AccountId    any         // 所属全局账号ID
 }

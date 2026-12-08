@@ -26,10 +26,19 @@ func Instance() *gcache.Cache {
 }
 
 // SetAdapter 设置缓存适配器
+//
+// P0-07：集群部署前置校验。system.isCluster=true 时必须 cache.adapter=redis，
+// 否则直接中止启动（跨节点登录态、绑定、登出、失败计数无法共享）。
 func SetAdapter(ctx context.Context) {
+	adapterName, err := ValidateClusterAdapter(ctx)
+	if err != nil {
+		g.Log().Fatalf(ctx, "缓存/集群配置校验失败，已中止启动：%+v", err)
+		return
+	}
+
 	var adapter gcache.Adapter
 
-	switch g.Cfg().MustGet(ctx, "cache.adapter").String() {
+	switch adapterName {
 	case "redis":
 		adapter = gcache.NewAdapterRedis(g.Redis())
 	case "pgsql":
@@ -56,6 +65,18 @@ func SetAdapter(ctx context.Context) {
 	g.DB().GetCache().SetAdapter(adapter)
 
 	// 通用缓存
+	cache = gcache.New()
+	cache.SetAdapter(adapter)
+}
+
+// InitForTest 初始化内存缓存适配器（仅供单元测试使用）。
+// 生产环境由 global.Init 调用 SetAdapter。测试若需运行涉及 cache.Instance() 的
+// 业务路径（如登录失败计数、Token 会话），必须先调用本函数避免 nil panic。
+func InitForTest() {
+	if cache != nil {
+		return
+	}
+	adapter := gcache.NewAdapterMemory()
 	cache = gcache.New()
 	cache.SetAdapter(adapter)
 }

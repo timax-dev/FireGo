@@ -181,6 +181,10 @@ type TenantOpenInp struct {
 	Password string `json:"password" v:"required#负责人密码不能为空" dc:"负责人密码"`
 	RealName string `json:"realName" dc:"负责人姓名，留空取用户名"`
 	Mobile   string `json:"mobile"   dc:"负责人手机号"`
+
+	// RequireAcceptance 两阶段开通（P4-02）：true 时租户置 pending+停用、创建 pending 邀请，
+	// 需受邀人调用 /site/acceptInvitation 接受后才激活；false 时保持一次性开通（兼容旧行为）。
+	RequireAcceptance bool `json:"requireAcceptance" dc:"是否需要受邀人接受后激活（两阶段开通）"`
 }
 
 func (in *TenantOpenInp) Filter(ctx context.Context) (err error) {
@@ -212,6 +216,23 @@ type TenantOpenModel struct {
 	RoleId   int64 `json:"roleId"   dc:"租户管理员角色ID"`
 	MemberId int64 `json:"memberId" dc:"负责人账号ID"`
 	MenuIds  []int64 `json:"menuIds" dc:"实际授予的菜单ID"`
+	// PendingAcceptance 是否处于待接受（两阶段开通）
+	PendingAcceptance bool   `json:"pendingAcceptance" dc:"是否待受邀人接受"`
+	InviteId          int64  `json:"inviteId"          dc:"邀请ID（待接受时）"`
+	ProvisioningStatus string `json:"provisioningStatus" dc:"租户开通状态"`
+}
+
+// AcceptInvitationInp 接受租户开通/加入邀请（P4-02）。
+type AcceptInvitationInp struct {
+	InviteId int64  `json:"inviteId" v:"required#邀请ID不能为空" dc:"邀请ID"`
+	TenantId int64  `json:"tenantId" v:"required#租户ID不能为空" dc:"租户ID"`
+	Password string `json:"password" dc:"接受时设置的新密码（新账号必填；已有账号可留空沿用原密码）"`
+}
+
+type AcceptInvitationModel struct {
+	TenantId int64 `json:"tenantId" dc:"租户ID"`
+	MemberId int64 `json:"memberId" dc:"激活的成员关系ID"`
+	AccountId int64 `json:"accountId" dc:"账号ID"`
 }
 
 // TenantRenewInp 租户续期。到期拒绝登录已由 resolveTenant 落地，此处提供运维续期入口。

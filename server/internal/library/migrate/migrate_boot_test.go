@@ -119,6 +119,6 @@ func TestConcurrentBootPg(t *testing.T) {
 	tenantTable := countOf(t, ctx, "SELECT count(*) FROM information_schema.tables WHERE table_name='hg_sys_tenant'")
 	cols := countOf(t, ctx, "SELECT count(DISTINCT table_name) FROM information_schema.columns "+
 		"WHERE column_name='tenant_id' AND table_schema='public'")
-	report(t, "MG05", "并发启动后结构完整", tenantTable == 1 && cols == 28,
+	report(t, "MG05", "并发启动后结构完整", tenantTable == 1 && cols == 29,
 		"租户表="+itoa(tenantTable)+" 归属表="+itoa(cols))
 }

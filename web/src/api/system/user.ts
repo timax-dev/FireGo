@@ -181,3 +181,42 @@ export function changePassword(params, uid) {
     }
   );
 }
+
+/**
+ * @description: 登录阶段选择租户（P2-03）
+ */
+export function selectTenant(params) {
+  return http.request<BasicResponseModel>(
+    {
+      url: ApiEnum.SiteSelectTenant,
+      method: 'POST',
+      params,
+    },
+    {
+      isTransformResponse: false,
+    }
+  );
+}
+
+/**
+ * @description: 我的租户列表
+ */
+export function myTenants() {
+  return http.request({ url: ApiEnum.SiteMyTenants, method: 'GET' });
+}
+
+/**
+ * @description: 切换租户
+ */
+export function switchTenant(params) {
+  return http.request<BasicResponseModel>(
+    {
+      url: ApiEnum.SiteSwitchTenant,
+      method: 'POST',
+      params,
+    },
+    {
+      isTransformResponse: false,
+    }
+  );
+}

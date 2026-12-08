@@ -1,0 +1,12 @@
+==> P7 smoke: http://127.0.0.1:8090
+  [PASS] 平台登录 code=0
+  [PASS] 平台登录返回 token
+  [PASS] 平台 /member/info code=0
+  [PASS] 平台 /myTenants code=0
+  [PASS] 平台 /tenant/list code=0
+  [PASS] 平台 /member/list code=0
+  [PASS] 平台登出 code=0
+  [PASS] 租户登录 code=0
+  [PASS] 租户 /member/info code=0
+  [PASS] 租户 /tenant/list 被拒(非平台)
+==> 结果 PASS=10 FAIL=0
