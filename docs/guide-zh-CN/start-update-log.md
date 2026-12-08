@@ -11,6 +11,19 @@
 
 > 如果升级(覆盖)代码后打开会出现 sql 报错, 请检查更新的数据库格式或自行调整
 
+### v2.20.0
+
+updated 2026.12.08
+
+- 新增：多租户隔离加固（P0）——显式 SystemScope、共享表白名单、平台默认只读、只读代管写守卫、超管平台条件、Hook 防覆盖、集群强制 Redis、Pub/Sub 自动重连、迁移 checksum 中止、WebSocket 身份失效、多租户关闭自助注册
+- 新增：全局账号 + 租户成员关系（C 架构）——`hg_admin_account`、账号权威登录、Token 版本（auth_version/session_version）、选择挑战、账号/成员凭据权限拆分（P1/P2）
+- 新增：一个账号加入多个租户、邀请/开通状态机、会话内切换租户、两阶段开通（P3/P4）
+- 新增：成员列表 Join 账号、成员软删/恢复、顶部「我的租户」切换器（P5）
+- 新增：迁移脚本 `p9_account_membership`、`p10_account_multi_member`（PG/MySQL 双方言），全新种子同步
+- 修复：staging 实测暴露的启动 nil panic、casbin 初始化顺序、平台 AccountId 丢失、`/site/myTenants` 中间件顺序四个缺陷
+- 说明：`authMembership.model` 默认 `account`；P6-01 停止双写（删除成员冗余凭据列）为破坏性变更，暂缓
+- 回归：全量 615 断言全绿，前端构建通过
+
 ### v2.19.0
 
 updated 2026.10.15
