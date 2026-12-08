@@ -41,11 +41,13 @@
                 </n-form-item>
               </n-gi>
               <n-gi span="1">
-                <n-form-item label="套餐ID" path="packageId">
-                  <n-input-number
-                    placeholder="套餐体系待产品口径"
-                    v-model:value="formValue.packageId"
-                    :min="0"
+                <n-form-item label="套餐" path="packageId">
+                  <n-select
+                    clearable
+                    placeholder="请选择套餐（留空=不指定）"
+                    :options="packageOptions"
+                    :value="formValue.packageId || null"
+                    @update:value="onPackageChange"
                     style="width: 100%"
                   />
                 </n-form-item>
@@ -175,6 +177,7 @@
   import { useMessage } from 'naive-ui';
   import { useProjectSettingStore } from '@/store/modules/projectSetting';
   import { Open } from '@/api/system/tenant';
+  import { Option as PackageOption } from '@/api/package';
   import { getMenuList } from '@/api/system/menu';
   import { getRoleList } from '@/api/system/role';
   import { adaModalWidth } from '@/utils/hotgo';
@@ -191,6 +194,19 @@
   const menuTree = ref<any[]>([]);
   const roleOptions = ref<any[]>([]);
   const pattern = ref('');
+  const packageOptions = ref<any[]>([]);
+  const packageMap = ref<Record<number, any>>({});
+
+  // 选择套餐：自动带出到期时间（按套餐默认开通天数；0 表示不限期）
+  function onPackageChange(id: number | null) {
+    formValue.value.packageId = id || 0;
+    const pkg = id ? packageMap.value[id] : null;
+    if (pkg && pkg.durationDays > 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + pkg.durationDays);
+      formValue.value.expireAt = d as any;
+    }
+  }
 
   // 开通入参，字段与后端 sysin.TenantOpenInp 一一对应。
   // deptPid 不暴露：留空由后端取平台根公司部门，避免误挂到其它租户部门下。
@@ -283,9 +299,19 @@
     showModal.value = true;
     loading.value = true;
     try {
-      const [menus, roles] = await Promise.all([getMenuList(), getRoleList({ page: 1, pageSize: 100 })]);
+      const [menus, roles, pkgs] = await Promise.all([
+        getMenuList(),
+        getRoleList({ page: 1, pageSize: 100 }),
+        PackageOption(),
+      ]);
       menuTree.value = menus?.list ?? [];
       roleOptions.value = roles?.list ?? [];
+      const plist = pkgs?.list ?? [];
+      packageOptions.value = plist.map((p: any) => ({
+        label: `${p.name}${p.durationDays > 0 ? '（' + p.durationDays + '天）' : '（不限期）'}`,
+        value: p.id,
+      }));
+      packageMap.value = plist.reduce((m: any, p: any) => ((m[p.id] = p), m), {});
     } finally {
       loading.value = false;
     }

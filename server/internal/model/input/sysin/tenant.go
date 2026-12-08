@@ -59,6 +59,7 @@ func (in *TenantListInp) Filter(ctx context.Context) (err error) {
 
 type TenantListModel struct {
 	entity.SysTenant
+	PackageName string `json:"packageName" dc:"套餐名称（冗余展示）"`
 }
 
 // TenantViewInp 获取指定租户信息
@@ -72,6 +73,7 @@ func (in *TenantViewInp) Filter(ctx context.Context) (err error) {
 
 type TenantViewModel struct {
 	entity.SysTenant
+	PackageName string `json:"packageName" dc:"套餐名称（冗余展示）"`
 }
 
 // TenantInfoModel 租户端只读本租户信息（/tenant/info）。

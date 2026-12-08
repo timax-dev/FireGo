@@ -10,6 +10,7 @@ docs/multi-tenant/
   03-operations.md    # 租户生命周期、代管、审计、缓存、排障、告警
   04-global-account-membership.md  # 目标架构：全局账号 + 租户成员关系（C）
   05-goal-plan.md     # 可执行 Goal：P0～P7 分阶段、门禁、验收与证据
+  06-package.md       # 套餐档案（A 层）：套餐表/CRUD/租户选套餐与到期自动带出
   evidence/           # 历史验证证据（日志/截图），只读归档
 ```
 
@@ -24,6 +25,7 @@ docs/multi-tenant/
 | [03-operations.md](03-operations.md) | 身份边界、租户生命周期、平台代管、跨租户审计、缓存一致性、故障排查、告警建议 | 运维、值班、客服支持 |
 | [04-global-account-membership.md](04-global-account-membership.md) | **目标架构（C）**：账号与成员关系分表、登录选租户、Token、迁移与分期；尚未实施 | 架构、后端、前端、DBA |
 | [05-goal-plan.md](05-goal-plan.md) | **执行计划**：P0 隔离加固 → P1 模型 → P2 认证 → P3 多成员 → P4 切换 → P5 管理 → P6 收尾 → P7 上线门禁 | 执行者、后端、前端、测试、运维 |
+| [06-package.md](06-package.md) | **套餐档案（A 层）**：`hg_sys_package` 表、CRUD 接口、租户开通/编辑下拉选择与到期时间自动带出；不含计费结算 | 后端、前端、产品、运维 |
 | [evidence/](evidence/) | 历史验证日志与截图，保留作审计追溯 | 审计、交付 |
 
 ## 当前状态

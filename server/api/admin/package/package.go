@@ -1,0 +1,86 @@
+// Package package
+// @Link  https://github.com/bufanyun/hotgo
+// @Copyright  Copyright (c) 2025 HotGo CLI
+// @Author  Ms <133814250@qq.com>
+// @License  https://github.com/bufanyun/hotgo/blob/master/LICENSE
+package packageapi
+
+import (
+	"hotgo/internal/model/input/form"
+	"hotgo/internal/model/input/sysin"
+
+	"github.com/gogf/gf/v2/frame/g"
+)
+
+// ListReq 查询套餐列表
+type ListReq struct {
+	g.Meta `path:"/package/list" method:"get" tags:"套餐" summary:"获取套餐列表"`
+	sysin.PackageListInp
+}
+
+type ListRes struct {
+	form.PageRes
+	List []*sysin.PackageListModel `json:"list" dc:"数据列表"`
+}
+
+// ExportReq 导出套餐
+type ExportReq struct {
+	g.Meta `path:"/package/export" method:"get" tags:"套餐" summary:"导出套餐"`
+	sysin.PackageListInp
+}
+
+type ExportRes struct{}
+
+// ViewReq 获取套餐指定信息
+type ViewReq struct {
+	g.Meta `path:"/package/view" method:"get" tags:"套餐" summary:"获取套餐指定信息"`
+	sysin.PackageViewInp
+}
+
+type ViewRes struct {
+	*sysin.PackageViewModel
+}
+
+// EditReq 修改/新增套餐
+type EditReq struct {
+	g.Meta `path:"/package/edit" method:"post" tags:"套餐" summary:"修改/新增套餐"`
+	sysin.PackageEditInp
+}
+
+type EditRes struct{}
+
+// DeleteReq 删除套餐
+type DeleteReq struct {
+	g.Meta `path:"/package/delete" method:"post" tags:"套餐" summary:"删除套餐"`
+	sysin.PackageDeleteInp
+}
+
+type DeleteRes struct{}
+
+// StatusReq 更新套餐状态
+type StatusReq struct {
+	g.Meta `path:"/package/status" method:"post" tags:"套餐" summary:"更新套餐状态"`
+	sysin.PackageStatusInp
+}
+
+type StatusRes struct{}
+
+// MaxSortReq 获取套餐最大排序
+type MaxSortReq struct {
+	g.Meta `path:"/package/maxSort" method:"get" tags:"套餐" summary:"获取套餐最大排序"`
+	sysin.PackageMaxSortInp
+}
+
+type MaxSortRes struct {
+	*sysin.PackageMaxSortModel
+}
+
+// OptionReq 套餐下拉选项
+type OptionReq struct {
+	g.Meta `path:"/package/option" method:"get" tags:"套餐" summary:"获取套餐下拉选项"`
+	sysin.PackageOptionInp
+}
+
+type OptionRes struct {
+	*sysin.PackageOptionModel
+}

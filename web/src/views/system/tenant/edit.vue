@@ -54,11 +54,13 @@
                 </n-form-item>
               </n-gi>
               <n-gi span="1">
-                <n-form-item label="套餐ID" path="packageId">
-                  <n-input-number
-                    placeholder="套餐体系待产品口径，当前仅存储"
-                    v-model:value="formValue.packageId"
-                    :min="0"
+                <n-form-item label="套餐" path="packageId">
+                  <n-select
+                    clearable
+                    placeholder="请选择套餐（留空=不指定）"
+                    :options="packageOptions"
+                    :value="formValue.packageId || null"
+                    @update:value="(v) => (formValue.packageId = v || 0)"
                     style="width: 100%"
                   />
                 </n-form-item>
@@ -93,6 +95,7 @@
   import { useDictStore } from '@/store/modules/dict';
   import { useProjectSettingStore } from '@/store/modules/projectSetting';
   import { Edit, View } from '@/api/system/tenant';
+  import { Option as PackageOption } from '@/api/package';
   import { State, newState, rules } from './model';
   import { TENANT_STATUS_DICT } from '@/enums/tenantEnum';
   import { adaModalWidth } from '@/utils/hotgo';
@@ -105,6 +108,7 @@
   const loading = ref(false);
   const showModal = ref(false);
   const formValue = ref<State>(newState(null));
+  const packageOptions = ref<any[]>([]);
   const formRef = ref<any>({});
   const formBtnLoading = ref(false);
   const dialogWidth = computed(() => {
@@ -141,6 +145,16 @@
   // 打开模态框：编辑时经 View 拉取完整行（含 config），保证回传不丢字段
   function openModal(state: State) {
     showModal.value = true;
+    // 加载套餐下拉选项（仅启用）
+    PackageOption()
+      .then((res: any) => {
+        const plist = res?.list ?? [];
+        packageOptions.value = plist.map((p: any) => ({
+          label: `${p.name}${p.durationDays > 0 ? '（' + p.durationDays + '天）' : '（不限期）'}`,
+          value: p.id,
+        }));
+      })
+      .catch(() => {});
 
     if (!state || state.id < 1) {
       formValue.value = newState(state);

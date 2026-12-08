@@ -427,6 +427,24 @@ type (
 		// Stats 租户维度统计（平台端，G-09：成员数/订单数/附件存储）
 		Stats(ctx context.Context, in *sysin.TenantStatsInp) (list []*sysin.TenantStatsModel, summary *sysin.TenantStatsSummary, err error)
 	}
+	ISysPackage interface {
+		// List 获取套餐列表
+		List(ctx context.Context, in *sysin.PackageListInp) (list []*sysin.PackageListModel, totalCount int, err error)
+		// View 获取指定套餐信息
+		View(ctx context.Context, in *sysin.PackageViewInp) (res *sysin.PackageViewModel, err error)
+		// Edit 修改/新增套餐
+		Edit(ctx context.Context, in *sysin.PackageEditInp) (err error)
+		// Delete 删除套餐
+		Delete(ctx context.Context, in *sysin.PackageDeleteInp) (err error)
+		// Status 更新套餐状态
+		Status(ctx context.Context, in *sysin.PackageStatusInp) (err error)
+		// Export 导出套餐
+		Export(ctx context.Context, in *sysin.PackageListInp) (err error)
+		// MaxSort 获取最大排序
+		MaxSort(ctx context.Context, in *sysin.PackageMaxSortInp) (res *sysin.PackageMaxSortModel, err error)
+		// Option 套餐下拉选项（租户开通/编辑）
+		Option(ctx context.Context, in *sysin.PackageOptionInp) (res *sysin.PackageOptionModel, err error)
+	}
 )
 
 var (
@@ -438,6 +456,7 @@ var (
 	localSysCron           ISysCron
 	localSysCronGroup      ISysCronGroup
 	localSysCurdDemo       ISysCurdDemo
+	localSysPackage        ISysPackage
 	localSysDictData       ISysDictData
 	localSysDictType       ISysDictType
 	localSysEmsLog         ISysEmsLog
@@ -540,6 +559,17 @@ func SysCurdDemo() ISysCurdDemo {
 
 func RegisterSysCurdDemo(i ISysCurdDemo) {
 	localSysCurdDemo = i
+}
+
+func SysPackage() ISysPackage {
+	if localSysPackage == nil {
+		panic("implement not found for interface ISysPackage, forgot register?")
+	}
+	return localSysPackage
+}
+
+func RegisterSysPackage(i ISysPackage) {
+	localSysPackage = i
 }
 
 func SysDictData() ISysDictData {

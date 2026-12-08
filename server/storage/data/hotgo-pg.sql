@@ -7985,3 +7985,60 @@ CREATE INDEX IF NOT EXISTS idx_admin_tenant_invite_account ON hg_admin_tenant_in
 -- 每个租户最多一条 pending 邀请（活跃唯一）
 CREATE UNIQUE INDEX IF NOT EXISTS uk_admin_tenant_invite_pending
   ON hg_admin_tenant_invite (tenant_id) WHERE status = 'pending';
+
+-- ---------- p12_package_pgsql.sql (套餐档案) ----------
+CREATE TABLE IF NOT EXISTS hg_sys_package (
+    id            BIGSERIAL PRIMARY KEY,
+    name          VARCHAR(64)   NOT NULL DEFAULT '',
+    code          VARCHAR(64)   NOT NULL DEFAULT '',
+    price         NUMERIC(12,2) NOT NULL DEFAULT 0.00,
+    duration_days INTEGER       NOT NULL DEFAULT 0,
+    member_limit  INTEGER       NOT NULL DEFAULT 0,
+    sort          INTEGER       NOT NULL DEFAULT 0,
+    status        SMALLINT      NOT NULL DEFAULT 1,
+    remark        VARCHAR(255)  DEFAULT '',
+    created_by    BIGINT        NOT NULL DEFAULT 0,
+    updated_by    BIGINT        NOT NULL DEFAULT 0,
+    created_at    timestamptz,
+    updated_at    timestamptz,
+    deleted_at    timestamptz
+);
+COMMENT ON TABLE  hg_sys_package IS '系统_套餐档案';
+COMMENT ON COLUMN hg_sys_package.code IS '套餐编码，唯一';
+COMMENT ON COLUMN hg_sys_package.price IS '月价（仅档案，不含计费）';
+COMMENT ON COLUMN hg_sys_package.duration_days IS '默认开通天数，0 表示不限期';
+COMMENT ON COLUMN hg_sys_package.member_limit IS '成员数上限，0 表示不限（当前仅展示）';
+COMMENT ON COLUMN hg_sys_package.deleted_at IS '软删除时间，NULL 表示未删除';
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sys_package_code ON hg_sys_package (code) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_sys_package_status ON hg_sys_package (status, sort);
+INSERT INTO hg_sys_package (name, code, price, duration_days, member_limit, sort, status, remark)
+VALUES
+    ('体验版', 'trial',   0.00,  30,  5,   1, 1, '内置示例套餐'),
+    ('标准版', 'standard',99.00, 365, 50,  2, 1, '内置示例套餐'),
+    ('企业版', 'enterprise',299.00, 0, 0,  3, 1, '内置示例套餐（不限期、不限成员）')
+ON CONFLICT DO NOTHING;
+
+-- ---------- p13_package_menu_pgsql.sql (套餐管理菜单) ----------
+INSERT INTO hg_admin_menu (pid, level, tree, title, name, path, component, type, permissions, sort, status, created_at, updated_at)
+SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', '套餐管理', '/package', 'package', '/system/package/index', 2, '', 51, 1, now(), now()
+FROM hg_admin_menu p
+WHERE p.name = 'System' AND NOT EXISTS (SELECT 1 FROM hg_admin_menu WHERE name = '/package');
+
+INSERT INTO hg_admin_menu (pid, level, tree, title, name, permissions, type, sort, status, created_at, updated_at)
+SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', v.title, v.nm, v.perm, 3, v.srt, 1, now(), now()
+FROM hg_admin_menu p
+CROSS JOIN (VALUES
+  ('套餐列表', '/package/list',   '/package/list',   1),
+  ('套餐编辑', '/package/edit',   '/package/edit',   2),
+  ('套餐删除', '/package/delete', '/package/delete', 3),
+  ('套餐状态', '/package/status', '/package/status', 4),
+  ('套餐导出', '/package/export', '/package/export', 5),
+  ('套餐选项', '/package/option', '/package/option', 6)
+) AS v(title, nm, perm, srt)
+WHERE p.name = '/package' AND NOT EXISTS (SELECT 1 FROM hg_admin_menu b WHERE b.permissions = v.perm);
+
+INSERT INTO hg_admin_role_menu (role_id, menu_id)
+SELECT r.id, m.id FROM hg_admin_role r, hg_admin_menu m
+WHERE r.key = 'super' AND r.tenant_id = 0
+  AND (m.name = '/package' OR m.permissions LIKE '/package/%')
+  AND NOT EXISTS (SELECT 1 FROM hg_admin_role_menu rm WHERE rm.role_id = r.id AND rm.menu_id = m.id);

@@ -109,6 +109,11 @@ func (s *sSysTenant) List(ctx context.Context, in *sysin.TenantListInp) (list []
 	}
 
 	err = mod.Page(in.Page, in.PerPage).OrderDesc(cols.Id).Scan(&list)
+	if err != nil {
+		return
+	}
+	// 冗余填充套餐名称（平台级主数据，一次批量查询）
+	fillTenantPackageName(ctx, list)
 	return
 }
 
@@ -120,6 +125,11 @@ func (s *sSysTenant) View(ctx context.Context, in *sysin.TenantViewInp) (res *sy
 	if err = s.Model(ctx).WherePri(in.Id).Scan(&res); err != nil {
 		err = gerror.Wrap(err, "获取租户信息失败，请稍后重试！")
 		return
+	}
+	if res != nil && res.PackageId > 0 {
+		if pkg := getPackageName(ctx, res.PackageId); pkg != "" {
+			res.PackageName = pkg
+		}
 	}
 	// 与 Info 口径一致：查不到必须报错。否则已软删/不存在的租户会返回
 	// res=nil 且 err=nil，HTTP 侧成了「成功但数据为空」，调用方无从分辨。
@@ -337,6 +347,17 @@ func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sy
 	}
 	if exist {
 		return nil, gerror.New("负责人用户名已被占用（含其他租户），请换一个")
+	}
+
+	// 套餐：校验存在/启用；未显式指定到期时间时，按套餐默认时长自动计算
+	if in.PackageId > 0 {
+		pkg, perr := getEnabledPackage(ctx, in.PackageId)
+		if perr != nil {
+			return nil, perr
+		}
+		if in.ExpireAt == nil && pkg.DurationDays > 0 {
+			in.ExpireAt = gtime.Now().AddDate(0, 0, pkg.DurationDays)
+		}
 	}
 
 	// 菜单授权范围：显式 menuIds 优先，否则从模板角色复制；都没有则不授权（最小权限）。
@@ -721,4 +742,54 @@ func (s *sSysTenant) Stats(ctx context.Context, in *sysin.TenantStatsInp) (list 
 		summary.StorageSize += row.StorageSize
 	}
 	return
+}
+
+// fillTenantPackageName 为租户列表批量填充套餐名称（平台级主数据）。
+func fillTenantPackageName(ctx context.Context, list []*sysin.TenantListModel) {
+	ids := make([]int64, 0, len(list))
+	for _, v := range list {
+		if v.PackageId > 0 {
+			ids = append(ids, v.PackageId)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	rows, err := dao.SysPackage.Ctx(ctx).Safe().Unscoped().
+		Fields(dao.SysPackage.Columns().Id, dao.SysPackage.Columns().Name).
+		WhereIn(dao.SysPackage.Columns().Id, convert.UniqueSlice(ids)).All()
+	if err != nil {
+		return
+	}
+	names := make(map[int64]string, len(rows))
+	for _, r := range rows {
+		names[r["id"].Int64()] = r["name"].String()
+	}
+	for _, v := range list {
+		v.PackageName = names[v.PackageId]
+	}
+}
+
+// getPackageName 查询单个套餐名称。
+func getPackageName(ctx context.Context, id int64) string {
+	v, err := dao.SysPackage.Ctx(ctx).Safe().Unscoped().
+		Fields(dao.SysPackage.Columns().Name).WherePri(id).Value()
+	if err != nil {
+		return ""
+	}
+	return v.String()
+}
+
+// getEnabledPackage 读取并校验套餐（存在、启用）。
+func getEnabledPackage(ctx context.Context, id int64) (pkg *entity.SysPackage, err error) {
+	if err = dao.SysPackage.Ctx(ctx).Safe().WherePri(id).Scan(&pkg); err != nil {
+		return nil, gerror.Wrap(err, "读取套餐失败，请稍后重试！")
+	}
+	if pkg == nil {
+		return nil, gerror.New("套餐不存在")
+	}
+	if pkg.Status != consts.StatusEnabled {
+		return nil, gerror.New("套餐已停用，请选择其他套餐")
+	}
+	return pkg, nil
 }

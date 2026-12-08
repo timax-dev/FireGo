@@ -41,6 +41,7 @@ var sharedTables = map[string]string{
 	"hg_sys_queue_message":   "队列消息表，基础设施表",
 	"hg_sys_serve_license":   "服务许可证，平台级",
 	"hg_sys_tenant":          "租户主数据，平台级（租户只读自身）",
+	"hg_sys_package":         "套餐档案，平台级主数据",
 }
 
 var (

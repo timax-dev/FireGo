@@ -18,7 +18,8 @@ export class State {
   public code = ''; // 租户编码
   public status = TenantStatusEnum.Enabled; // 状态：1启用 2停用
   public expireAt: string | null = null; // 到期时间，null 表示不限期
-  public packageId = 0; // 套餐ID（套餐体系待产品口径，当前仅存储）
+  public packageId = 0; // 套餐ID
+  public packageName = ''; // 套餐名称（列表冗余展示）
   public domain = ''; // 独立域名（域名路由待产品口径，当前仅存储）
   public config: any = null; // 租户扩展配置（内部字段，不展示）
   public remark = ''; // 备注
@@ -171,10 +172,13 @@ export const columns = [
     },
   },
   {
-    title: '套餐ID',
-    key: 'packageId',
+    title: '套餐',
+    key: 'packageName',
     align: 'left',
-    width: 90,
+    width: 120,
+    render(row: State) {
+      return row.packageName || (row.packageId > 0 ? '#' + row.packageId : '—');
+    },
   },
   {
     title: '独立域名',
