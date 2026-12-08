@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia';
 import { store } from '@/store';
 import projectSetting from '@/settings/projectSetting';
+import { createStorage } from '@/utils/Storage';
+import { PROJECT_THEME_SETTING } from '@/store/mutation-types';
 import type { IheaderSetting, ImenuSetting, ImultiTabsSetting, IcrumbsSetting } from '/#/config';
 
 const {
@@ -16,6 +18,31 @@ const {
   isPageAnimate,
   pageAnimateType,
 } = projectSetting;
+
+const Storage = createStorage({ storage: localStorage });
+
+// NAV_THEMES 合法导航风格（与 ProjectSetting 面板可选值一致）。
+const NAV_THEMES = ['dark', 'light', 'header-dark'];
+
+/**
+ * 读取上次保存的导航风格。
+ *
+ * 深色主题开关会联动 navTheme（浅色内容配暗色顶栏），若只持久化 darkTheme 而不持久化
+ * navTheme，刷新后会出现「深色内容 + 浅色侧边栏」的混搭。故两者一并保存。
+ * 只接受白名单值，避免本地存储被手改后传入非法样式。
+ */
+function readPersistedNavTheme(): string {
+  const saved = Storage.get(PROJECT_THEME_SETTING, null) as { navTheme?: string } | null;
+  if (
+    saved &&
+    typeof saved === 'object' &&
+    typeof saved.navTheme === 'string' &&
+    NAV_THEMES.includes(saved.navTheme)
+  ) {
+    return saved.navTheme;
+  }
+  return navTheme;
+}
 
 interface ProjectSettingState {
   navMode: string; //导航模式
@@ -35,7 +62,7 @@ export const useProjectSettingStore = defineStore({
   id: 'app-project-setting',
   state: (): ProjectSettingState => ({
     navMode: navMode,
-    navTheme,
+    navTheme: readPersistedNavTheme(),
     isMobile,
     headerSetting,
     showFooter,
@@ -126,4 +153,23 @@ export const useProjectSettingStore = defineStore({
 // Need to be used outside the setup
 export function useProjectSettingStoreWithOut() {
   return useProjectSettingStore(store);
+}
+
+let persistenceBound = false;
+
+/**
+ * 绑定导航风格本地持久化（main.ts 在 setupStore 之后调用一次）。
+ *
+ * 面板里 navTheme 有多处赋值（深色开关联动、手动选择、横向模式兜底），
+ * 集中订阅可避免漏写。
+ */
+export function bindProjectThemePersistence() {
+  if (persistenceBound) {
+    return;
+  }
+  persistenceBound = true;
+  const s = useProjectSettingStore(store);
+  s.$subscribe((_mutation, state) => {
+    Storage.set(PROJECT_THEME_SETTING, { navTheme: state.navTheme });
+  });
 }

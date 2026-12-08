@@ -7,3 +7,5 @@ export const TABS_ROUTES = 'TABS-ROUTES'; // 标签页
 export const CURRENT_DICT = 'CURRENT-DICT'; // 当前用户字典配置
 export const VIEW_TENANT_ID = 'VIEW-TENANT-ID'; // 平台超管显式切换的目标租户ID，0 表示未切换
 export const CurrentLocale = 'Current-Locale'; // 当前语言
+export const DESIGN_SETTING = 'DESIGN-SETTING'; // 主题设置（深色模式/系统主题色），刷新后回填
+export const PROJECT_THEME_SETTING = 'PROJECT-THEME-SETTING'; // 布局主题（导航模式/导航风格），刷新后回填

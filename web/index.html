@@ -10,6 +10,23 @@
   />
   <link href="/favicon.ico" rel="icon"/>
   <title><%= title %></title>
+  <script>
+    // 首屏主题预置：在应用挂载前读取本地主题偏好，避免深色用户刷新时先白闪一下。
+    // 键名与 src/store/mutation-types.ts 的 DESIGN_SETTING 一致（Storage 存键会转大写）。
+    (function () {
+      try {
+        var raw = localStorage.getItem('DESIGN-SETTING');
+        if (!raw) return;
+        var parsed = JSON.parse(raw);
+        var saved = parsed && parsed.value;
+        if (saved && saved.darkTheme === true) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+          document.documentElement.style.colorScheme = 'dark';
+          document.documentElement.style.backgroundColor = '#101014';
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
 <div id="appProvider" style="display: none"></div>

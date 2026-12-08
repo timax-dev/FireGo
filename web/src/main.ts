@@ -3,6 +3,8 @@ import { createApp } from 'vue';
 import App from './App.vue';
 import router, { setupRouter } from './router';
 import { setupStore } from '@/store';
+import { bindDesignSettingPersistence } from '@/store/modules/designSetting';
+import { bindProjectThemePersistence } from '@/store/modules/projectSetting';
 import { setupNaive, setupDirectives } from '@/plugins';
 import { AppProvider } from '@/components/Application';
 import setupWebsocket from '@/utils/websocket/index';
@@ -31,6 +33,11 @@ async function bootstrap() {
 
   // 挂载状态管理
   setupStore(app);
+
+  // 主题偏好本地持久化：store 初始化时已从本地存储回填，
+  // 这里订阅后续变更并写回，保证「切换 → 刷新」后保持一致。
+  bindDesignSettingPersistence();
+  bindProjectThemePersistence();
 
   //优先挂载一下 Provider 解决路由守卫，Axios中可使用，Dialog，Message 等之类组件
   appProvider.mount('#appProvider', true);

@@ -14,12 +14,41 @@ import { CreateAxiosOptions, RequestOptions, Result } from './types';
 import { useUserStoreWidthOut } from '@/store/modules/user';
 import router from '@/router';
 import { storage } from '@/utils/Storage';
+import {
+  ACCESS_TOKEN,
+  CURRENT_CONFIG,
+  CURRENT_DICT,
+  CURRENT_LOGIN_CONFIG,
+  CURRENT_USER,
+  IS_LOCKSCREEN,
+  TABS_ROUTES,
+  VIEW_TENANT_ID,
+} from '@/store/mutation-types';
 import { encodeParams } from '@/utils/urlUtils';
 import { delNullProperty } from '@/utils/array';
 import { useI18nStore } from '@/store/modules/i18n';
 
 const globSetting = useGlobSetting();
 const urlPrefix = globSetting.urlPrefix || '';
+
+/**
+ * 清理登录会话相关缓存（登录超时/需重新登录时调用）。
+ *
+ * 不能直接用 storage.clear()：它连主题设置一起清掉，
+ * 用户会误以为「切换的主题刷新后又回来了」。
+ */
+function clearSessionStorage() {
+  [
+    ACCESS_TOKEN,
+    CURRENT_USER,
+    CURRENT_CONFIG,
+    CURRENT_LOGIN_CONFIG,
+    CURRENT_DICT,
+    VIEW_TENANT_ID,
+    TABS_ROUTES,
+    IS_LOCKSCREEN,
+  ].forEach((key) => storage.remove(key));
+}
 
 /**
  * @description: 数据处理，方便区分多种处理方式
@@ -111,7 +140,10 @@ const transform: AxiosTransform = {
           closable: false,
           maskClosable: false,
           onPositiveClick: () => {
-            storage.clear();
+            // 只清理与登录会话相关的键，保留主题等纯前端偏好。
+            // 原先的 storage.clear() 会把主题设置一并清掉，导致「登录超时→重新登录」后
+            // 主题被打回默认值，看起来就像「主题切换没保存」。
+            clearSessionStorage();
             window.location.href = LoginPath;
           },
           onNegativeClick: () => {},
