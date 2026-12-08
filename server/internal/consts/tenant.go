@@ -65,3 +65,21 @@ func IsPlatformOnlyPermission(permission string) bool {
 	}
 	return false
 }
+
+// ---- 品牌常量（FireGo / 火狗）----
+//
+// 品牌名必须单点定义：此前「HotGo管理系统」硬编码在 controller、
+// DB basicName 与前端 .env 三处，改名时极易遗漏导致展示不一致。
+// 所有用户可见品牌文案统一引用这里，改名只改常量。
+const (
+	// BrandName 品牌英文名（用于 logo alt、版权行等）
+	BrandName = "FireGo"
+	// BrandNameCN 品牌中文名
+	BrandNameCN = "火狗"
+	// BrandAppName 产品全称（页签/登录页/侧边栏标题）
+	BrandAppName = "FireGo管理系统"
+	// BrandAppNameEN 英文产品名
+	BrandAppNameEN = "FireGo Admin"
+	// BrandAppNameTW 繁体产品名
+	BrandAppNameTW = "FireGo管理系統"
+)

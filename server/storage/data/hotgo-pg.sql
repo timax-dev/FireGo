@@ -1386,48 +1386,48 @@ INSERT INTO hg_addon_hgexample_table (
     created_at, updated_at, deleted_at
 ) VALUES
       (1, 0, 1, NULL, 1, '[1, 2]', '测试标题', '描述', '<p>这是内容............</p>',
-       'https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqamvhlq4w3ki6bl.webp',
-       '["https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqap5l9brk2lkavu.jpg", "https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqaqua7fw8ukbbp5.jpg"]',
+       '/upload/2023-02-09/cqdqamvhlq4w3ki6bl.webp',
+       '["/upload/2023-02-09/cqdqap5l9brk2lkavu.jpg", "/upload/2023-02-09/cqdqaqua7fw8ukbbp5.jpg"]',
        'http://localhost:8000/attachment/2023-07-18/cu54ama4z54oejf5xx.mp3',
-       '["https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqawg96ba4cuezvv.xlsx", "https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqaup19k9oznyixz.doc"]',
+       '["/upload/2023-02-09/cqdqawg96ba4cuezvv.xlsx", "/upload/2023-02-09/cqdqaup19k9oznyixz.doc"]',
        '{"key": "qwe", "value": "123"}', 3.0, 88.00, 10,
        '2022-12-23', '2022-12-01 00:00:00', '2022-12-31 23:59:59',
-       1, 20, '', 15, '133814250', '133814250@qq.com',
-       '15303830571', '[3, 2, 1]', 1, 140406, '备注！', 1, 1, 1,
+       1, 20, '', 15, 'admin', 'admin@example.com',
+       '13800000000', '[3, 2, 1]', 1, 140406, '备注！', 1, 1, 1,
        '2022-12-15 19:30:14', '2023-07-18 20:05:45', NULL),
       (2, 0, 1, NULL, 0, '[1]', '测试2', '描述', '<h2><strong>不知道写点啥！</strong></h2><p><br></p><p></p>',
-       'https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqbmxmtaq06gbnqa.jpeg',
-       '["https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqborf529kf4cxbm.jpeg"]',
-       'https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqawg96ba4cuezvv.xlsx',
-       '["https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqaup19k9oznyixz.doc"]',
+       '/upload/2023-02-09/cqdqbmxmtaq06gbnqa.jpeg',
+       '["/upload/2023-02-09/cqdqborf529kf4cxbm.jpeg"]',
+       '/upload/2023-02-09/cqdqawg96ba4cuezvv.xlsx',
+       '["/upload/2023-02-09/cqdqaup19k9oznyixz.doc"]',
        '{}', 2.5, 10.00, 0,
        '2023-02-18', NULL, NULL,
        0, 30, '', 0, '', '1561561@qq.com',
-       '15303830571', '[2, 1]', 3, 140214, '', 1, 1, 1,
+       '13800000000', '[2, 1]', 3, 140214, '', 1, 1, 1,
        '2023-02-06 14:17:11', '2023-11-13 17:18:18', NULL),
       (3, 1, 2, 'tr_1 ', 0, '[1]', 'AAA', '', '',
-       'https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqamvhlq4w3ki6bl.webp',
-       '["https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqborf529kf4cxbm.jpeg"]',
+       '/upload/2023-02-09/cqdqamvhlq4w3ki6bl.webp',
+       '["/upload/2023-02-09/cqdqborf529kf4cxbm.jpeg"]',
        '', '{}', '{}', 1.0, 10.00, 0,
        '2023-11-13', NULL, NULL,
        1, 40, '', 0, '13311', '1331@qq.cc',
-       '15303830571', '{}', 0, 0, '', 1, 1, 1,
+       '13800000000', '{}', 0, 0, '', 1, 1, 1,
        '2023-11-13 17:34:42', '2023-11-13 17:55:26', NULL),
       (4, 1, 2, 'tr_1 ', 0, '[1]', 'BBB', '', '',
-       'https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqamvhlq4w3ki6bl.webp',
-       '["https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqborf529kf4cxbm.jpeg"]',
+       '/upload/2023-02-09/cqdqamvhlq4w3ki6bl.webp',
+       '["/upload/2023-02-09/cqdqborf529kf4cxbm.jpeg"]',
        '', '{}', '{}', 2.5, 10.00, 0,
        '2023-11-13', NULL, NULL,
        0, 50, '', 0, '12212', '165165@q.cc',
        '15303830561', '{}', 0, 0, '', 1, 1, 1,
        '2023-11-13 17:43:58', '2023-11-13 17:43:58', NULL),
       (5, 3, 3, 'tr_1 tr_3', 0, '[1]', 'A1', '', '',
-       'https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqamvhlq4w3ki6bl.webp',
-       '["https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqborf529kf4cxbm.jpeg"]',
+       '/upload/2023-02-09/cqdqamvhlq4w3ki6bl.webp',
+       '["/upload/2023-02-09/cqdqborf529kf4cxbm.jpeg"]',
        '', '{}', '{}', 1.0, 10.00, 0,
        '2023-11-13', NULL, NULL,
        1, 60, '', 0, '10121212', '122112@qq.cc',
-       '15303830571', '{}', 3, 0, '', 1, 1, 1,
+       '13800000000', '{}', 3, 0, '', 1, 1, 1,
        '2023-11-13 17:45:22', '2024-07-21 21:55:01', NULL);
 
 -- 插入 hg_addon_hgexample_tenant_order 表数据
@@ -1474,15 +1474,15 @@ INSERT INTO hg_admin_credits_log (
 INSERT INTO hg_admin_dept (
     id, pid, name, code, type, leader, phone, email, level, tree, sort, status, created_at, updated_at
 ) VALUES
-      (100, 0, 'hotgo', 'hotgo', 'company', 'mengshuai', '15303830571', '133814250@qq.com', 1, '', 10, 1, '2022-01-04 09:54:52', '2024-04-24 23:14:24'),
-      (101, 100, '深圳总公司', 'shenzhen', 'company', 'hotgo', '15888888888', 'hotgo@qq.com', 2, 'tr_100 ', 20, 1, '2022-01-04 17:54:52', '2023-08-02 14:03:23'),
-      (102, 100, '租户', 'tenant', 'tenant', 'hotgo', '15888888888', 'hotgo@qq.com', 2, 'tr_100 ', 1000, 1, '2022-01-04 01:54:52', '2024-04-13 22:24:58'),
-      (103, 101, '研发部门', 'science', 'company', 'hotgo', '15888888888', 'hotgo@qq.com', 3, 'tr_100 tr_101 ', 40, 1, '2022-01-04 17:54:52', '2024-04-12 09:29:37'),
-      (105, 101, '测试部门', 'test', 'company', 'hotgo', '15888888888', 'hotgo@qq.com', 3, 'tr_100 tr_101 ', 50, 1, '2022-01-04 17:54:52', '2024-04-12 09:29:41'),
-      (106, 101, '财务部门', 'finance', 'company', 'hotgo', '15888888888', 'hotgo@qq.com', 3, 'tr_100 tr_101 ', 60, 1, '2022-01-04 17:54:52', '2024-04-12 09:29:45'),
-      (107, 101, '运维部门', 'maintain', 'company', 'hotgo', '15888888888', 'hotgo@qq.com', 3, 'tr_100 tr_101 ', 70, 1, '2022-01-04 09:54:52', '2024-04-12 09:29:49'),
-      (110, 111, '用户', 'user', 'user', 'hotgo', '15888888888', 'hotgo@qq.com', 4, 'tr_100 tr_102 tr_111 ', 10, 1, '2024-04-12 09:18:44', '2024-04-13 22:25:07'),
-      (111, 102, '商户', 'merchant', 'merchant', 'hotgo', '15888888888', 'hotgo@qq.com', 3, 'tr_100 tr_102 ', 2000, 1, '2024-04-12 09:31:58', '2024-04-14 22:00:20');
+      (100, 0, 'FireGo', 'firego', 'company', 'admin', '13800000000', 'admin@example.com', 1, '', 10, 1, '2022-01-04 09:54:52', '2024-04-24 23:14:24'),
+      (101, 100, '深圳总公司', 'shenzhen', 'company', 'admin', '15888888888', 'dept@example.com', 2, 'tr_100 ', 20, 1, '2022-01-04 17:54:52', '2023-08-02 14:03:23'),
+      (102, 100, '租户', 'tenant', 'tenant', 'admin', '15888888888', 'dept@example.com', 2, 'tr_100 ', 1000, 1, '2022-01-04 01:54:52', '2024-04-13 22:24:58'),
+      (103, 101, '研发部门', 'science', 'company', 'admin', '15888888888', 'dept@example.com', 3, 'tr_100 tr_101 ', 40, 1, '2022-01-04 17:54:52', '2024-04-12 09:29:37'),
+      (105, 101, '测试部门', 'test', 'company', 'admin', '15888888888', 'dept@example.com', 3, 'tr_100 tr_101 ', 50, 1, '2022-01-04 17:54:52', '2024-04-12 09:29:41'),
+      (106, 101, '财务部门', 'finance', 'company', 'admin', '15888888888', 'dept@example.com', 3, 'tr_100 tr_101 ', 60, 1, '2022-01-04 17:54:52', '2024-04-12 09:29:45'),
+      (107, 101, '运维部门', 'maintain', 'company', 'admin', '15888888888', 'dept@example.com', 3, 'tr_100 tr_101 ', 70, 1, '2022-01-04 09:54:52', '2024-04-12 09:29:49'),
+      (110, 111, '用户', 'user', 'user', 'admin', '15888888888', 'dept@example.com', 4, 'tr_100 tr_102 tr_111 ', 10, 1, '2024-04-12 09:18:44', '2024-04-13 22:25:07'),
+      (111, 102, '商户', 'merchant', 'merchant', 'admin', '15888888888', 'dept@example.com', 3, 'tr_100 tr_102 ', 2000, 1, '2024-04-12 09:31:58', '2024-04-14 22:00:20');
 
 -- 插入 hg_admin_member 表数据
 INSERT INTO hg_admin_member (
@@ -1491,11 +1491,11 @@ INSERT INTO hg_admin_member (
     pid, level, tree, invite_code, cash, last_active_at, remark, status,
     created_at, updated_at
 ) VALUES
-      (1, 100, 1, '孟帅', 'admin', '465cf525c2bf489cf6181214e7f35f2c', '6541561', '',
-       88.00, 99289.78, 'https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdq8er9nfkchdopav.png',
-       1, '133814250', '133814250@qq.com', '15303830571', '2016-04-16', 410172, '莲花街001号',
+      (1, 100, 1, '管理员', 'admin', '465cf525c2bf489cf6181214e7f35f2c', '6541561', '',
+       88.00, 99289.78, '/upload/2023-02-09/cqdq8er9nfkchdopav.png',
+       1, 'admin', 'admin@example.com', '13800000000', '2016-04-16', 410172, '莲花街001号',
        0, 1, '', '111',
-       '{"name": "孟帅", "account": "15303830571", "payeeCode": "https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdq8mqal5isvcb58g.jpg"}',
+       '{"name": "管理员", "account": "13800000000", "payeeCode": ""}',
        '2024-08-27 19:02:49', NULL, 1,
        '2021-02-12 17:59:45', '2024-08-27 19:02:49'),
 
@@ -1512,28 +1512,28 @@ INSERT INTO hg_admin_member (
        '2023-02-03 17:34:31', '2024-04-16 18:56:00'),
 
       (9, 100, 206, '黄敏', 'test_finance', 'e2235cdc5813d8c978de8c056ff8aa9d', 'FhShzw', '',
-       0.00, 0.00, 'https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdq8er9nfkchdopav.png',
+       0.00, 0.00, '/upload/2023-02-09/cqdq8er9nfkchdopav.png',
        1, '', '', '', NULL, 0, '',
        1, 2, 'tr_1 ', '5jZUI3uWLfcj', NULL,
        NULL, '', 1,
        '2023-08-02 11:30:45', '2023-08-02 11:31:09'),
 
       (11, 111, 209, '刘芳', 'abai', '94d884ae6530544fb4b51e4b12716523', 'puUFvx', '',
-       0.00, 0.00, 'https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdq8er9nfkchdopav.png',
+       0.00, 0.00, '/upload/2023-02-09/cqdq8er9nfkchdopav.png',
        1, '', '', '', NULL, 0, '',
        8, 3, 'tr_1 tr_8 ', 'SH5akjqInb2p', NULL,
        '2024-04-16 18:56:02', '', 1,
        '2023-08-02 14:24:50', '2024-04-16 18:56:02'),
 
       (12, 110, 210, '李明', 'asong', 'bd3d3fa6a642e9a6a9811ebbd7894ae3', 'ONYhgf', '',
-       1.00, 0.00, 'https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdq8er9nfkchdopav.png',
+       1.00, 0.00, '/upload/2023-02-09/cqdq8er9nfkchdopav.png',
        1, '', '', '', NULL, 0, '',
        11, 4, 'tr_1 tr_8 tr_11 ', 'pHffclXhgeg9', NULL,
        '2024-04-23 18:05:03', '', 1,
        '2023-08-02 14:50:49', '2024-07-21 21:49:46'),
 
       (13, 110, 210, '', 'user123', '2623b2759c9946c30b4425a620340ee6', 'auQwMY', '',
-       0.00, 1.00, 'https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdq8er9nfkchdopav.png',
+       0.00, 1.00, '/upload/2023-02-09/cqdq8er9nfkchdopav.png',
        1, '', '', '', NULL, 0, '',
        1, 2, 'tr_1 ', 'bpZPxskFMBra', NULL,
        '2024-04-12 11:52:31', '', 1,
@@ -1742,10 +1742,10 @@ INSERT INTO hg_admin_menu (
 
       (2099, 2120, 2, 'tr_2120 ', 'API文档', 'apidocs', 'apidocs', '', 2, '',
        '', '', 'IFRAME', 2, '',
-       2, 1, 'https://hotgo.facms.cn/swagger', 2, 2, 2, 1000,
+       2, 1, '/swagger', 2, 2, 2, 1000,
        '', 1, '2024-04-16 12:44:58', '2022-09-18 21:34:09'),
 
-      (2100, 2120, 2, 'tr_2120 ', '使用文档', 'https://github.com/bufanyun/hotgo/tree/v2.0/docs/guide-zh-CN', '/hotgo', '', 1, '',
+      (2100, 2120, 2, 'tr_2120 ', '使用文档', '/about', '/about', '', 1, '',
        '', '', 'LAYOUT', 0, '',
        2, 2, '', 2, 2, 2, 1100,
        '', 1, '2024-04-16 12:45:11', '2022-09-18 21:35:17'),
@@ -2320,7 +2320,7 @@ INSERT INTO hg_admin_notice (
        '新华社北京12月8日电  国务院办公厅关于2023年部分节假日安排的通知，全文如下：\n\n　　各省、自治区、直辖市人民政府，国务院\n\n　　各部委、各直属机构：\n\n　　经国务院批准，现将2023年元旦、春节、清明节、劳动节、端午节、中秋节和国庆节放假调休日期的具体安排通知如下。\n\n　　一、元旦：2022年12月31日至2023年1月2日放假调休，共3天。\n\n　　二、春节：1月21日至27日放假调休，共7天。1月28日（星期六）、1月29日（星期日）上班。\n\n　　三、清明节：4月5日放假，共1天。\n\n　　四、劳动节：4月29日至5月3日放假调休，共5天。4月23日（星期日）、5月6日（星期六）上班。\n\n　　五、端午节：6月22日至24日放假调休，共3天。6月25日（星期日）上班。\n\n　　六、中秋节、国庆节：9月29日至10月6日放假调休，共8天。10月7日（星期六）、10月8日（星期日）上班。\n\n　　节假日期间，各地区、各部门要妥善安排好值班和安全、保卫、疫情防控等工作，遇有重大突发事件，要按规定及时报告并妥善处置，确保人民群众祥和平安度过节日假期。',
        NULL, '', 20, 1, 1, 1, '2023-02-09 12:32:32', '2023-02-09 12:48:28', NULL),
 
-      (31, 'hotgo新版本发布啦！', 2, 4,
+      (31, '系统功能更新通知', 2, 4,
        '<p></p><h2><br></h2><h2>本次更新内容如下：</h2><h2>1. 优化角色权限</h2><h2>2. 优化代码生成</h2><h2>3. ....</h2>',
        NULL, '', 30, 1, 1, 0, '2023-02-09 12:45:17', '2023-02-09 12:45:17', '2023-06-09 18:04:30'),
 
@@ -2912,18 +2912,18 @@ INSERT INTO hg_sys_config (id, "group", name, type, key, value, default_value, s
     (1, 'theme', '默认主题', 'string', 'themeDarkTheme', 'dark', 'dark', 50, '', 1, 1, '2021-01-30 13:27:43', '2022-09-05 20:29:05'),
     (2, 'theme', '默认系统主题', 'string', 'themeAppTheme', '#2d8cf0', '#2d8cf0', 60, '', 1, 1, '2021-01-30 13:27:43', '2022-09-05 20:29:05'),
     (3, 'theme', '默认侧边栏风格', 'string', 'themeNavTheme', 'light', 'dark', 70, '', 1, 1, '2021-01-30 13:27:43', '2022-09-05 20:29:05'),
-    (6, 'basic', '网站名称', 'string', 'basicName', 'HotGo', 'HotGo!', 10, '', 1, 1, '2021-01-30 13:27:43', '2024-04-21 22:58:30'),
-    (7, 'basic', '网站logo', 'string', 'basicLogo', 'https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdq8er9nfkchdopav.png', '', 20, '首页使用', 1, 1, '2021-01-30 13:27:43', '2024-04-21 22:58:30'),
+    (6, 'basic', '网站名称', 'string', 'basicName', 'FireGo', 'FireGo!', 10, '', 1, 1, '2021-01-30 13:27:43', '2024-04-21 22:58:30'),
+    (7, 'basic', '网站logo', 'string', 'basicLogo', '/upload/2023-02-09/cqdq8er9nfkchdopav.png', '', 20, '首页使用', 1, 1, '2021-01-30 13:27:43', '2024-04-21 22:58:30'),
     (8, 'basic', '网站备案号', 'string', 'basicIcpCode', '豫ICP备16035288号', '', 30, '', 1, 1, '2021-01-30 13:27:43', '2024-04-21 22:58:30'),
     (9, 'basic', '网站开启访问', 'bool', 'basicSystemOpen', '1', 'true', 50, '', 1, 1, '2021-01-30 13:27:43', '2024-04-21 22:58:30'),
     (10, 'basic', '网站关闭提示', 'string', 'basicCloseText', '网站维护中，暂时无法访问！本网站正在进行系统维护和技术升级，网站暂时无法访问，敬请谅解！', '网站维护中，暂时无法访问！本网站正在进行系统维护和技术升级，网站暂时无法访问，敬请谅解！', 60, '', 1, 1, '2021-01-30 13:27:43', '2024-04-21 22:58:29'),
-    (11, 'basic', '版权所有', 'string', 'basicCopyright', '© 2019 - 2023 HotGo All Rights Reserved.', '© 2021 - 2023 HotGo All Rights Reserved.', 40, '', 1, 1, '2021-01-30 13:27:43', '2024-04-21 22:58:30'),
+    (11, 'basic', '版权所有', 'string', 'basicCopyright', '© 2026 FireGo All Rights Reserved.', '© 2026 FireGo All Rights Reserved.', 40, '', 1, 1, '2021-01-30 13:27:43', '2024-04-21 22:58:30'),
     (12, 'smtp', 'SMTP服务器', 'string', 'smtpHost', 'smtpdm.aliyun.com', 'smtpdm.aliyun.com', 50, '错误的配置发送邮件会导致服务器超时', 1, 1, '2021-01-30 13:27:43', '2023-02-04 16:59:13'),
     (13, 'smtp', 'SMTP端口', 'int', 'smtpPort', '25', '25', 100, '(不加密默认25,SSL默认465,TLS默认587)', 1, 1, '2021-01-30 13:27:43', '2023-02-04 16:59:13'),
     (14, 'smtp', 'SMTP用户名', 'string', 'smtpUser', 'ali@mail.qvnidaye.com', '', 110, '填写完整用户名', 1, 1, '2021-01-30 13:27:43', '2023-02-04 16:59:13'),
     (15, 'smtp', 'SMTP密码', 'string', 'smtpPass', '', '', 120, '填写您的密码', 1, 1, '2021-01-30 13:27:43', '2023-02-04 16:59:13'),
-    (16, 'smtp', '发件人名称', 'string', 'smtpSendName', 'HotGo', 'HotGo', 130, '', 1, 1, '2021-01-30 13:27:43', '2023-02-04 16:59:13'),
-    (17, 'smtp', '管理员邮箱', 'string', 'smtpAdminMailbox', '133814250@qq.com', '133814250@qq.com', 140, '', 1, 1, '2021-01-30 13:27:43', '2023-02-04 16:59:13'),
+    (16, 'smtp', '发件人名称', 'string', 'smtpSendName', 'FireGo', 'FireGo', 130, '', 1, 1, '2021-01-30 13:27:43', '2023-02-04 16:59:13'),
+    (17, 'smtp', '管理员邮箱', 'string', 'smtpAdminMailbox', 'admin@example.com', 'admin@example.com', 140, '', 1, 1, '2021-01-30 13:27:43', '2023-02-04 16:59:13'),
     (28, 'upload', '上传驱动', 'string', 'uploadDrive', 'local', '', 300, 'local：本地;ucloud：ucloud;腾讯云:cos', 1, 1, '2021-01-30 13:27:43', '2024-02-28 16:56:35'),
     (29, 'upload', '上传图片大小限制', 'int', 'uploadImageSize', '1', '2', 310, '单位：MB', 1, 1, '2021-01-30 13:27:43', '2024-02-28 16:56:35'),
     (30, 'upload', '上传图片类型限制', 'string', 'uploadImageType', 'jpg,jpeg,gif,npm,png,svg', 'jpg,jpeg,gif,npm,png,svg', 320, '图片上传后缀类型限制', 1, 1, '2021-01-30 13:27:43', '2024-02-28 16:56:35'),
@@ -2936,7 +2936,7 @@ INSERT INTO hg_sys_config (id, "group", name, type, key, value, default_value, s
     (37, 'upload', 'UCloud地域API', 'string', 'uploadUCloudBucketHost', 'api.ucloud.cn', 'api.ucloud.cn', 390, '', 1, 1, '2021-01-30 13:27:43', '2024-02-28 16:56:35'),
     (38, 'upload', 'UCloud存储桶名称', 'string', 'uploadUCloudBucketName', 'bufanyun', '', 400, '存储空间名称', 1, 1, '2021-01-30 13:27:43', '2024-02-28 16:56:35'),
     (39, 'upload', 'UCloud存储桶地域host', 'string', 'uploadUCloudFileHost', 'cn-bj.ufileos.com', 'cn-bj.ufileos.com', 410, '', 1, 1, '2021-01-30 13:27:43', '2024-02-28 16:56:35'),
-    (40, 'upload', 'UCloud访问域名', 'string', 'uploadUCloudEndpoint', 'https://gmycos.facms.cn', '', 420, '格式，http://abc.com 或  https://abc.com，不可为空', 1, 1, '2021-01-30 13:27:43', '2024-02-28 16:56:35'),
+    (40, 'upload', 'UCloud访问域名', 'string', 'uploadUCloudEndpoint', '', '', 420, '格式，http://abc.com 或  https://abc.com，不可为空', 1, 1, '2021-01-30 13:27:43', '2024-02-28 16:56:35'),
     (41, 'geo', '高德Web服务key', 'string', 'geoAmapWebKey', '', '', 500, '申请地址：https://console.amap.com/dev/key/app', 1, 1, '2021-01-30 13:27:43', '2022-12-07 15:48:43'),
     (42, 'sms', '短信驱动,aliyun：阿里云;tencent：腾讯云', 'string', 'smsDrive', 'tencent', '', 600, '', 1, 1, '2021-01-30 13:27:43', '2023-04-10 13:55:32'),
     (43, 'sms', '阿里云AccessKeyID', 'string', 'smsAliYunAccessKeyID', '', '', 610, '应用key和密钥你可以通过 https://ram.console.aliyun.com/manage/ak 获取', 1, 1, '2021-01-30 13:27:43', '2023-04-10 13:55:32'),
@@ -3008,7 +3008,7 @@ INSERT INTO hg_sys_config (id, "group", name, type, key, value, default_value, s
     (116, 'login', '默认注册角色', 'int64', 'loginRoleId', '210', '', 1140, '', 1, 1, '2021-09-29 23:51:21', '2024-08-27 19:02:49'),
     (117, 'login', '默认注册部门', 'int64', 'loginDeptId', '110', '', 1150, '', 1, 1, '2021-09-29 23:51:21', '2024-08-27 19:02:48'),
     (118, 'login', '默认注册岗位', '[]int64', 'loginPostIds', '[4]', '', 1160, '', 1, 1, '2021-09-29 23:51:21', '2024-08-27 19:02:48'),
-    (119, 'login', '默认注册头像', 'string', 'loginAvatar', 'https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdq8er9nfkchdopav.png', '', 1170, '', 1, 1, '2021-09-29 23:51:21', '2024-08-27 19:02:48'),
+    (119, 'login', '默认注册头像', 'string', 'loginAvatar', '/upload/2023-02-09/cqdq8er9nfkchdopav.png', '', 1170, '', 1, 1, '2021-09-29 23:51:21', '2024-08-27 19:02:48'),
     (120, 'login', '强制邀请', 'int', 'loginForceInvite', '2', '1', 1190, '', 1, 1, '2021-09-29 23:51:21', '2024-08-27 19:02:49'),
     (121, 'login', '自动获取openId', 'int', 'loginAutoOpenId', '2', '1', 1195, '', 1, 1, '2021-09-29 23:51:21', '2024-08-27 19:02:48'),
     (122, 'upload', 'minio AccessKey', 'string', 'uploadMinioAccessKey', '', '', 650, '', 1, 1, '2021-01-30 13:27:43', '2024-02-28 16:56:35'),
@@ -3179,7 +3179,7 @@ INSERT INTO hg_sys_dict_type (id, pid, name, type, sort, remark, status, created
 --
 
 INSERT INTO hg_sys_ems_log (id, event, email, code, times, content, ip, status, created_at, updated_at) VALUES
-    (4, 'bind', '133814250@qq.com', '8793', 1, '<!doctype html>\r\n<html>\r\n<head>\r\n    <meta charset="utf-8" />\r\n    <meta http-equiv="X-UA-Compatible" content="IE=edge">\r\n    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">\r\n    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />\r\n    <title>验证码邮件</title>\r\n    <style>\r\n        html,\r\n        body {\r\n            margin: 0 auto !important;\r\n            padding: 0 !important;\r\n            width: 100% !important;\r\n            font-family: sans-serif;\r\n            line-height: 1.4;\r\n            -webkit-font-smoothing: antialiased;\r\n            -ms-text-size-adjust: 100%;\r\n            -webkit-text-size-adjust: 100%;\r\n        }\r\n        * {\r\n            -ms-text-size-adjust: 100%;\r\n        }\r\n        table,\r\n        td {\r\n            mso-table-lspace: 0 !important;\r\n            mso-table-rspace: 0 !important;\r\n        }\r\n        img {\r\n            display: block;\r\n            border: none;\r\n            max-width: 100%;\r\n            -ms-interpolation-mode: bicubic;\r\n        }\r\n        a {\r\n            text-decoration: none;\r\n        }\r\n    </style>\r\n</head>\r\n<body\r\n        leftmargin="0"\r\n        marginwidth="0"\r\n        topmargin="0"\r\n        marginheight="0"\r\n        offset="0"\r\n        width="100%"\r\n        style="margin: 0; padding: 0 !important; mso-line-height-rule: exactly"\r\n>\r\n<table\r\n        role="presentation"\r\n        align="center"\r\n        valign="top"\r\n        border="0"\r\n        cellpadding="0"\r\n        cellspacing="0"\r\n        height="100%"\r\n        width="100%"\r\n        style="border-spacing: 0;\r\n				border-collapse: collapse;\r\n				vertical-align: top;\r\n				padding: 0;\r\n				margin: 0;\r\n				width: 100%;\r\n				text-align: center;"\r\n>\r\n    <tr>\r\n        <td align="center" valign="top">\r\n            <table\r\n                    role="presentation"\r\n                    align="center"\r\n                    border="0"\r\n                    cellpadding="0"\r\n                    cellspacing="0"\r\n                    width="600"\r\n                    bgcolor="#ffffff"\r\n                    style="max-width: 600px;\r\n							border-spacing: 0;\r\n							border-collapse: collapse;\r\n							vertical-align: top;\r\n							padding: 0;\r\n							margin: 0;\r\n							width: 100%;\r\n							background: #ffffff;"\r\n            >\r\n                <tr>\r\n                    <td height=40" style="height:40px"></td>\r\n                </tr>\r\n                <tr>\r\n                    <td align="center" valign="top">\r\n                        <table\r\n                                role="presentation"\r\n                                align="center"\r\n                                border="0"\r\n                                cellpadding="0"\r\n                                cellspacing="0"\r\n                                width="440"\r\n                                style="max-width: 440px;\r\n										border-spacing: 0;\r\n										border-collapse: collapse;\r\n										vertical-align: top;\r\n										padding: 0;\r\n										margin: 0;\r\n										width: 100%;\r\n										text-align: center;"\r\n                        >\r\n                            <tr>\r\n                                <td align="center">\r\n                                    <img\r\n                                            src="https://hotgo.facms.cn/attachment/2022-10-07/cnf9tml2ikirr1i6ss.png"\r\n                                            width="170"\r\n                                            style="border: none; display: block; max-width: 170px; width: 100%"\r\n                                     alt="logo">\r\n                                </td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td height="40" style="height:40px"></td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td>\r\n                                    <h1\r\n                                            style="font-family: Arial, Helvetica, sans-serif;\r\n													font-size: 24px;\r\n													color: #010E28;\r\n													font-weight: bold;\r\n													margin: 0 0 5px;\r\n													padding: 0"\r\n                                    >\r\n                                        这是你发送的验证码吗？\r\n                                    </h1>\r\n                                </td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td height="15" style="height: 15px"></td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td>\r\n                                    <p\r\n                                            style="font-family: Arial, Helvetica, sans-serif;\r\n													font-size: 15px;\r\n													color: #5B6987;\r\n													margin: 0;\r\n													padding: 0;\r\n													line-height: 20px;"\r\n                                    >\r\n                                        Windows 10 <br />\r\n                                        保留地址 (estimated) <br />\r\n                                        IP 地址: 127**.0.1\r\n                                    </p>\r\n                                </td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td height="30" style="height: 30px"></td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td>\r\n                                    <p\r\n                                            style="font-family: Arial, Helvetica, sans-serif;\r\n													font-size: 15px;\r\n													color: #5B6987;\r\n													margin: 0;\r\n													padding: 0;\r\n													line-height: 20px;\r\n													font-weight: bold;"\r\n                                    >\r\n                                        如果是，请输入验证码:\r\n                                    </p>\r\n                                </td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td height="20" style="height: 20px"></td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td>\r\n                                    <p\r\n                                            style="font-family: Arial, Helvetica, sans-serif;\r\n													font-size: 35px;\r\n													color: #010E28;\r\n													margin: 0;\r\n													padding: 0;\r\n													line-height: 20px;\r\n													font-weight: bold;"\r\n                                    >\r\n                                        8793\r\n                                    </p>\r\n                                </td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td height="20" style="height: 20px">	</td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td>\r\n                                    <p\r\n                                            style="font-family: Arial, Helvetica, sans-serif;\r\n													font-size: 15px;\r\n													color: #5B6987;\r\n													margin: 0;\r\n													padding: 0;\r\n													line-height: 20px;\r\n													font-weight: bold;"\r\n                                    >\r\n                                        该验证码10分钟内有效，请不要告诉于他人！\r\n                                    </p>\r\n                                </td>\r\n                            </tr>\r\n                        </table>\r\n\r\n                    </td>\r\n                </tr>\r\n                <tr>\r\n                    <td height="40" style="height:40px"></td>\r\n                </tr>\r\n            </table>\r\n        </td>\r\n    </tr>\r\n</table>\r\n</body>\r\n</html>', '39.165.245.100', 2, '2023-02-04 16:49:39', '2023-02-04 16:56:24');
+    (4, 'bind', '', '8793', 1, '<!doctype html>\r\n<html>\r\n<head>\r\n    <meta charset="utf-8" />\r\n    <meta http-equiv="X-UA-Compatible" content="IE=edge">\r\n    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">\r\n    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />\r\n    <title>验证码邮件</title>\r\n    <style>\r\n        html,\r\n        body {\r\n            margin: 0 auto !important;\r\n            padding: 0 !important;\r\n            width: 100% !important;\r\n            font-family: sans-serif;\r\n            line-height: 1.4;\r\n            -webkit-font-smoothing: antialiased;\r\n            -ms-text-size-adjust: 100%;\r\n            -webkit-text-size-adjust: 100%;\r\n        }\r\n        * {\r\n            -ms-text-size-adjust: 100%;\r\n        }\r\n        table,\r\n        td {\r\n            mso-table-lspace: 0 !important;\r\n            mso-table-rspace: 0 !important;\r\n        }\r\n        img {\r\n            display: block;\r\n            border: none;\r\n            max-width: 100%;\r\n            -ms-interpolation-mode: bicubic;\r\n        }\r\n        a {\r\n            text-decoration: none;\r\n        }\r\n    </style>\r\n</head>\r\n<body\r\n        leftmargin="0"\r\n        marginwidth="0"\r\n        topmargin="0"\r\n        marginheight="0"\r\n        offset="0"\r\n        width="100%"\r\n        style="margin: 0; padding: 0 !important; mso-line-height-rule: exactly"\r\n>\r\n<table\r\n        role="presentation"\r\n        align="center"\r\n        valign="top"\r\n        border="0"\r\n        cellpadding="0"\r\n        cellspacing="0"\r\n        height="100%"\r\n        width="100%"\r\n        style="border-spacing: 0;\r\n				border-collapse: collapse;\r\n				vertical-align: top;\r\n				padding: 0;\r\n				margin: 0;\r\n				width: 100%;\r\n				text-align: center;"\r\n>\r\n    <tr>\r\n        <td align="center" valign="top">\r\n            <table\r\n                    role="presentation"\r\n                    align="center"\r\n                    border="0"\r\n                    cellpadding="0"\r\n                    cellspacing="0"\r\n                    width="600"\r\n                    bgcolor="#ffffff"\r\n                    style="max-width: 600px;\r\n							border-spacing: 0;\r\n							border-collapse: collapse;\r\n							vertical-align: top;\r\n							padding: 0;\r\n							margin: 0;\r\n							width: 100%;\r\n							background: #ffffff;"\r\n            >\r\n                <tr>\r\n                    <td height=40" style="height:40px"></td>\r\n                </tr>\r\n                <tr>\r\n                    <td align="center" valign="top">\r\n                        <table\r\n                                role="presentation"\r\n                                align="center"\r\n                                border="0"\r\n                                cellpadding="0"\r\n                                cellspacing="0"\r\n                                width="440"\r\n                                style="max-width: 440px;\r\n										border-spacing: 0;\r\n										border-collapse: collapse;\r\n										vertical-align: top;\r\n										padding: 0;\r\n										margin: 0;\r\n										width: 100%;\r\n										text-align: center;"\r\n                        >\r\n                            <tr>\r\n                                <td align="center">\r\n                                    <img\r\n                                            src=""\r\n                                            width="170"\r\n                                            style="border: none; display: block; max-width: 170px; width: 100%"\r\n                                     alt="logo">\r\n                                </td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td height="40" style="height:40px"></td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td>\r\n                                    <h1\r\n                                            style="font-family: Arial, Helvetica, sans-serif;\r\n													font-size: 24px;\r\n													color: #010E28;\r\n													font-weight: bold;\r\n													margin: 0 0 5px;\r\n													padding: 0"\r\n                                    >\r\n                                        这是你发送的验证码吗？\r\n                                    </h1>\r\n                                </td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td height="15" style="height: 15px"></td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td>\r\n                                    <p\r\n                                            style="font-family: Arial, Helvetica, sans-serif;\r\n													font-size: 15px;\r\n													color: #5B6987;\r\n													margin: 0;\r\n													padding: 0;\r\n													line-height: 20px;"\r\n                                    >\r\n                                        Windows 10 <br />\r\n                                        保留地址 (estimated) <br />\r\n                                        IP 地址: 127**.0.1\r\n                                    </p>\r\n                                </td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td height="30" style="height: 30px"></td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td>\r\n                                    <p\r\n                                            style="font-family: Arial, Helvetica, sans-serif;\r\n													font-size: 15px;\r\n													color: #5B6987;\r\n													margin: 0;\r\n													padding: 0;\r\n													line-height: 20px;\r\n													font-weight: bold;"\r\n                                    >\r\n                                        如果是，请输入验证码:\r\n                                    </p>\r\n                                </td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td height="20" style="height: 20px"></td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td>\r\n                                    <p\r\n                                            style="font-family: Arial, Helvetica, sans-serif;\r\n													font-size: 35px;\r\n													color: #010E28;\r\n													margin: 0;\r\n													padding: 0;\r\n													line-height: 20px;\r\n													font-weight: bold;"\r\n                                    >\r\n                                        8793\r\n                                    </p>\r\n                                </td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td height="20" style="height: 20px">	</td>\r\n                            </tr>\r\n                            <tr>\r\n                                <td>\r\n                                    <p\r\n                                            style="font-family: Arial, Helvetica, sans-serif;\r\n													font-size: 15px;\r\n													color: #5B6987;\r\n													margin: 0;\r\n													padding: 0;\r\n													line-height: 20px;\r\n													font-weight: bold;"\r\n                                    >\r\n                                        该验证码10分钟内有效，请不要告诉于他人！\r\n                                    </p>\r\n                                </td>\r\n                            </tr>\r\n                        </table>\r\n\r\n                    </td>\r\n                </tr>\r\n                <tr>\r\n                    <td height="40" style="height:40px"></td>\r\n                </tr>\r\n            </table>\r\n        </td>\r\n    </tr>\r\n</table>\r\n</body>\r\n</html>', '39.165.245.100', 2, '2023-02-04 16:49:39', '2023-02-04 16:56:24');
 
 -- --------------------------------------------------------
 
@@ -3200,7 +3200,7 @@ INSERT INTO hg_sys_gen_codes (id, gen_type, gen_template, var_name, options, db_
 --
 
 INSERT INTO hg_sys_gen_curd_demo (id, category_id, title, description, content, image, attachfile, city_id, switch, sort, status, created_by, updated_by, deleted_by, created_at, updated_at, deleted_at) VALUES
-    (1, 1, '测试标题', '这是一个CRUD生成演示，关联测试分类', '<h2><strong>不知道写点啥！</strong></h2><p><br></p><iframe class="ql-video" frameborder="0" allowfullscreen="true" src="https://media.w3.org/2010/05/sintel/trailer.mp4"></iframe><p><br></p><p><img src="https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdq9iuv0phsg8patk.png"></p>', 'https://gmycos.facms.cn/hotgo/attachment/2023-02-09/cqdqamvhlq4w3ki6bl.webp', '["http://localhost:8000/attachment/2024-07-25/d2yh86z5wxgoyuuyv7.png","http://localhost:8000/attachment/2024-07-25/d2yh88mewqkovxgk0l.png"]', 120102, 1, 10, 1, 1, 1, NULL, '2022-12-15 19:30:14', '2024-07-25 16:28:31', NULL);
+    (1, 1, '测试标题', '这是一个CRUD生成演示，关联测试分类', '<h2><strong>不知道写点啥！</strong></h2><p><br></p><iframe class="ql-video" frameborder="0" allowfullscreen="true" src="https://media.w3.org/2010/05/sintel/trailer.mp4"></iframe><p><br></p><p><img src="/upload/2023-02-09/cqdq9iuv0phsg8patk.png"></p>', '/upload/2023-02-09/cqdqamvhlq4w3ki6bl.webp', '["http://localhost:8000/attachment/2024-07-25/d2yh86z5wxgoyuuyv7.png","http://localhost:8000/attachment/2024-07-25/d2yh88mewqkovxgk0l.png"]', 120102, 1, 10, 1, 1, 1, NULL, '2022-12-15 19:30:14', '2024-07-25 16:28:31', NULL);
 
 -- --------------------------------------------------------
 
@@ -6910,7 +6910,7 @@ INSERT INTO hg_sys_provinces (id, title, pinyin, lng, lat, pid, level, tree, sor
 
 INSERT INTO hg_sys_serve_license (id, "group", name, appid, secret_key, remote_addr, online_limit, login_times, last_login_at, last_active_at, routes, allowed_ips, end_at, remark, status, created_at, updated_at) VALUES
     (1, 'cron', '定时任务', '1002', 'hotgo', '127.0.0.1:62082', 1, 193, '2024-07-21 21:46:36', '2024-07-21 21:59:08', NULL, '127.0.0.1', '2033-03-09 00:00:00', '这是默认的定时任务TCP客户端授权凭证。', 1, '2023-03-11 00:00:00', '2024-07-21 21:59:08'),
-    (2, 'auth', '授权服务', 'mengshuai', '123456', '127.0.0.1:50640', 1, 3, '2023-07-26 17:05:30', '2023-07-26 17:07:01', '["ExampleRPCHelloReq", "ExampleHelloReq", "AuthSummaryReq"]', '127.0.0.1', '2033-03-09 00:00:00', '这是一个测试的授权服务，可以为第三方平台提供授权支持。', 1, '2023-03-11 00:00:00', '2023-07-26 17:07:01');
+    (2, 'auth', '授权服务', 'admin', '123456', '127.0.0.1:50640', 1, 3, '2023-07-26 17:05:30', '2023-07-26 17:07:01', '["ExampleRPCHelloReq", "ExampleHelloReq", "AuthSummaryReq"]', '127.0.0.1', '2033-03-09 00:00:00', '这是一个测试的授权服务，可以为第三方平台提供授权支持。', 1, '2023-03-11 00:00:00', '2023-07-26 17:07:01');
 
 -- --------------------------------------------------------
 

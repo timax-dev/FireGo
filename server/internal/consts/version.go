@@ -5,7 +5,11 @@
 // @License  https://github.com/bufanyun/hotgo/blob/master/LICENSE
 package consts
 
-// VersionApp HotGo版本
+// VersionApp 本平台版本号（FireGo）。
+//
+// 品牌上线起自立版本线 v1.0.0，不再沿用上游 HotGo 的 2.x 版本号：
+// 继续用 2.x 会让「这是某个项目的 fork」成为长期印象，也无法体现自有发版节奏。
+// 上游基线版本单独记录在 README「二次开发基线」中，与本版本号是两回事。
 const (
-	VersionApp = "2.20.1"
+	VersionApp = "1.0.0"
 )

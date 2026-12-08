@@ -99,7 +99,10 @@ func (c *cSite) LoginConfig(ctx context.Context, _ *common.SiteLoginConfigReq) (
 	res.LoginConfig = login
 	res.I18nSwitch = g.Cfg().MustGet(ctx, "system.i18n.switch", true).Bool()
 	res.DefaultLanguage = g.Cfg().MustGet(ctx, "system.i18n.defaultLanguage", consts.SysDefaultLanguage).String()
-	res.ProjectName = gi18n.T(ctx, "HotGo管理系统")
+	// 品牌名统一取 consts 常量（此前硬编码 "HotGo管理系统"，改名易遗漏）。
+	// 仍走 i18n：翻译文件里 BrandAppName 的键会被替换为英文/繁体；
+	// 未命中时 gi18n 原样返回中文，不会出现空标题。
+	res.ProjectName = gi18n.T(ctx, consts.BrandAppName)
 	return
 }
 

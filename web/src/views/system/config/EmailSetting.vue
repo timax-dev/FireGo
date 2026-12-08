@@ -148,7 +148,7 @@
     smtpPort: 25,
     smtpUser: '',
     smtpPass: '',
-    smtpSendName: 'HotGo',
+    smtpSendName: 'FireGo',
     smtpAdminMailbox: '',
     smtpMinInterval: 60,
     smtpMaxIpLimit: 10,

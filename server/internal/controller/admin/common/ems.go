@@ -31,10 +31,10 @@ func (c *cEms) SendTest(ctx context.Context, req *common.SendTestEmailReq) (res 
 			<html lang="en">
 			<head>
 				<meta charset="iso-8859-15">
-				<title>这是一封来自HotGo的测试邮件</title>
+				<title>这是一封来自FireGo的测试邮件</title>
 			</head>
 			<body>
-				这是您通过HotGo后台发送的测试邮件。当你收到这封邮件的时候，说明已经联调成功了，恭喜你！
+				这是您通过FireGo管理系统发送的测试邮件。当你收到这封邮件的时候，说明已经联调成功了，恭喜你！
 			</body>
 			</html>`,
 	})

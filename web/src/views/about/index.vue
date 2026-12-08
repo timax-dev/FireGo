@@ -2,8 +2,9 @@
   <div>
     <div class="n-layout-page-header">
       <n-card :bordered="false" title="关于">
-        {{ name }} 是一个基于 goframe2，vue3，vite2，TypeScript，uniapp
-        的中后台解决方案，它可以帮助你快速搭建企业级中后台项目，相信不管是从新技术使用还是其他方面，都能帮助到你，持续更新中。
+        {{ projectName }} 是基于 GoFrame2、Vue3、Naive UI、Vite、TypeScript
+        构建的多租户 SaaS 管理平台，支持「全局账号 + 租户成员关系」的 C 架构，
+        租户间行级数据隔离，平台侧可跨租户审计与只读代管。
       </n-card>
     </div>
     <n-card
@@ -14,38 +15,22 @@
       :segmented="{ content: true }"
     >
       <n-descriptions bordered label-placement="left" class="py-2">
-        <n-descriptions-item label="HotGo版本">
+        <n-descriptions-item :label="`${brandName} 版本`">
           <n-tag type="info"> {{ config?.version }}</n-tag>
         </n-descriptions-item>
         <n-descriptions-item label="最后编译时间">
           <n-tag type="info"> {{ lastBuildTime }} </n-tag>
         </n-descriptions-item>
-        <n-descriptions-item label="文档地址">
+        <n-descriptions-item label="技术基线">
+          <n-tag type="success">HotGo v2（MIT）二次开发</n-tag>
+        </n-descriptions-item>
+        <n-descriptions-item label="技术文档">
           <div class="flex items-center">
             <a
               href="https://github.com/bufanyun/hotgo/tree/v2.0/docs/guide-zh-CN"
               class="py-2"
               target="_blank"
-              >查看文档地址</a
-            >
-          </div>
-        </n-descriptions-item>
-        <n-descriptions-item label="预览地址">
-          <div class="flex items-center">
-            <a href="https://hotgo.facms.cn/admin" class="py-2" target="_blank">查看预览地址</a>
-          </div>
-        </n-descriptions-item>
-        <n-descriptions-item label="Github">
-          <div class="flex items-center">
-            <a href="https://github.com/bufanyun/hotgo" class="py-2" target="_blank"
-              >查看Github地址</a
-            >
-          </div>
-        </n-descriptions-item>
-        <n-descriptions-item label="QQ交流群">
-          <div class="flex items-center">
-            <a href="https://jq.qq.com/?_wv=1027&k=izJg29Cx" class="py-2" target="_blank"
-              >点击链接加入群聊【HotGo 交流群】</a
+              >上游框架文档</a
             >
           </div>
         </n-descriptions-item>
@@ -88,13 +73,19 @@
 
   const useUserStore = useUserStoreWidthOut();
   const config = ref(useUserStore.config);
+
+  // 品牌名统一取后端下发的 projectName（后端 consts.BrandAppName 为唯一来源），
+  // 避免「关于页写死一个名字、侧边栏又是另一个名字」。
+  const projectName = useUserStore.loginConfig?.projectName ?? 'FireGo管理系统';
+  const brandName = 'FireGo';
+
   export interface schemaItem {
     field: string;
     label: string;
   }
 
   const { pkg, lastBuildTime } = __APP_INFO__;
-  const { dependencies, devDependencies, name } = pkg;
+  const { dependencies, devDependencies } = pkg;
 
   const schema: schemaItem[] = [];
   const devSchema: schemaItem[] = [];

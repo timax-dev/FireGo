@@ -20,8 +20,8 @@ import (
 	"github.com/gogf/gf/v2/text/gstr"
 	"github.com/gogf/gf/v2/util/gmode"
 	"hotgo/internal/consts"
-	"hotgo/internal/library/cache"
 	"hotgo/internal/library/authmode"
+	"hotgo/internal/library/cache"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/migrate"
@@ -48,7 +48,8 @@ func Init(ctx context.Context) {
 		return
 	}
 
-	fmt.Printf("欢迎使用HotGo！\r\n当前运行环境：%v, 运行根路径为：%v \r\nHotGo版本：v%v, gf版本：%v \n", runtime.GOOS, gfile.Pwd(), consts.VersionApp, gf.VERSION)
+	fmt.Printf("欢迎使用%s（%s）！\r\n当前运行环境：%v, 运行根路径为：%v \r\n%s版本：v%v, gf版本：%v \n",
+		consts.BrandAppName, consts.BrandNameCN, runtime.GOOS, gfile.Pwd(), consts.BrandName, consts.VersionApp, gf.VERSION)
 
 	// 初始化链路追踪
 	InitTrace(ctx)

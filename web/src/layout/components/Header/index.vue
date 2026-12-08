@@ -418,13 +418,9 @@
         //   icon: 'SearchOutlined',
         //   tips: '搜索',
         // },
-        {
-          icon: 'GithubOutlined',
-          tips: 'github',
-          eventObject: {
-            click: () => window.open('https://github.com/bufanyun/hotgo'),
-          },
-        },
+        // 上游 HotGo 的 GitHub 入口：本平台为二次开发产品，对外不露出上游仓库，
+        // 版本与归属信息改在「关于」页说明（含 MIT 许可与上游基线）。
+
         {
           icon: 'BellOutlined',
           tips: '我的消息',

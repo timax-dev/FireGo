@@ -42,10 +42,9 @@ var (
 		升级更新
 		>> 修复菜单关系树  [go run main.go up -m=fix -a1=menuTree]
 		---------------------------------------------------------------------------------
-		更多
-       	github地址：https://github.com/bufanyun/hotgo
-		文档地址：https://github.com/bufanyun/hotgo/tree/v2.0/docs/guide-zh-CN	
-		HotGo框架交流1群：190966648
+		关于
+		本项目基于 HotGo v2 二次开发（MIT），上游：https://github.com/bufanyun/hotgo
+		文档地址：https://github.com/bufanyun/hotgo/tree/v2.0/docs/guide-zh-CN
     `,
 	}
 

@@ -13,7 +13,7 @@ import (
 
 // IndexTestInp 测试
 type IndexTestInp struct {
-	Name string `json:"name" d:"HotGo" dc:"名称"`
+	Name string `json:"name" d:"FireGo" dc:"名称"`
 }
 
 func (in *IndexTestInp) Filter(ctx context.Context) (err error) {
