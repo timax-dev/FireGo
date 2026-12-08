@@ -59,6 +59,11 @@ type CurdStep struct {
 	ImportModel           ImportModel // 公用导包 - model.ts
 	ActionColumnWidth     int64       // 列表操作栏宽度
 	IsAddon               bool        // 是否是插件
+	// DataScope 数据归属域（platform/tenant/account），空值按表结构推断。
+	// 决定归属列白名单/隐藏、平台守卫、读取过滤与菜单登记校验。
+	DataScope DataScope
+	// DataScopeReason 归属域的来源说明（显式声明 / 推断依据），用于预览提示。
+	DataScopeReason string
 }
 
 // ImportModel 导包 - model.ts
@@ -112,6 +117,9 @@ type CurdOptions struct {
 	ImportWebApi  string             `json:"importWebApi"`
 	FuncDict      *FuncDict          `json:"funcDict"`
 	PresetStep    *PresetStep        `json:"presetStep"`
+	// DataScope 数据归属域声明：platform|tenant|account。
+	// 空值按表结构自动推断（见 initDataScope）。合法值见 DataScope 常量。
+	DataScope string `json:"dataScope"`
 	Step          *CurdStep          // 转换后的流程控制条件
 	DictOps       CurdOptionsDict    // 字典选项
 	dictMap       g.Map              // 字典选项 -> 字段映射关系
@@ -174,6 +182,12 @@ func (l *gCurd) initInput(ctx context.Context, in *CurdPreviewInput) (err error)
 	}
 
 	initStep(in)
+
+	// 校验数据归属域与表结构/运行时能力是否自洽（fail-closed）。
+	// 放在字段与步骤初始化之后：推断依赖 masterFields，校验依赖 Step。
+	if err = validateDataScope(in.options.Step.DataScope, in.masterFields); err != nil {
+		return err
+	}
 
 	// 初始化方法字典
 	if err = initFuncDict(in); err != nil {
@@ -321,6 +335,13 @@ func initStep(in *CurdPreviewInput) {
 	if in.options.PresetStep.FormGridCols < 1 {
 		in.options.PresetStep.FormGridCols = 1
 	}
+
+	// 数据归属域：显式声明优先，否则按表结构推断（MT-08 §6.1）。
+	// 校验在 initDataScope 内完成，失败时在 initInput 阶段即返回，
+	// 保证不会产出归属错误的代码。
+	scope, reason := inferDataScope(in.options.DataScope, in.masterFields)
+	in.options.Step.DataScope = scope
+	in.options.Step.DataScopeReason = reason
 }
 
 // getPkField 获取主键

@@ -161,6 +161,20 @@ func (l *gCurd) generateInputListColumns(ctx context.Context, in *CurdPreviewInp
 	return buffer.String()
 }
 
+// inputSurface 把 input 生成类型映射到输出面；非展示/提交面返回空。
+func inputSurface(inputType int) Surface {
+	switch inputType {
+	case InputTypeListInp:
+		return SurfaceListInp
+	case InputTypeListModel:
+		return SurfaceListModel
+	case InputTypeExportModel:
+		return SurfaceExportModel
+	default:
+		return ""
+	}
+}
+
 // generateStructFieldForModel generates and returns the attribute definition for specified field.
 func (l *gCurd) generateStructFieldDefinition(in *CurdPreviewInput, field *sysin.GenCodesColumnListModel, inputType int, isMaster bool) []string {
 	var (
@@ -168,6 +182,13 @@ func (l *gCurd) generateStructFieldDefinition(in *CurdPreviewInput, field *sysin
 		result         = []string{"    #" + field.GoName}
 		descriptionTag = gstr.Replace(formatComment(field.Dc), `"`, `\"`)
 	)
+
+	// 归属列在展示/查询类输出面统一跳过（单点判定，见 column_default.hideOwnerColumn）。
+	// 注意：InsertFields/UpdateFields 不在映射内，归属列必须继续进入写入白名单，
+	// 否则 hook.SaveTenant 不会维护归属，写入会落 0。
+	if s := inputSurface(inputType); s != "" && hideOwnerColumn(in.options.Step.DataScope, s, field) {
+		return nil
+	}
 
 	addResult := func() []string {
 		result = append(result, " #"+field.GoType)

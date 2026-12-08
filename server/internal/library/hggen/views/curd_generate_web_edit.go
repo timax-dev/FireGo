@@ -24,6 +24,10 @@ func (l *gCurd) webEditTplData(ctx context.Context, in *CurdPreviewInput) (data 
 func (l *gCurd) generateWebEditFormItem(ctx context.Context, in *CurdPreviewInput) string {
 	buffer := bytes.NewBuffer(nil)
 	for _, field := range in.masterFields {
+		// L1：归属列不得出现在编辑表单，前端无权指定归属。
+		if hideOwnerColumn(in.options.Step.DataScope, SurfaceEditForm, field) {
+			continue
+		}
 		if !field.IsEdit {
 			continue
 		}

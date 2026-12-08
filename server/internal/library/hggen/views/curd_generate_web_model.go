@@ -112,6 +112,10 @@ func (l *gCurd) generateWebModelImport(ctx context.Context, in *CurdPreviewInput
 
 func (l *gCurd) generateWebModelStateItems(ctx context.Context, in *CurdPreviewInput) (items []*StateItem) {
 	for _, field := range in.masterFields {
+		// L1：归属列不得进入 State，否则会被前端提交。
+		if hideOwnerColumn(in.options.Step.DataScope, SurfaceState, field) {
+			continue
+		}
 		dataType := field.DataType
 		if dataType == "" && field.SqlType != "" {
 			if parts := strings.SplitN(field.SqlType, "(", 2); len(parts) > 0 {
@@ -259,6 +263,10 @@ func (l *gCurd) generateWebModelRules(ctx context.Context, in *CurdPreviewInput)
 	buffer := bytes.NewBuffer(nil)
 	buffer.WriteString("export const rules = {\n")
 	for _, field := range in.masterFields {
+		// L1：归属列不得进入校验规则。归属由服务端写入，前端不应要求填写。
+		if hideOwnerColumn(in.options.Step.DataScope, SurfaceRules, field) {
+			continue
+		}
 		if !field.IsEdit || (!field.Required && (field.FormRole == "" || field.FormRole == FormRoleNone)) {
 			continue
 		}
@@ -303,6 +311,10 @@ func (l *gCurd) generateWebDictOption(typ any) string {
 
 func (l *gCurd) generateWebModelFormSchemaEach(buffer *bytes.Buffer, fields []*sysin.GenCodesColumnListModel, in *CurdPreviewInput) {
 	for _, field := range fields {
+		// L1：归属列不得作为搜索项。可见范围由后端过滤决定，前端传值既无效也误导。
+		if hideOwnerColumn(in.options.Step.DataScope, SurfaceSearchForm, field) {
+			continue
+		}
 		if !field.IsQuery {
 			continue
 		}
@@ -392,6 +404,10 @@ func (l *gCurd) generateWebModelColumns(ctx context.Context, in *CurdPreviewInpu
 
 func (l *gCurd) generateWebModelColumnsEach(buffer *bytes.Buffer, in *CurdPreviewInput, fields []*sysin.GenCodesColumnListModel) (err error) {
 	for _, field := range fields {
+		// L2：归属列默认不在列表展示（平台可见开关暂未接入，策略为 OwnerHidden）。
+		if hideOwnerColumn(in.options.Step.DataScope, SurfaceListColumns, field) {
+			continue
+		}
 		if !field.IsList {
 			continue
 		}

@@ -26,6 +26,10 @@ func (l *gCurd) generateWebViewItem(ctx context.Context, in *CurdPreviewInput) (
 	hasUploadFile := false
 
 	for _, field := range in.masterFields {
+		// L2：归属列默认不在详情展示。
+		if hideOwnerColumn(in.options.Step.DataScope, SurfaceViewItem, field) {
+			continue
+		}
 		if !field.IsEdit {
 			continue
 		}

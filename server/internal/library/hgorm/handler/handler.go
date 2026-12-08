@@ -21,11 +21,39 @@ type Option struct {
 	// 默认平台身份只读 tenant_id=0；只有经权限校验后显式置位才允许跨租户，
 	// 且每次跨租户读取都会写入审计日志。租户身份忽略该选项。
 	CrossTenant bool
+	// AccountOwned 该模型按全局账号维度隔离（P8，account 数据归属域）。
+	//
+	// 置位后 handler.Model 挂载 FilterAccount 而非 FilterTenant：数据归属为
+	// account_id，不随租户切换变化。必须同时 FilterAuth=false，否则会因当前
+	// 激活成员关系的角色 DataScope 反向污染账号级数据（见 MT-08 §5.1）。
+	AccountOwned bool
 }
 
 // DefaultOption 默认预处理选项
 var DefaultOption = &Option{
 	FilterAuth: true,
+}
+
+// Override 以调用方 option 为基础，按位覆盖后返回新切片。
+//
+// 背景：Model 只读取 opt[0]，因此生成代码里 `append(option, &Option{...})` 的写法
+// 在调用方已传 option 时会被静默忽略。需要「强制某字段」的场景（如 account 域强制
+// FilterAuth=false）必须用本函数合并，不能追加。
+//
+// 语义：
+//   - 入参为空 / 首元素为 nil 时以 DefaultOption 为基底（复制，不引用全局指针）；
+//   - 永不修改入参切片与入参 Option 指针（返回副本）；
+//   - fn 中只应设置本场景关心的字段，其余字段沿用调用方原值。
+func Override(opt []*Option, fn func(*Option)) []*Option {
+	var cp Option
+	if len(opt) > 0 && opt[0] != nil {
+		cp = *opt[0]
+	} else {
+		// 基底来自全局 DefaultOption 时先复制，避免 fn 污染全局默认值。
+		cp = *DefaultOption
+	}
+	fn(&cp)
+	return []*Option{&cp}
 }
 
 // PlatformOpsOption 平台运维端点的跨租户读取选项（P0-03）。

@@ -428,12 +428,19 @@
             width: 30,
             align: 'center',
             render(row) {
-              return h(NCheckbox, {
+              // 归属列不可作为查询项：前端传值无效，且会泄漏到 ListInp。
+              const disabled = isOwnerColumn(row);
+              const checkbox = h(NCheckbox, {
                 defaultChecked: row.isQuery,
+                disabled: disabled,
                 onUpdateChecked: function (e) {
                   row.isQuery = e;
                 },
               });
+              if (!disabled) {
+                return checkbox;
+              }
+              return renderTooltip(checkbox, '归属字段由系统维护，不能作为查询条件！');
             },
           },
           {
@@ -601,6 +608,15 @@
     return formGridSpanOptions.slice(0, Math.min(cols, formGridSpanOptions.length));
   }
 
+  // 归属列（owner column）：由后端按登录上下文写入，前端无权指定。
+  // 与后端 hggen/views.IsOwnerColumn 保持同一份列名清单。
+  const ownerColumnNames = ['tenant_id', 'merchant_id', 'user_id', 'account_id'];
+
+  // 是否为归属列
+  function isOwnerColumn(row) {
+    return ownerColumnNames.includes(row.name);
+  }
+
   // 禁止编辑的字段，由系统维护
   function isEditDisabled(row) {
     const disabledNames = [
@@ -613,6 +629,12 @@
       'deleted_at',
     ];
     if (disabledNames.includes(row.name)) {
+      return true;
+    }
+
+    // 多租户归属字段：不参与前端表单展示/提交，也不能被勾选为查询项，
+    // 否则会泄漏到 ListInp/State。置灰是最后一道护栏。
+    if (isOwnerColumn(row)) {
       return true;
     }
 

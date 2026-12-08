@@ -68,7 +68,112 @@ var defaultTreeFields = []string{"pid", "level", "tree"}
 // defaultTenantFields 多租户归属字段（GoName）
 // 这些字段由 hook.SaveTenant 依据上下文自动维护，需进入新增/修改字段白名单，
 // 但不参与前端表单展示与提交。
-var defaultTenantFields = []string{"TenantId", "MerchantId", "UserId"}
+//
+// Deprecated: 归属列判定统一走 IsOwnerColumn / OwnerColumnPolicy（按物理列名），
+// 本变量仅保留给旧代码与测试引用，新代码不得再据此判断。
+var defaultTenantFields = []string{"TenantId", "MerchantId", "UserId", "AccountId"}
+
+// DataScope 数据归属域（与 08-codegen-data-scope.md §3.1 三域模型对应）。
+type DataScope string
+
+const (
+	// DataScopePlatform 平台统一维护的共享数据，无归属列，需平台守卫。
+	DataScopePlatform DataScope = "platform"
+	// DataScopeTenant 租户内业务数据，归属 tenant_id（可叠加 merchant_id/user_id）。
+	DataScopeTenant DataScope = "tenant"
+	// DataScopeAccount 跨租户属于全局账号的个人数据，归属 account_id。
+	DataScopeAccount DataScope = "account"
+)
+
+// Surface 生成产物输出面。用于区分「提交类」与「展示类」的归属列策略。
+type Surface string
+
+const (
+	// L1 提交类：可被前端提交或误导查询，必须恒不出现。
+	SurfaceState      Surface = "state"       // model.ts 的 State 类
+	SurfaceRules      Surface = "rules"       // model.ts 的表单校验规则
+	SurfaceEditForm   Surface = "editForm"    // edit.vue 表单
+	SurfaceSearchForm Surface = "searchForm"  // model.ts 的 schemas 搜索项
+	SurfaceListInp    Surface = "listInp"     // 后端 ListInp 查询入参
+
+	// L2 展示类：默认隐藏，可由平台身份显式开启。
+	SurfaceListColumns Surface = "listColumns" // 表格列
+	SurfaceViewItem    Surface = "viewItem"    // 详情页
+	SurfaceExportModel Surface = "exportModel" // 导出模型
+	SurfaceListModel   Surface = "listModel"   // 列表返回模型
+)
+
+// OwnerPolicy 归属列在某输出面上的处理策略。
+type OwnerPolicy int
+
+const (
+	// OwnerHidden 不生成该列。
+	OwnerHidden OwnerPolicy = iota
+	// OwnerPlatformOnly 生成但仅平台身份可见（带 isPlatformView 守卫）。
+	OwnerPlatformOnly
+)
+
+// ownershipColumns 归属列定义：域 → 物理列名。
+//
+// 生成期（input 白名单、web 渲染、详情、导出）与测试共用，避免
+// 「后端白名单」与「前端隐藏」两处漂移。
+//
+// 注意：created_by/updated_by/deleted_by 不在此列——它们是 FilterAuth 的数据权限
+// 识别字段，放进归属列会被误隐藏，导致数据权限在界面上不可见。
+var ownershipColumns = map[DataScope][]string{
+	DataScopeTenant:  {"tenant_id", "merchant_id", "user_id"},
+	DataScopeAccount: {"account_id"},
+}
+
+// IsOwnerColumn 判断某物理列是否属于指定归属域的归属列。
+//
+// scope 为空时按「任一域的归属列」判定，用于尚未声明域的旧配置兼容。
+func IsOwnerColumn(scope DataScope, columnName string) bool {
+	if columnName == "" {
+		return false
+	}
+	if enabled, ok := ownershipColumns[scope]; ok {
+		return gstr.InArray(enabled, columnName)
+	}
+	for _, cols := range ownershipColumns {
+		if gstr.InArray(cols, columnName) {
+			return true
+		}
+	}
+	return false
+}
+
+// OwnerColumnPolicy 归属列在指定输出面的策略。
+//
+// 目前 L1 与 L2 的实现都是 OwnerHidden（不生成），差别在于 L2 允许后续通过
+// 「平台可见」开关生成 OwnerPlatformOnly 版本。保留该枚举是为了让调用方按语义
+// 判断，而不是散落 if 条件。
+func OwnerColumnPolicy(scope DataScope, surface Surface) OwnerPolicy {
+	switch surface {
+	case SurfaceState, SurfaceRules, SurfaceEditForm, SurfaceSearchForm, SurfaceListInp:
+		// 提交类：无论什么域都不得出现，归属只能由服务端写入。
+		return OwnerHidden
+	case SurfaceListColumns, SurfaceViewItem, SurfaceExportModel, SurfaceListModel:
+		// 展示类：默认隐藏。平台可见开关当前未接入生成选项，故仍返回 OwnerHidden。
+		return OwnerHidden
+	default:
+		return OwnerHidden
+	}
+}
+
+// hideOwnerColumn 渲染层统一判定：该字段在指定输出面是否应跳过。
+//
+// 单点入口，所有输出面必须调用它，禁止各处自行比较列名（否则会重演
+// 「后端隐藏、前端泄漏」）。
+func hideOwnerColumn(scope DataScope, surface Surface, field *sysin.GenCodesColumnListModel) bool {
+	if field == nil {
+		return false
+	}
+	if !IsOwnerColumn(scope, field.Name) {
+		return false
+	}
+	return OwnerColumnPolicy(scope, surface) == OwnerHidden
+}
 
 // 默认表单验证映射 物理类型命名识别
 var defaultFormRoleMap = map[string]string{
