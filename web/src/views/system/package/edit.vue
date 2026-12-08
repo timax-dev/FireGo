@@ -9,48 +9,56 @@
       :title="formValue.id > 0 ? '编辑套餐 #' + formValue.id : '添加套餐'"
       :style="{ width: dialogWidth }"
     >
-      <n-scrollbar style="max-height: 87vh" class="pr-5">
+      <n-scrollbar style="max-height: 82vh" class="pr-5">
         <n-spin :show="loading" description="请稍候...">
-          <n-form
-            ref="formRef"
-            :model="formValue"
-            :rules="rules"
-            :label-placement="settingStore.isMobile ? 'top' : 'left'"
-            :label-width="110"
-            class="py-4"
-          >
-            <n-grid cols="1 s:1 m:2 l:2 xl:2 2xl:2" responsive="screen">
-              <n-gi span="1">
+          <!-- 左：套餐字段；右：功能授权树 -->
+          <n-grid cols="1 s:1 m:1 l:2 xl:2 2xl:2" :x-gap="18" responsive="screen" class="py-4">
+            <n-gi span="1">
+              <n-form
+                ref="formRef"
+                :model="formValue"
+                :rules="rules"
+                :label-placement="settingStore.isMobile ? 'top' : 'left'"
+                :label-width="96"
+              >
                 <n-form-item label="套餐名称" path="name">
                   <n-input placeholder="如：标准版" v-model:value="formValue.name" />
                 </n-form-item>
-              </n-gi>
-              <n-gi span="1">
                 <n-form-item label="套餐编码" path="code">
                   <n-input placeholder="唯一编码，如：standard" v-model:value="formValue.code" />
                 </n-form-item>
-              </n-gi>
-              <n-gi span="1">
                 <n-form-item label="月价(元)" path="price">
-                  <n-input-number placeholder="仅档案，不含计费" v-model:value="formValue.price" :min="0" style="width: 100%" />
+                  <n-input-number
+                    placeholder="仅档案，不含计费"
+                    v-model:value="formValue.price"
+                    :min="0"
+                    style="width: 100%"
+                  />
                 </n-form-item>
-              </n-gi>
-              <n-gi span="1">
                 <n-form-item label="默认开通天数" path="durationDays">
-                  <n-input-number placeholder="0 表示不限期" v-model:value="formValue.durationDays" :min="0" style="width: 100%" />
+                  <n-input-number
+                    placeholder="0 表示不限期"
+                    v-model:value="formValue.durationDays"
+                    :min="0"
+                    style="width: 100%"
+                  />
                 </n-form-item>
-              </n-gi>
-              <n-gi span="1">
                 <n-form-item label="成员数上限" path="memberLimit">
-                  <n-input-number placeholder="0 表示不限（当前仅展示）" v-model:value="formValue.memberLimit" :min="0" style="width: 100%" />
+                  <n-input-number
+                    placeholder="0 表示不限（当前仅展示）"
+                    v-model:value="formValue.memberLimit"
+                    :min="0"
+                    style="width: 100%"
+                  />
                 </n-form-item>
-              </n-gi>
-              <n-gi span="1">
                 <n-form-item label="排序" path="sort">
-                  <n-input-number placeholder="请输入排序" v-model:value="formValue.sort" :min="0" style="width: 100%" />
+                  <n-input-number
+                    placeholder="请输入排序"
+                    v-model:value="formValue.sort"
+                    :min="0"
+                    style="width: 100%"
+                  />
                 </n-form-item>
-              </n-gi>
-              <n-gi span="1">
                 <n-form-item label="状态" path="status">
                   <n-radio-group v-model:value="formValue.status">
                     <n-space>
@@ -59,41 +67,59 @@
                     </n-space>
                   </n-radio-group>
                 </n-form-item>
-              </n-gi>
-              <n-gi span="2">
                 <n-form-item label="备注" path="remark">
-                  <n-input type="textarea" placeholder="备注" v-model:value="formValue.remark" />
+                  <n-input
+                    type="textarea"
+                    placeholder="备注"
+                    :rows="3"
+                    v-model:value="formValue.remark"
+                  />
                 </n-form-item>
-              </n-gi>
-            </n-grid>
+              </n-form>
+            </n-gi>
 
-            <!-- 功能授权：套餐 → 菜单集合，开通租户时可作为默认授权套用 -->
-            <n-divider title-placement="left">功能授权</n-divider>
-            <n-alert type="info" :bordered="false" class="mb-2">
-              勾选该套餐允许使用的功能菜单。开通租户时若未手工勾选菜单、也未指定模板角色，
-              将自动套用这里的授权。平台专属功能（租户管理/定时任务/黑名单/菜单/代码生成/插件/许可证/套餐）
-              不允许纳入套餐。
-            </n-alert>
-            <div v-if="formValue.id > 0">
-              <n-input v-model:value="pattern" placeholder="输入菜单名称或权限路径搜索" class="mb-2" clearable />
-              <n-tree
-                block-line
-                checkable
-                check-on-click
-                default-expand-all
-                virtual-scroll
-                :data="menuTree"
-                :pattern="pattern"
-                :filter="filterTreeNode"
-                :checked-keys="menuIds"
-                style="max-height: 300px; overflow: auto"
-                @update:checked-keys="onCheckedMenu"
-              />
-            </div>
-            <n-alert v-else type="warning" :bordered="false">
-              套餐保存后即可配置功能授权。
-            </n-alert>
-          </n-form>
+            <n-gi span="1">
+              <div class="auth-panel">
+                <div class="auth-panel__header">
+                  <span class="auth-panel__title">功能授权</span>
+                  <n-tag size="small" :bordered="false" type="info">
+                    已选 {{ menuIds.length }} 项
+                  </n-tag>
+                </div>
+                <n-alert type="info" :bordered="false" class="mb-2" :show-icon="false">
+                  勾选该套餐允许使用的功能。开通租户时若未手工勾选菜单、也未指定模板角色，将自动套用这里的授权。
+                  平台专属功能（租户/定时任务/黑名单/菜单/代码生成/插件/许可证/套餐）不可纳入。
+                </n-alert>
+
+                <template v-if="formValue.id > 0">
+                  <n-input
+                    v-model:value="pattern"
+                    placeholder="搜索菜单名称或权限路径"
+                    class="mb-2"
+                    clearable
+                  />
+                  <n-tree
+                    block-line
+                    checkable
+                    check-on-click
+                    default-expand-all
+                    virtual-scroll
+                    :data="menuTree"
+                    :pattern="pattern"
+                    :filter="filterTreeNode"
+                    :checked-keys="menuIds"
+                    class="auth-panel__tree"
+                    @update:checked-keys="onCheckedMenu"
+                  />
+                </template>
+                <n-empty
+                  v-else
+                  description="套餐保存后即可配置功能授权"
+                  class="auth-panel__empty"
+                />
+              </div>
+            </n-gi>
+          </n-grid>
         </n-spin>
       </n-scrollbar>
       <template #action>
@@ -123,7 +149,8 @@
   const formValue = ref<State>(newState(null));
   const formRef = ref<any>({});
   const formBtnLoading = ref(false);
-  const dialogWidth = computed(() => adaModalWidth(900));
+  // 左字段 + 右树两栏，需要比原来更宽
+  const dialogWidth = computed(() => adaModalWidth(1080));
 
   // 功能授权（套餐 → 菜单集合）
   const menuTree = ref<any[]>([]);
@@ -144,8 +171,6 @@
     return permissions ? permissions.toLowerCase().includes(searchText) : false;
   }
 
-  // 加载可选菜单树：平台专属功能在后端会被拒绝，这里也预先隐藏，
-  // 避免用户在树里勾中后被保存接口报错（体验层面的前置过滤）。
   async function loadMenuTree() {
     const res = await getMenuList();
     menuTree.value = res?.list ?? [];
@@ -158,8 +183,8 @@
         formBtnLoading.value = true;
         Edit(formValue.value)
           .then(async (res) => {
-            // 新增时后端不回填 id，按编码回查拿不到就跳过授权保存（下次编辑再配）。
-            const pkgId = formValue.value.id > 0 ? formValue.value.id : res?.id ?? 0;
+            // 新增时后端回填并返回 id；拿不到就跳过授权保存（下次编辑再配）。
+            const pkgId = formValue.value.id > 0 ? formValue.value.id : (res?.id ?? 0);
             if (pkgId > 0) {
               await UpdateMenuIds({ id: pkgId, menuIds: menuIds.value ?? [] });
             }
@@ -210,4 +235,50 @@
   defineExpose({ openModal });
 </script>
 
-<style lang="less"></style>
+<style lang="less" scoped>
+  /* 右侧授权面板：固定高度 + 内部滚动，与左侧字段区视觉对齐 */
+  .auth-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 420px;
+
+    &__header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--n-border-color, #efeff5);
+    }
+
+    &__title {
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    &__tree {
+      flex: 1 1 auto;
+      max-height: 46vh;
+      overflow: auto;
+      padding: 4px;
+      border: 1px solid var(--n-border-color, #efeff5);
+      border-radius: 4px;
+    }
+
+    &__empty {
+      padding: 60px 0;
+    }
+  }
+
+  /* 窄屏（左字段与右树改为上下堆叠）时不再限制高度，避免页面过长 */
+  @media screen and (max-width: 992px) {
+    .auth-panel {
+      min-height: auto;
+
+      &__tree {
+        max-height: 320px;
+      }
+    }
+  }
+</style>

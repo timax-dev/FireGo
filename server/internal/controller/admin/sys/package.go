@@ -53,7 +53,10 @@ func (c *cPackage) View(ctx context.Context, req *packageapi.ViewReq) (res *pack
 
 // Edit 修改/新增套餐
 func (c *cPackage) Edit(ctx context.Context, req *packageapi.EditReq) (res *packageapi.EditRes, err error) {
-	err = service.SysPackage().Edit(ctx, &req.PackageEditInp)
+	if err = service.SysPackage().Edit(ctx, &req.PackageEditInp); err != nil {
+		return
+	}
+	res = &packageapi.EditRes{Id: req.Id}
 	return
 }
 

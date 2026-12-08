@@ -47,7 +47,11 @@ type EditReq struct {
 	sysin.PackageEditInp
 }
 
-type EditRes struct{}
+// EditRes 返回套餐ID：新增时前端需要它紧接着保存「功能授权」，
+// 否则只能按编码回查，多一次往返且并发下不可靠。
+type EditRes struct {
+	Id int64 `json:"id" dc:"套餐ID"`
+}
 
 // DeleteReq 删除套餐
 type DeleteReq struct {
