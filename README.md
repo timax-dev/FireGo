@@ -23,7 +23,7 @@
 		    <img src="https://img.shields.io/badge/vite-%3E6.4.4-yellow" alt="vite">
 		</a>
 		<img src="https://img.shields.io/badge/license-MIT-success" alt="license">
-		<img src="https://img.shields.io/badge/version-v1.0.0-orange" alt="version">
+		<img src="https://img.shields.io/badge/version-v3.0.0-orange" alt="version">
 		<img src="https://img.shields.io/badge/multi--tenant-C%20architecture-purple" alt="multi-tenant">
 	</p>
 </div>
@@ -35,7 +35,8 @@
 Naive UI + Vite + TypeScript），重点扩展**多租户能力**，并落地「全局账号 + 租户成员关系」
 C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营、审计与代管。
 
-> **品牌与发版**：FireGo 自 v1.0.0 起使用独立版本线，不再沿用上游 2.x 版本号。
+> **品牌与发版**：FireGo 使用独立版本线，不沿用上游 2.x 编号。
+> 版本线：`v1.0.0` 品牌首版 → `v2.x` 二开阶段（沿用上游编号，已冻结）→ **`v3.0.0` 起品牌自主发版**。
 > 上游基线版本见下表「二次开发基线」，两者是不同维度的编号。
 
 ## 二次开发基线
@@ -45,7 +46,7 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 | 上游项目 | [bufanyun/hotgo](https://github.com/bufanyun/hotgo)（HotGo v2.0 分支） |
 | 二次开发基线版本 | **HotGo v2.0 / `2.19.0`**，上游提交 `5f6aae1`（2026-11-21） |
 | 基线技术栈 | GoFrame v2、Vue 3、Naive UI、Vite、TypeScript、Casbin、JWT |
-| 当前平台版本 | **`v1.0.0`**（后端 `consts.VersionApp`、前端 `web/package.json`） |
+| 当前平台版本 | **`v3.0.0`**（后端 `consts.VersionApp`、前端 `web/package.json`） |
 | 变更记录 | [更新历史](docs/guide-zh-CN/start-update-log.md) |
 | 品牌 | FireGo / 火狗（展示名：FireGo管理系统） |
 
