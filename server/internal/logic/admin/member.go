@@ -239,11 +239,12 @@ func (s *sAdminMember) UpdateEmail(ctx context.Context, in *adminin.MemberUpdate
 		dao.AdminMember.Columns().Email: in.Email,
 	}
 
-	if _, err = s.Model(ctx).WherePri(memberId).Data(update).Update(); err != nil {
-		err = gerror.Wrap(err, "换绑邮箱失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(memberId).Data(update).Update()
+	if e != nil {
+		err = gerror.Wrap(e, "换绑邮箱失败，请稍后重试！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "账号不存在或已被删除")
 }
 
 // UpdateMobile 换绑手机号
@@ -291,11 +292,12 @@ func (s *sAdminMember) UpdateMobile(ctx context.Context, in *adminin.MemberUpdat
 		dao.AdminMember.Columns().Mobile: in.Mobile,
 	}
 
-	if _, err = s.Model(ctx).WherePri(memberId).Data(update).Update(); err != nil {
-		err = gerror.Wrap(err, "换绑手机号失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(memberId).Data(update).Update()
+	if e != nil {
+		err = gerror.Wrap(e, "换绑手机号失败，请稍后重试！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "账号不存在或已被删除")
 }
 
 // UpdateProfile 更新用户资料
@@ -328,11 +330,12 @@ func (s *sAdminMember) UpdateProfile(ctx context.Context, in *adminin.MemberUpda
 		cols.Address:  in.Address,
 	}
 
-	if _, err = s.Model(ctx).WherePri(memberId).Data(update).Update(); err != nil {
-		err = gerror.Wrap(err, "更新资料失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(memberId).Data(update).Update()
+	if e != nil {
+		err = gerror.Wrap(e, "更新资料失败，请稍后重试！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "账号不存在或已被删除")
 }
 
 // UpdatePwd 修改登录密码
@@ -352,11 +355,12 @@ func (s *sAdminMember) UpdatePwd(ctx context.Context, in *adminin.MemberUpdatePw
 		dao.AdminMember.Columns().PasswordHash: gmd5.MustEncryptString(in.NewPassword + mb.Salt),
 	}
 
-	if _, err = s.Model(ctx).WherePri(in.Id).Data(update).Update(); err != nil {
-		err = gerror.Wrap(err, "更新登录密码失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(in.Id).Data(update).Update()
+	if e != nil {
+		err = gerror.Wrap(e, "更新登录密码失败，请稍后重试！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "账号不存在或已被删除")
 }
 
 // ResetPwd 重置密码
@@ -393,8 +397,13 @@ func (s *sAdminMember) ResetPwd(ctx context.Context, in *adminin.MemberResetPwdI
 		update := g.Map{
 			dao.AdminMember.Columns().PasswordHash: gmd5.MustEncryptString(in.Password + mb.Salt),
 		}
-		if _, err = tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).WherePri(in.Id).Data(update).Update(); err != nil {
-			err = gerror.Wrap(err, "用户密码重置失败，请稍后重试！")
+		n, e := tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).WherePri(in.Id).Data(update).Update()
+		if e != nil {
+			err = gerror.Wrap(e, "用户密码重置失败，请稍后重试！")
+			return
+		}
+		if e = hgorm.AssertAffected(n, "用户不存在或无权操作"); e != nil {
+			err = e
 			return
 		}
 		var fresh *entity.AdminMember
@@ -561,6 +570,7 @@ func (s *sAdminMember) Delete(ctx context.Context, in *adminin.MemberDeleteInp) 
 			return
 		}
 
+		// 岗位关联表按成员批量清理：0 行合法（该成员没有岗位）。
 		if _, err = handler.Model(dao.AdminMemberPost.Ctx(ctx)).Where(dao.AdminMemberPost.Columns().MemberId, delId).Delete(); err != nil {
 			err = gerror.Wrap(err, "删除用户岗位失败，请稍后重试！")
 		}
@@ -688,11 +698,17 @@ func (s *sAdminMember) Edit(ctx context.Context, in *adminin.MemberEditInp) (err
 		}
 
 		return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
-			if _, err = mod.WherePri(in.Id).Data(in).Update(); err != nil {
-				if uErr := translateMemberUniqueErr(err); uErr != err {
+			aff, uerr := mod.WherePri(in.Id).Data(in).Update()
+			if uerr != nil {
+				if uErr := translateMemberUniqueErr(uerr); uErr != uerr {
 					return uErr
 				}
-				err = gerror.Wrap(err, "修改用户信息失败，请稍后重试！")
+				err = gerror.Wrap(uerr, "修改用户信息失败，请稍后重试！")
+				return
+			}
+			// 越权目标会命中 0 行却返回 nil；不校验会让「改他租户成员」显示成功，
+			// 随后还会用裸 tx 双写账号。
+			if err = hgorm.AssertAffected(aff, "需要编辑的用户不存在或已删除！"); err != nil {
 				return
 			}
 

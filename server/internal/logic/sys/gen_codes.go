@@ -41,8 +41,11 @@ func (s *sSysGenCodes) Delete(ctx context.Context, in *sysin.GenCodesDeleteInp) 
 	if err = hgorm.RequirePlatformIdentity(ctx, "代码生成"); err != nil {
 		return
 	}
-	_, err = dao.SysGenCodes.Ctx(ctx).Where("id", in.Id).Delete()
-	return
+	n, err := dao.SysGenCodes.Ctx(ctx).Where("id", in.Id).Delete()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "生成配置不存在或已被删除")
 }
 
 // Edit 修改/新增
@@ -80,9 +83,12 @@ func (s *sSysGenCodes) Edit(ctx context.Context, in *sysin.GenCodesEditInp) (res
 	// 修改
 	in.UpdatedAt = gtime.Now()
 	if in.Id > 0 {
-		_, err = dao.SysGenCodes.Ctx(ctx).Where("id", in.Id).Data(in).Update()
-		if err != nil {
-			err = gerror.Wrap(err, consts.ErrorORM)
+		n, e := dao.SysGenCodes.Ctx(ctx).Where("id", in.Id).Data(in).Update()
+		if e != nil {
+			err = gerror.Wrap(e, consts.ErrorORM)
+			return
+		}
+		if err = hgorm.AssertAffected(n, "生成配置不存在或已被删除"); err != nil {
 			return
 		}
 		return &sysin.GenCodesEditModel{SysGenCodes: in.SysGenCodes}, nil
@@ -126,8 +132,11 @@ func (s *sSysGenCodes) Status(ctx context.Context, in *sysin.GenCodesStatusInp) 
 		return
 	}
 
-	_, err = dao.SysGenCodes.Ctx(ctx).Where("id", in.Id).Data("status", in.Status).Update()
-	return
+	n, err := dao.SysGenCodes.Ctx(ctx).Where("id", in.Id).Data("status", in.Status).Update()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "生成配置不存在或已被删除")
 }
 
 // MaxSort 最大排序

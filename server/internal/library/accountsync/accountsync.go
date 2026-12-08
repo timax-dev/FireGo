@@ -111,8 +111,14 @@ func SyncFromMember(ctx context.Context, tx gdb.TX, member *entity.AdminMember, 
 		if change.Any() {
 			data[cols.AuthVersion] = existing.AuthVersion + 1
 		}
-		if _, err = tx.Model(dao.AdminAccount.Table()).Safe().Ctx(ctx).WherePri(existing.Id).Data(data).Update(); err != nil {
-			return 0, gerror.Wrap(err, "账号同步：更新账号失败")
+		n, e := tx.Model(dao.AdminAccount.Table()).Safe().Ctx(ctx).WherePri(existing.Id).Data(data).Update()
+		if e != nil {
+			return 0, gerror.Wrap(e, "账号同步：更新账号失败")
+		}
+		// 账号行刚由 existing.Id 查出，0 行说明并发删除；
+		// 若继续回填成员 account_id，会造成成员指向不存在的账号，必须让事务失败。
+		if aff, _ := n.RowsAffected(); aff != 1 {
+			return 0, gerror.New("账号同步：账号已被删除，更新失败")
 		}
 		accountId = existing.Id
 	}

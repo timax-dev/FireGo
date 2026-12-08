@@ -124,8 +124,11 @@ func (s *sSysDictType) Delete(ctx context.Context, in *sysin.DictTypeDeleteInp) 
 		return
 	}
 
-	_, err = s.Model(ctx).Where("id", in.Id).Delete()
-	return
+	n, err := s.Model(ctx).Where("id", in.Id).Delete()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "字典类型不存在或已被删除")
 }
 
 // Edit 修改/新增
@@ -139,9 +142,12 @@ func (s *sSysDictType) Edit(ctx context.Context, in *sysin.DictTypeEditInp) (err
 		if err = s.assertWritable(ctx, gconv.Int64(in.Id)); err != nil {
 			return
 		}
-		if _, err = s.Model(ctx).Fields(sysin.DictTypeUpdateFields{}).WherePri(in.Id).Data(in).Update(); err != nil {
-			err = gerror.Wrap(err, consts.ErrorORM)
+		n, e := s.Model(ctx).Fields(sysin.DictTypeUpdateFields{}).WherePri(in.Id).Data(in).Update()
+		if e != nil {
+			err = gerror.Wrap(e, consts.ErrorORM)
+			return
 		}
+		err = hgorm.AssertAffected(n, "字典类型不存在或已被删除")
 		return
 	}
 

@@ -33,8 +33,11 @@ func (s *sSysCronGroup) Delete(ctx context.Context, in *sysin.CronGroupDeleteInp
 	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务分组"); err != nil {
 		return
 	}
-	_, err = dao.SysCronGroup.Ctx(ctx).Where("id", in.Id).Delete()
-	return
+	n, err := dao.SysCronGroup.Ctx(ctx).Where("id", in.Id).Delete()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "定时任务分组不存在或已被删除")
 }
 
 // Edit 修改/新增
@@ -44,9 +47,12 @@ func (s *sSysCronGroup) Edit(ctx context.Context, in *sysin.CronGroupEditInp) (e
 	}
 	// 修改
 	if in.Id > 0 {
-		if _, err = dao.SysCronGroup.Ctx(ctx).Fields(sysin.CronGroupUpdateFields{}).Where("id", in.Id).Data(in).Update(); err != nil {
-			err = gerror.Wrap(err, consts.ErrorORM)
+		n, e := dao.SysCronGroup.Ctx(ctx).Fields(sysin.CronGroupUpdateFields{}).Where("id", in.Id).Data(in).Update()
+		if e != nil {
+			err = gerror.Wrap(e, consts.ErrorORM)
+			return
 		}
+		err = hgorm.AssertAffected(n, "定时任务分组不存在或已被删除")
 		return
 	}
 
@@ -62,10 +68,12 @@ func (s *sSysCronGroup) Status(ctx context.Context, in *sysin.CronGroupStatusInp
 	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务分组"); err != nil {
 		return
 	}
-	if _, err = dao.SysCronGroup.Ctx(ctx).Where("id", in.Id).Data("status", in.Status).Update(); err != nil {
-		err = gerror.Wrap(err, consts.ErrorORM)
+	n, e := dao.SysCronGroup.Ctx(ctx).Where("id", in.Id).Data("status", in.Status).Update()
+	if e != nil {
+		err = gerror.Wrap(e, consts.ErrorORM)
+		return
 	}
-	return
+	return hgorm.AssertAffected(n, "定时任务分组不存在或已被删除")
 }
 
 // MaxSort 最大排序

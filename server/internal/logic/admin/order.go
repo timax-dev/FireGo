@@ -103,8 +103,11 @@ func (s *sAdminOrder) AcceptRefund(ctx context.Context, in *adminin.OrderAcceptR
 			dao.AdminOrder.Columns().RejectRefundReason: in.RejectRefundReason,
 		}
 
-		_, err = s.Model(ctx).Where(dao.AdminOrder.Columns().Id, in.Id).Data(update).Update()
-		return
+		n, e := s.Model(ctx).Where(dao.AdminOrder.Columns().Id, in.Id).Data(update).Update()
+		if e != nil {
+			return e
+		}
+		return hgorm.AssertAffected(n, "订单不存在或无权操作")
 	})
 	return
 }
@@ -136,8 +139,11 @@ func (s *sAdminOrder) ApplyRefund(ctx context.Context, in *adminin.OrderApplyRef
 		dao.AdminOrder.Columns().RefundReason: in.RefundReason,
 	}
 
-	_, err = s.Model(ctx).Where(dao.AdminOrder.Columns().Id, in.Id).Data(update).Update()
-	return
+	n, e := s.Model(ctx).Where(dao.AdminOrder.Columns().Id, in.Id).Data(update).Update()
+	if e != nil {
+		return e
+	}
+	return hgorm.AssertAffected(n, "订单不存在或无权操作")
 }
 
 // PayNotify 支付成功通知

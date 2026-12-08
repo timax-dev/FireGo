@@ -58,13 +58,15 @@ func (s *sAdminMenu) Delete(ctx context.Context, in *adminin.MenuDeleteInp) (err
 	}
 
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		// 关联行批量删除：0 行合法（该菜单未被任何角色引用）；主表删除在下文用 AssertAffected 兜底。
 		if _, err = dao.AdminRoleMenu.Ctx(ctx).Where(dao.AdminRoleMenu.Columns().MenuId, in.Id).Delete(); err != nil {
 			return gerror.Wrap(err, consts.ErrorORM)
 		}
-		if _, err = dao.AdminMenu.Ctx(ctx).Where(dao.AdminMenu.Columns().Id, in.Id).Delete(); err != nil {
-			return gerror.Wrap(err, consts.ErrorORM)
+		n, e := dao.AdminMenu.Ctx(ctx).Where(dao.AdminMenu.Columns().Id, in.Id).Delete()
+		if e != nil {
+			return gerror.Wrap(e, consts.ErrorORM)
 		}
-		return nil
+		return hgorm.AssertAffected(n, "菜单不存在或已被删除")
 	})
 	if err != nil {
 		return
@@ -133,9 +135,12 @@ func (s *sAdminMenu) Edit(ctx context.Context, in *adminin.MenuEditInp) (err err
 		}
 
 		if in.Id > 0 {
-			if _, err = dao.AdminMenu.Ctx(ctx).Where(dao.AdminMenu.Columns().Id, in.Id).Data(in).Update(); err != nil {
-				err = gerror.Wrap(err, "修改菜单失败！")
-				return err
+			n, e := dao.AdminMenu.Ctx(ctx).Where(dao.AdminMenu.Columns().Id, in.Id).Data(in).Update()
+			if e != nil {
+				return gerror.Wrap(e, "修改菜单失败！")
+			}
+			if e = hgorm.AssertAffected(n, "菜单不存在或已被删除"); e != nil {
+				return e
 			}
 		} else {
 			if _, err = dao.AdminMenu.Ctx(ctx).Data(in).OmitEmptyData().Insert(); err != nil {

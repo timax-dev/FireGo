@@ -121,8 +121,12 @@ func (s *sTCPServer) onServerLogin(ctx context.Context, req *tcp.ServerLoginReq)
 		cols.LastActiveAt: gtime.Now(),
 		cols.RemoteAddr:   conn.RemoteAddr().String(),
 	}
-	if _, err := dao.SysServeLicense.Ctx(ctx).Where(cols.Id, models.Id).Data(update).Update(); err != nil {
-		res.SetError(err)
+	if n, e := dao.SysServeLicense.Ctx(ctx).Where(cols.Id, models.Id).Data(update).Update(); e != nil {
+		res.SetError(e)
+		_ = conn.Send(ctx, res)
+		return
+	} else if aff, _ := n.RowsAffected(); aff != 1 {
+		res.SetError(gerror.New("服务许可证不存在或已被删除"))
 		_ = conn.Send(ctx, res)
 		return
 	}
@@ -157,8 +161,13 @@ func (s *sTCPServer) onServerHeartbeat(ctx context.Context, req *tcp.ServerHeart
 	update := g.Map{
 		dao.SysServeLicense.Columns().LastActiveAt: gtime.Now(),
 	}
-	if _, err := dao.SysServeLicense.Ctx(ctx).Where(dao.SysServeLicense.Columns().Appid, client.Auth.AppId).Data(update).Update(); err != nil {
-		res.SetError(err)
+	if n, e := dao.SysServeLicense.Ctx(ctx).Where(dao.SysServeLicense.Columns().Appid, client.Auth.AppId).Data(update).Update(); e != nil {
+		res.SetError(e)
+		_ = conn.Send(ctx, res)
+		return
+	} else if aff, _ := n.RowsAffected(); aff != 1 {
+		// Appid 来自已认证的客户端，0 行说明许可证已被删除/改号，属异常。
+		res.SetError(gerror.New("服务许可证不存在或已被删除"))
 		_ = conn.Send(ctx, res)
 		return
 	}

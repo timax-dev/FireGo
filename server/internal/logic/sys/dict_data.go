@@ -12,6 +12,7 @@ import (
 	"hotgo/internal/dao"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/dict"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/library/tenantconf"
 	"hotgo/internal/model/input/sysin"
@@ -75,12 +76,14 @@ func (s *sSysDictData) Delete(ctx context.Context, in *sysin.DictDataDeleteInp) 
 	if err := s.assertWritable(ctx, gconv.Int64(in.Id)); err != nil {
 		return err
 	}
-	_, err := s.Model(ctx).Where("id", in.Id).Delete()
+	n, err := s.Model(ctx).Where("id", in.Id).Delete()
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return err
 	}
-	return nil
+	// assertWritable 已保证目标在本租户可写范围，这里再校验确实删掉了 1 行，
+	// 防止并发删除后接口仍返回成功。
+	return hgorm.AssertAffected(n, "字典数据不存在或已被删除")
 }
 
 // Edit 修改/新增
@@ -90,9 +93,12 @@ func (s *sSysDictData) Edit(ctx context.Context, in *sysin.DictDataEditInp) (err
 		if err = s.assertWritable(ctx, in.Id); err != nil {
 			return err
 		}
-		_, err = s.Model(ctx).Fields(sysin.DictDataUpdateFields{}).WherePri(in.Id).Data(in).Update()
-		if err != nil {
-			err = gerror.Wrap(err, consts.ErrorORM)
+		n, e := s.Model(ctx).Fields(sysin.DictDataUpdateFields{}).WherePri(in.Id).Data(in).Update()
+		if e != nil {
+			err = gerror.Wrap(e, consts.ErrorORM)
+			return err
+		}
+		if err = hgorm.AssertAffected(n, "字典数据不存在或已被删除"); err != nil {
 			return err
 		}
 		return nil

@@ -16,6 +16,7 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/library/location"
 	"hotgo/internal/library/sms"
@@ -43,8 +44,11 @@ func (s *sSysSmsLog) Model(ctx context.Context, option ...*handler.Option) *gdb.
 
 // Delete 删除
 func (s *sSysSmsLog) Delete(ctx context.Context, in *sysin.SmsLogDeleteInp) (err error) {
-	_, err = s.Model(ctx).WherePri(in.Id).Delete()
-	return
+	n, err := s.Model(ctx).WherePri(in.Id).Delete()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "短信记录不存在或无权操作")
 }
 
 // View 获取指定字典类型信息

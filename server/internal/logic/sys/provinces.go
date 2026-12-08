@@ -65,11 +65,12 @@ func (s *sSysProvinces) Delete(ctx context.Context, in *sysin.ProvincesDeleteInp
 		return
 	}
 
-	if _, err = dao.SysProvinces.Ctx(ctx).Where("id", in.Id).Delete(); err != nil {
-		err = gerror.Wrap(err, "删除省市区数据失败！")
+	n, e := dao.SysProvinces.Ctx(ctx).Where("id", in.Id).Delete()
+	if e != nil {
+		err = gerror.Wrap(e, "删除省市区数据失败！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "省市区数据不存在或已被删除")
 }
 
 // Edit 修改/新增省市区数据
@@ -87,9 +88,12 @@ func (s *sSysProvinces) Edit(ctx context.Context, in *sysin.ProvincesEditInp) (e
 
 	// 修改
 	if models != nil {
-		if _, err = dao.SysProvinces.Ctx(ctx).Fields(sysin.ProvincesUpdateFields{}).WherePri(in.Id).Data(in).Update(); err != nil {
-			err = gerror.Wrap(err, "修改省市区数据失败！")
+		n, e := dao.SysProvinces.Ctx(ctx).Fields(sysin.ProvincesUpdateFields{}).WherePri(in.Id).Data(in).Update()
+		if e != nil {
+			err = gerror.Wrap(e, "修改省市区数据失败！")
+			return
 		}
+		err = hgorm.AssertAffected(n, "省市区数据不存在或已被删除")
 		return
 	}
 
@@ -102,10 +106,12 @@ func (s *sSysProvinces) Edit(ctx context.Context, in *sysin.ProvincesEditInp) (e
 
 // Status 更新省市区状态
 func (s *sSysProvinces) Status(ctx context.Context, in *sysin.ProvincesStatusInp) (err error) {
-	if _, err = dao.SysProvinces.Ctx(ctx).Where("id", in.Id).Data("status", in.Status).Update(); err != nil {
-		err = gerror.Wrap(err, "更新省市区状态失败！")
+	n, e := dao.SysProvinces.Ctx(ctx).Where("id", in.Id).Data("status", in.Status).Update()
+	if e != nil {
+		err = gerror.Wrap(e, "更新省市区状态失败！")
+		return
 	}
-	return
+	return hgorm.AssertAffected(n, "省市区数据不存在或已被删除")
 }
 
 // MaxSort 最大排序

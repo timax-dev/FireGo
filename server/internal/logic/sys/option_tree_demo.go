@@ -131,11 +131,12 @@ func (s *sSysOptionTreeDemo) Delete(ctx context.Context, in *sysin.OptionTreeDem
 		return gerror.New("请先删除该选项树表下的所有下级！")
 	}
 
-	if _, err = s.Model(ctx).WherePri(in.Id).Unscoped().Delete(); err != nil {
-		err = gerror.Wrap(err, "删除选项树表失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(in.Id).Unscoped().Delete()
+	if e != nil {
+		err = gerror.Wrap(e, "删除选项树表失败，请稍后重试！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "数据不存在或无权操作")
 }
 
 // MaxSort 获取选项树表最大排序

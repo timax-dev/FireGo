@@ -118,6 +118,7 @@ func (s *sSysAddonsConfig) UpdateConfigByGroup(ctx context.Context, in *sysin.Up
 			}
 
 			// 更新
+			// row.Id 来自上文查出的配置行，行应存在；0 行属并发删除，错误已 wrap 返回。
 			if _, err = dao.SysAddonsConfig.Ctx(ctx).Where("id", row.Id).Data(g.Map{"value": v, "updated_at": gtime.Now()}).Update(); err != nil {
 				err = gerror.Wrap(err, consts.ErrorORM)
 				return

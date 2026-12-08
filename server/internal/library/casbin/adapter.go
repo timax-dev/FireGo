@@ -206,6 +206,7 @@ func (a *adapter) RemovePolicy(sec string, ptype string, rule []string) (err err
 	for index := 0; index < len(rule); index++ {
 		db = db.Where(fmt.Sprintf("v%d", index), rule[index])
 	}
+	// casbin 批量策略删除：0 行合法（策略可能本就不存在），错误原样返回给 casbin。
 	_, err = db.Delete()
 	return err
 }
@@ -219,10 +220,13 @@ func (a *adapter) RemoveFilteredPolicy(sec string, ptype string, fieldIndex int,
 			db = db.Where(fmt.Sprintf("v%d", index), fieldValues[index-fieldIndex])
 		}
 	}
+	// 同上：按过滤条件批量删除策略，0 行合法。
 	_, err = db.Delete()
 	return
 }
 
+// 说明：casbin 适配器的 Remove* 属批量删除，0 行是合法结果（策略可能本就不存在），
+// 因此不套 hgorm.AssertAffected；错误仍原样返回给 casbin。
 // RemovePolicies removes policy rules from the storage (implements the persist.BatchAdapter interface).
 func (a *adapter) RemovePolicies(sec string, ptype string, rules [][]string) (err error) {
 	db := a.model()
@@ -239,6 +243,7 @@ func (a *adapter) RemovePolicies(sec string, ptype string, rules [][]string) (er
 		db = db.WhereOr(where)
 	}
 
+	// 同上：批量删除多条策略，0 行合法。
 	_, err = db.Delete()
 	return
 }

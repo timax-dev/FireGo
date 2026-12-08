@@ -119,9 +119,12 @@ func (s *sSysTreeTable) Edit(ctx context.Context, in *sysin.TableEditInp) (err e
 
 		if in.Id > 0 {
 			in.UpdatedBy = contexts.GetUserId(ctx)
-			if _, err = s.Model(ctx).WherePri(in.Id).Data(in).Update(); err != nil {
-				err = gerror.Wrap(err, "修改表格失败，请稍后重试！")
-				return err
+			n, e := s.Model(ctx).WherePri(in.Id).Data(in).Update()
+			if e != nil {
+				return gerror.Wrap(e, "修改表格失败，请稍后重试！")
+			}
+			if e = hgorm.AssertAffected(n, "数据不存在或无权操作"); e != nil {
+				return e
 			}
 		} else {
 			in.CreatedBy = contexts.GetUserId(ctx)
@@ -145,11 +148,12 @@ func (s *sSysTreeTable) Delete(ctx context.Context, in *sysin.TableDeleteInp) (e
 		return gerror.New("请先删除该表格下的所有下级！")
 	}
 
-	if _, err = s.Model(ctx).WherePri(in.Id).Delete(); err != nil {
-		err = gerror.Wrap(err, "删除表格失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(in.Id).Delete()
+	if e != nil {
+		err = gerror.Wrap(e, "删除表格失败，请稍后重试！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "数据不存在或无权操作")
 }
 
 // Select 关系树选项列表

@@ -67,8 +67,13 @@ func (s *sSysCron) Delete(ctx context.Context, in *sysin.CronDeleteInp) (err err
 	}
 
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
-		if _, err = dao.SysCron.Ctx(ctx).Where("id", in.Id).Delete(); err != nil {
-			return
+		n, e := dao.SysCron.Ctx(ctx).Where("id", in.Id).Delete()
+		if e != nil {
+			return e
+		}
+		// 并发下任务可能已被别的实例删除；此时不要再去删调度器实例。
+		if e = hgorm.AssertAffected(n, "定时任务不存在或已被删除"); e != nil {
+			return e
 		}
 		return cron.Delete(models)
 	})
@@ -87,7 +92,12 @@ func (s *sSysCron) Edit(ctx context.Context, in *sysin.CronEditInp) (err error) 
 
 	// 修改
 	if in.Id > 0 {
-		if _, err = dao.SysCron.Ctx(ctx).Where("id", in.Id).Data(in).Update(); err != nil {
+		n, e := dao.SysCron.Ctx(ctx).Where("id", in.Id).Data(in).Update()
+		if e != nil {
+			err = e
+			return
+		}
+		if err = hgorm.AssertAffected(n, "定时任务不存在或已被删除"); err != nil {
 			return
 		}
 		simple.SafeGo(ctx, func(ctx context.Context) {
@@ -140,9 +150,12 @@ func (s *sSysCron) Status(ctx context.Context, in *sysin.CronStatusInp) (err err
 		return
 	}
 
-	_, err = dao.SysCron.Ctx(ctx).Where("id", in.Id).Data("status", in.Status).Update()
+	n, err := dao.SysCron.Ctx(ctx).Where("id", in.Id).Data("status", in.Status).Update()
 	if err != nil {
-		return
+		return err
+	}
+	if err = hgorm.AssertAffected(n, "定时任务不存在或已被删除"); err != nil {
+		return err
 	}
 
 	models.Status = in.Status

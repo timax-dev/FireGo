@@ -45,8 +45,11 @@ func (s *sSysBlacklist) Delete(ctx context.Context, in *sysin.BlacklistDeleteInp
 		return
 	}
 	defer s.VariableLoad(ctx, err)
-	_, err = dao.SysBlacklist.Ctx(ctx).Where("id", in.Id).Delete()
-	return
+	n, err := dao.SysBlacklist.Ctx(ctx).Where("id", in.Id).Delete()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "黑名单策略不存在或已被删除")
 }
 
 // Edit 修改/新增
@@ -62,8 +65,11 @@ func (s *sSysBlacklist) Edit(ctx context.Context, in *sysin.BlacklistEditInp) (e
 
 	// 修改
 	if in.Id > 0 {
-		_, err = dao.SysBlacklist.Ctx(ctx).Where("id", in.Id).Data(in).Update()
-		return
+		n, e := dao.SysBlacklist.Ctx(ctx).Where("id", in.Id).Data(in).Update()
+		if e != nil {
+			return e
+		}
+		return hgorm.AssertAffected(n, "黑名单策略不存在或已被删除")
 	}
 
 	// 新增
@@ -78,8 +84,11 @@ func (s *sSysBlacklist) Status(ctx context.Context, in *sysin.BlacklistStatusInp
 	}
 	defer s.VariableLoad(ctx, err)
 	// 修改
-	_, err = dao.SysBlacklist.Ctx(ctx).Where("id", in.Id).Data("status", in.Status).Update()
-	return
+	n, err := dao.SysBlacklist.Ctx(ctx).Where("id", in.Id).Data("status", in.Status).Update()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "黑名单策略不存在或已被删除")
 }
 
 // View 获取指定信息

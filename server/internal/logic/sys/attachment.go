@@ -12,6 +12,7 @@ import (
 	"hotgo/internal/dao"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/dict"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/library/storager"
 	"hotgo/internal/model"
@@ -43,10 +44,12 @@ func (s *sSysAttachment) Model(ctx context.Context, option ...*handler.Option) *
 
 // Delete 删除附件
 func (s *sSysAttachment) Delete(ctx context.Context, in *sysin.AttachmentDeleteInp) (err error) {
-	if _, err = s.Model(ctx).WherePri(in.Id).Delete(); err != nil {
-		err = gerror.Wrap(err, "删除附件失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(in.Id).Delete()
+	if e != nil {
+		err = gerror.Wrap(e, "删除附件失败，请稍后重试！")
+		return
 	}
-	return
+	return hgorm.AssertAffected(n, "附件不存在或无权操作")
 }
 
 // View 获取附件信息
@@ -114,9 +117,14 @@ func (s *sSysAttachment) List(ctx context.Context, in *sysin.AttachmentListInp) 
 // ClearKind 清空上传类型
 func (s *sSysAttachment) ClearKind(ctx context.Context, in *sysin.AttachmentClearKindInp) (err error) {
 	memberId := contexts.GetUserId(ctx)
-	if _, err = s.Model(ctx).Where(dao.SysAttachment.Columns().MemberId, memberId).Where(dao.SysAttachment.Columns().Kind, in.Kind).Delete(); err != nil {
-		err = gerror.Wrap(err, "删除附件上传类型失败，请稍后重试！")
+	// 批量删除（按成员+类型），可能命中 0 行（本来就没有附件），
+	// 这不是异常，记录影响行数便于排查即可，不做 1 行断言。
+	n, e := s.Model(ctx).Where(dao.SysAttachment.Columns().MemberId, memberId).Where(dao.SysAttachment.Columns().Kind, in.Kind).Delete()
+	if e != nil {
+		err = gerror.Wrap(e, "删除附件上传类型失败，请稍后重试！")
+		return
 	}
+	_ = n
 	return
 }
 

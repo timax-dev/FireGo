@@ -279,14 +279,22 @@ func (s *sSysTenant) AcceptInvitation(ctx context.Context, in *sysin.AcceptInvit
 			accUpdate[aCols.PasswordHash] = gmd5.MustEncryptString(in.Password + salt)
 			accUpdate[aCols.AuthVersion] = acc.AuthVersion + 1
 		}
-		if _, err = tx.Model(dao.AdminAccount.Table()).Safe().Ctx(ctx).WherePri(acc.Id).Data(accUpdate).Update(); err != nil {
-			return gerror.Wrap(err, "激活账号失败")
+		n, e := tx.Model(dao.AdminAccount.Table()).Safe().Ctx(ctx).WherePri(acc.Id).Data(accUpdate).Update()
+		if e != nil {
+			return gerror.Wrap(e, "激活账号失败")
+		}
+		if aff, _ := n.RowsAffected(); aff != 1 {
+			return gerror.New("账号状态已改变，激活失败")
 		}
 
 		// 4. 激活成员关系
-		if _, err = tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).WherePri(mb.Id).
-			Data(g.Map{mCols.Status: consts.StatusEnabled}).Update(); err != nil {
-			return gerror.Wrap(err, "激活成员关系失败")
+		n2, e2 := tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).WherePri(mb.Id).
+			Data(g.Map{mCols.Status: consts.StatusEnabled}).Update()
+		if e2 != nil {
+			return gerror.Wrap(e2, "激活成员关系失败")
+		}
+		if aff, _ := n2.RowsAffected(); aff != 1 {
+			return gerror.New("成员关系状态已改变，激活失败")
 		}
 
 		// 5. 邀请 pending → accepted（状态条件更新）

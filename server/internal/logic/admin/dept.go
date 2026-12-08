@@ -126,9 +126,12 @@ func (s *sAdminDept) Edit(ctx context.Context, in *adminin.DeptEditInp) (err err
 		}
 		// 修改
 		if in.Id > 0 {
-			if _, err = s.Model(ctx).WherePri(in.Id).Data(in).Update(); err != nil {
-				err = gerror.Wrap(err, "修改部门管理失败，请稍后重试！")
+			n, e := s.Model(ctx).WherePri(in.Id).Data(in).Update()
+			if e != nil {
+				err = gerror.Wrap(e, "修改部门管理失败，请稍后重试！")
+				return
 			}
+			err = hgorm.AssertAffected(n, "部门不存在或无权操作")
 			return
 		}
 

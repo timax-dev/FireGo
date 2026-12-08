@@ -196,6 +196,8 @@ func (s *sAdminRole) UpdatePermissions(ctx context.Context, in *adminin.UpdatePe
 			}
 		}
 
+		// 关联行批量删除：0 行合法（该角色本就没有授权），不做 1 行断言。
+		// 越权由上方 VerifyRoleId / verifyRoleScope 拦截，role_id 必属本租户。
 		if _, err = dao.AdminRoleMenu.Ctx(ctx).Where("role_id", in.RoleId).Delete(); err != nil {
 			err = gerror.Wrap(err, consts.ErrorORM)
 			return
@@ -321,6 +323,8 @@ func (s *sAdminRole) updateRoleChildrenTree(ctx context.Context, _id int64, _lev
 		child.Level = _level + 1
 		child.Tree = tree.GenLabel(_tree, child.Pid)
 
+		// 子级角色关系树逐个维护：child.Id 来自刚查出的列表，行应存在；
+		// 并发删除子级时 0 行不视为错误。
 		if _, err = s.Model(ctx).Where("id", child.Id).Data("level", child.Level, "tree", child.Tree).Update(); err != nil {
 			return
 		}
@@ -372,6 +376,7 @@ func (s *sAdminRole) Delete(ctx context.Context, in *adminin.RoleDeleteInp) (err
 	}
 
 	err = dao.AdminRole.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		// 关联行批量删除：0 行合法；主表删除在下文用 AssertAffected 兜底。
 		if _, err = dao.AdminRoleMenu.Ctx(ctx).Where(dao.AdminRoleMenu.Columns().RoleId, in.Id).Delete(); err != nil {
 			return gerror.Wrap(err, consts.ErrorORM)
 		}

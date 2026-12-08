@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/model/input/form"
 	"hotgo/internal/model/input/payin"
@@ -105,8 +106,11 @@ func (s *sPay) Export(ctx context.Context, in payin.PayListInp) (err error) {
 func (s *sPay) Edit(ctx context.Context, in payin.PayEditInp) (err error) {
 	// 修改
 	if in.Id > 0 {
-		_, err = s.Model(ctx).Where(dao.PayLog.Columns().Id, in.Id).Data(in).Update()
-		return
+		n, e := s.Model(ctx).Where(dao.PayLog.Columns().Id, in.Id).Data(in).Update()
+		if e != nil {
+			return e
+		}
+		return hgorm.AssertAffected(n, "支付日志不存在或无权操作")
 	}
 
 	// 新增
@@ -116,8 +120,11 @@ func (s *sPay) Edit(ctx context.Context, in payin.PayEditInp) (err error) {
 
 // Delete 删除支付日志
 func (s *sPay) Delete(ctx context.Context, in payin.PayDeleteInp) (err error) {
-	_, err = s.Model(ctx).Where(dao.PayLog.Columns().Id, in.Id).Delete()
-	return
+	n, err := s.Model(ctx).Where(dao.PayLog.Columns().Id, in.Id).Delete()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "支付日志不存在或无权操作")
 }
 
 // View 获取支付日志指定信息

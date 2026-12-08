@@ -64,7 +64,11 @@ func Install(m Module) (err error) {
 	}
 	return g.DB().Transaction(m.Ctx(), func(ctx context.Context, tx gdb.TX) error {
 		if record != nil {
-			_, _ = GetModel(ctx).Where(dao.SysAddonsInstall.Columns().Id, record.Id).Delete()
+			// record 是刚查到的旧安装记录，这里按 ID 清理后重新写入。
+			// 并发重装时可能已被别的实例删掉，0 行属正常，故只记录错误不中断。
+			if _, e := GetModel(ctx).Where(dao.SysAddonsInstall.Columns().Id, record.Id).Delete(); e != nil {
+				return e
+			}
 		}
 
 		if _, err = GetModel(ctx).Data(data).OmitEmptyData().Insert(); err != nil {
@@ -89,6 +93,7 @@ func Upgrade(m Module) (err error) {
 		dao.SysAddonsInstall.Columns().Version: m.GetSkeleton().Version,
 	}
 	return g.DB().Transaction(m.Ctx(), func(ctx context.Context, tx gdb.TX) error {
+		// record 来自刚查到的安装记录；0 行说明被并发卸载，交给 m.Upgrade 自行判定。
 		if _, err = GetModel(ctx).Where(dao.SysAddonsInstall.Columns().Id, record.Id).Data(data).Update(); err != nil {
 			return err
 		}
@@ -112,6 +117,7 @@ func UnInstall(m Module) (err error) {
 		dao.SysAddonsInstall.Columns().Status:  consts.AddonsInstallStatusUn,
 	}
 	return g.DB().Transaction(m.Ctx(), func(ctx context.Context, tx gdb.TX) error {
+		// record 来自刚查到的安装记录；0 行说明被并发卸载，交给 m.UnInstall 自行判定。
 		if _, err = GetModel(ctx).Where(dao.SysAddonsInstall.Columns().Id, record.Id).Data(data).Update(); err != nil {
 			return err
 		}

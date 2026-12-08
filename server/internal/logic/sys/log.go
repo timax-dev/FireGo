@@ -356,8 +356,11 @@ func (s *sSysLog) View(ctx context.Context, in *sysin.LogViewInp) (res *sysin.Lo
 
 // Delete 删除请求日志
 func (s *sSysLog) Delete(ctx context.Context, in *sysin.LogDeleteInp) (err error) {
-	_, err = s.Model(ctx).WherePri(in.Id).Delete()
-	return
+	n, err := s.Model(ctx).WherePri(in.Id).Delete()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "日志不存在或无权操作")
 }
 
 // List 请求日志列表

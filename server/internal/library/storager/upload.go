@@ -265,7 +265,11 @@ func HasFile(ctx context.Context, md5 string) (res *entity.SysAttachment, err er
 			dao.SysAttachment.Columns().Status:    consts.StatusEnabled,
 			dao.SysAttachment.Columns().UpdatedAt: gtime.Now(),
 		}
-		_, _ = GetModel(ctx).WherePri(res.Id).Data(update).Update()
+		// 这里是「同一文件二次上传，刷新最后上传时间」，目标行刚由 res.Id 查出必然存在。
+		// 不套 1 行断言（语义上不是按用户提交的 ID 定位），但不再静默丢弃错误。
+		if _, e := GetModel(ctx).WherePri(res.Id).Data(update).Update(); e != nil {
+			g.Log().Warningf(ctx, "刷新附件更新时间失败 id:%v err:%+v", res.Id, e)
+		}
 	}
 	return
 }

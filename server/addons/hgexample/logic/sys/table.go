@@ -144,10 +144,12 @@ func (s *sSysTable) Edit(ctx context.Context, in *sysin.TableEditInp) (err error
 	// 修改
 	if in.Id > 0 {
 		in.UpdatedBy = contexts.GetUserId(ctx)
-		if _, err = s.Model(ctx).WherePri(in.Id).Data(in).Update(); err != nil {
-			err = gerror.Wrap(err, "修改表格失败，请稍后重试！")
+		n, e := s.Model(ctx).WherePri(in.Id).Data(in).Update()
+		if e != nil {
+			err = gerror.Wrap(e, "修改表格失败，请稍后重试！")
 			return
 		}
+		err = hgorm.AssertAffected(n, "数据不存在或无权操作")
 		return
 	}
 
@@ -162,11 +164,12 @@ func (s *sSysTable) Edit(ctx context.Context, in *sysin.TableEditInp) (err error
 
 // Delete 删除
 func (s *sSysTable) Delete(ctx context.Context, in *sysin.TableDeleteInp) (err error) {
-	if _, err = s.Model(ctx).WherePri(in.Id).Delete(); err != nil {
-		err = gerror.Wrap(err, "删除表格失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(in.Id).Delete()
+	if e != nil {
+		err = gerror.Wrap(e, "删除表格失败，请稍后重试！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "数据不存在或无权操作")
 }
 
 // Status 更新状态
@@ -176,11 +179,12 @@ func (s *sSysTable) Status(ctx context.Context, in *sysin.TableStatusInp) (err e
 		dao.AddonHgexampleTable.Columns().UpdatedBy: contexts.GetUserId(ctx),
 	}
 
-	if _, err = s.Model(ctx).WherePri(in.Id).Data(update).Update(); err != nil {
-		err = gerror.Wrap(err, "更新表格状态失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(in.Id).Data(update).Update()
+	if e != nil {
+		err = gerror.Wrap(e, "更新表格状态失败，请稍后重试！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "数据不存在或无权操作")
 }
 
 // Switch 更新开关状态
@@ -200,11 +204,12 @@ func (s *sSysTable) Switch(ctx context.Context, in *sysin.TableSwitchInp) (err e
 		dao.AddonHgexampleTable.Columns().UpdatedBy: contexts.GetUserId(ctx),
 	}
 
-	if _, err = s.Model(ctx).Where(dao.AddonHgexampleTable.Columns().Id, in.Id).Data(update).Update(); err != nil {
-		err = gerror.Wrap(err, "更新表格开关失败，请稍后重试！")
+	n, e := s.Model(ctx).Where(dao.AddonHgexampleTable.Columns().Id, in.Id).Data(update).Update()
+	if e != nil {
+		err = gerror.Wrap(e, "更新表格开关失败，请稍后重试！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "数据不存在或无权操作")
 }
 
 // MaxSort 最大排序

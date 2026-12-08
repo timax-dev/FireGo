@@ -9,6 +9,7 @@ package sys
 import (
 	"context"
 	"hotgo/internal/dao"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/form"
@@ -108,11 +109,12 @@ func (s *sSysTestCategory) Edit(ctx context.Context, in *sysin.TestCategoryEditI
 // Delete 删除测试分类
 func (s *sSysTestCategory) Delete(ctx context.Context, in *sysin.TestCategoryDeleteInp) (err error) {
 
-	if _, err = s.Model(ctx).WherePri(in.Id).Unscoped().Delete(); err != nil {
-		err = gerror.Wrap(err, "删除测试分类失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(in.Id).Unscoped().Delete()
+	if e != nil {
+		err = gerror.Wrap(e, "删除测试分类失败，请稍后重试！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "数据不存在或无权操作")
 }
 
 // MaxSort 获取测试分类最大排序

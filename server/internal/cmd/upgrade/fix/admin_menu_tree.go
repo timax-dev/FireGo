@@ -41,6 +41,8 @@ func UpdateAdminMenuTree(ctx context.Context) {
 		if v.Level == update["level"] && v.Tree == update["tree"] {
 			continue
 		}
+		// 升级工具：v.Id 来自全表扫描结果，逐行修复关系树；
+		// 0 行不视为错误（行可能被并发删除），失败即 Fatal 中断升级。
 		if _, err = dao.AdminMenu.Ctx(ctx).WherePri(v.Id).Data(genUpdateData(v)).Update(); err != nil {
 			g.Log().Fatal(ctx, err)
 		}

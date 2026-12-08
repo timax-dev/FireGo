@@ -140,7 +140,16 @@ func updateChildrenTree(ctx context.Context, dao daoInstance, pid int64, pLevel 
 			"level": newLevel,
 			"tree":  newTree,
 		}
-		_, err = dao.Ctx(ctx).WhereIn("id", updateIds).Data(update).Update()
+		// 批量维护子级关系树：影响行数应等于 updateIds 数量，
+		// 少了说明有子级在校验后被并发删除，幂等场景不报错但记录差异。
+		n, e := dao.Ctx(ctx).WhereIn("id", updateIds).Data(update).Update()
+		if e != nil {
+			err = e
+			return
+		}
+		if aff, _ := n.RowsAffected(); aff != int64(len(updateIds)) {
+			g.Log().Debugf(ctx, "AutoUpdateTree 子级关系树更新行数不一致 want:%v got:%v", len(updateIds), aff)
+		}
 	}
 	return
 }

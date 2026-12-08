@@ -138,9 +138,12 @@ func (s *sSysServeLicense) Edit(ctx context.Context, in *sysin.ServeLicenseEditI
 	}
 	// 修改
 	if in.Id > 0 {
-		if _, err = s.Model(ctx).Fields(sysin.ServeLicenseUpdateFields{}).WherePri(in.Id).Data(in).Update(); err != nil {
-			err = gerror.Wrap(err, "修改服务许可证失败，请稍后重试！")
+		n, e := s.Model(ctx).Fields(sysin.ServeLicenseUpdateFields{}).WherePri(in.Id).Data(in).Update()
+		if e != nil {
+			err = gerror.Wrap(e, "修改服务许可证失败，请稍后重试！")
+			return
 		}
+		err = hgorm.AssertAffected(n, "服务许可证不存在或已被删除")
 		return
 	}
 
@@ -156,11 +159,12 @@ func (s *sSysServeLicense) Delete(ctx context.Context, in *sysin.ServeLicenseDel
 	if err = hgorm.RequirePlatformIdentity(ctx, "服务许可证"); err != nil {
 		return
 	}
-	if _, err = s.Model(ctx).WherePri(in.Id).Delete(); err != nil {
-		err = gerror.Wrap(err, "删除服务许可证失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(in.Id).Delete()
+	if e != nil {
+		err = gerror.Wrap(e, "删除服务许可证失败，请稍后重试！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "服务许可证不存在或已被删除")
 }
 
 // View 获取服务许可证指定信息
@@ -181,11 +185,12 @@ func (s *sSysServeLicense) Status(ctx context.Context, in *sysin.ServeLicenseSta
 		dao.SysServeLicense.Columns().Status: in.Status,
 	}
 
-	if _, err = s.Model(ctx).WherePri(in.Id).Data(update).Update(); err != nil {
-		err = gerror.Wrap(err, "更新服务许可证状态失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(in.Id).Data(update).Update()
+	if e != nil {
+		err = gerror.Wrap(e, "更新服务许可证状态失败，请稍后重试！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "服务许可证不存在或已被删除")
 }
 
 // AssignRouter 分配服务许可证路由
@@ -197,9 +202,10 @@ func (s *sSysServeLicense) AssignRouter(ctx context.Context, in *sysin.ServeLice
 		dao.SysServeLicense.Columns().Routes: in.Routes,
 	}
 
-	if _, err = s.Model(ctx).WherePri(in.Id).Data(update).Update(); err != nil {
-		err = gerror.Wrap(err, "分配服务许可证路由失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(in.Id).Data(update).Update()
+	if e != nil {
+		err = gerror.Wrap(e, "分配服务许可证路由失败，请稍后重试！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "服务许可证不存在或已被删除")
 }

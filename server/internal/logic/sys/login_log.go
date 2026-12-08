@@ -125,8 +125,11 @@ func (s *sSysLoginLog) Export(ctx context.Context, in *sysin.LoginLogListInp) (e
 
 // Delete 删除登录日志
 func (s *sSysLoginLog) Delete(ctx context.Context, in *sysin.LoginLogDeleteInp) (err error) {
-	_, err = s.Model(ctx).WherePri(in.Id).Delete()
-	return
+	n, err := s.Model(ctx).WherePri(in.Id).Delete()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "登录日志不存在或无权操作")
 }
 
 // Push 推送登录日志

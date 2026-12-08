@@ -44,6 +44,7 @@ func (s *sAdminMemberPost) UpdatePostIds(ctx context.Context, memberId int64, po
 		return gerror.New("成员不存在，无法维护岗位归属")
 	}
 
+	// 岗位关联表按成员批量清理：0 行合法（该成员原本没有岗位）。
 	if _, err = s.Model(ctx).Where(dao.AdminMemberPost.Columns().MemberId, memberId).Delete(); err != nil {
 		err = gerror.Wrap(err, "清理用户旧岗位数据失败，请稍后重试！")
 		return

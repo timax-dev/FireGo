@@ -12,6 +12,7 @@ import (
 	"hotgo/internal/dao"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/ems"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/library/location"
 	"hotgo/internal/model"
@@ -51,8 +52,11 @@ func (s *sSysEmsLog) Model(ctx context.Context, option ...*handler.Option) *gdb.
 
 // Delete 删除
 func (s *sSysEmsLog) Delete(ctx context.Context, in *sysin.EmsLogDeleteInp) (err error) {
-	_, err = s.Model(ctx).Where("id", in.Id).Delete()
-	return
+	n, err := s.Model(ctx).Where("id", in.Id).Delete()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "邮件记录不存在或无权操作")
 }
 
 // Edit 修改/新增
@@ -64,8 +68,11 @@ func (s *sSysEmsLog) Edit(ctx context.Context, in *sysin.EmsLogEditInp) (err err
 
 	// 修改
 	if in.Id > 0 {
-		_, err = s.Model(ctx).Where("id", in.Id).Data(in).Update()
-		return
+		n, e := s.Model(ctx).Where("id", in.Id).Data(in).Update()
+		if e != nil {
+			return e
+		}
+		return hgorm.AssertAffected(n, "邮件记录不存在或无权操作")
 	}
 
 	// 新增
@@ -91,8 +98,11 @@ func (s *sSysEmsLog) Status(ctx context.Context, in *sysin.EmsLogStatusInp) (err
 	}
 
 	// 修改
-	_, err = s.Model(ctx).Where("id", in.Id).Data("status", in.Status).Update()
-	return
+	n, err := s.Model(ctx).Where("id", in.Id).Data("status", in.Status).Update()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "邮件记录不存在或无权操作")
 }
 
 // View 获取指定字典类型信息
@@ -294,8 +304,12 @@ func (s *sSysEmsLog) newView(ctx context.Context, in *sysin.SendEmsInp, config *
 			switch user.App {
 			// 后台用户
 			case consts.AppAdmin:
-				_, err = dao.AdminMember.Ctx(ctx).Where(dao.AdminMember.Columns().Id, user.Id).Data(g.Map{dao.AdminMember.Columns().PasswordResetToken: resetToken}).Update()
-				if err != nil {
+				n, e := dao.AdminMember.Ctx(ctx).Where(dao.AdminMember.Columns().Id, user.Id).Data(g.Map{dao.AdminMember.Columns().PasswordResetToken: resetToken}).Update()
+				if e != nil {
+					err = e
+					return
+				}
+				if err = hgorm.AssertAffected(n, "账号不存在或已被删除"); err != nil {
 					return
 				}
 				passwordResetLink = fmt.Sprintf("%s/admin/passwordReset?token=%s", basic.Domain, resetToken)

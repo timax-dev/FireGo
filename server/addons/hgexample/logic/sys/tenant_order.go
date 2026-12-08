@@ -12,6 +12,7 @@ import (
 	"hotgo/addons/hgexample/model/input/sysin"
 	"hotgo/addons/hgexample/service"
 	"hotgo/internal/dao"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/model/input/form"
 	"hotgo/utility/convert"
@@ -151,11 +152,12 @@ func (s *sSysTenantOrder) Edit(ctx context.Context, in *sysin.TenantOrderEditInp
 
 // Delete 删除多租户功能演示
 func (s *sSysTenantOrder) Delete(ctx context.Context, in *sysin.TenantOrderDeleteInp) (err error) {
-	if _, err = s.Model(ctx).WherePri(in.Id).Delete(); err != nil {
-		err = gerror.Wrap(err, "删除多租户功能演示失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(in.Id).Delete()
+	if e != nil {
+		err = gerror.Wrap(e, "删除多租户功能演示失败，请稍后重试！")
 		return
 	}
-	return
+	return hgorm.AssertAffected(n, "数据不存在或无权操作")
 }
 
 // View 获取多租户功能演示指定信息

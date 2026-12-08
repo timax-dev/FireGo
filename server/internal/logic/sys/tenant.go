@@ -203,7 +203,11 @@ func (s *sSysTenant) Edit(ctx context.Context, in *sysin.TenantEditInp) (err err
 
 	// 修改
 	if in.Id > 0 {
-		if _, err = s.Model(ctx).Fields(sysin.TenantUpdateFields{}).WherePri(in.Id).Data(in).Update(); err != nil {
+		n, e := s.Model(ctx).Fields(sysin.TenantUpdateFields{}).WherePri(in.Id).Data(in).Update()
+		if e != nil {
+			return e
+		}
+		if err = hgorm.AssertAffected(n, "租户不存在或已被删除"); err != nil {
 			return
 		}
 		// 状态/到期等变更可能影响可用性，立即失效短时缓存并广播至集群（G-10/G-11）
@@ -258,11 +262,21 @@ func (s *sSysTenant) Delete(ctx context.Context, in *sysin.TenantDeleteInp) (err
 
 	err = dao.SysTenant.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		// 先停用，再软删；两步必须同事务，避免留下「已删但仍启用」的中间态。
-		if _, e := s.Model(ctx).WhereIn(cols.Id, ids).Data(cols.Status, consts.TenantStatusDisabled).Update(); e != nil {
+		// 批量操作：上方已用 Count 校验全部命中，这里再校验实际影响行数，
+		// 防止校验后到写入前被并发删除，导致「部分成功」却返回成功。
+		n1, e := s.Model(ctx).WhereIn(cols.Id, ids).Data(cols.Status, consts.TenantStatusDisabled).Update()
+		if e != nil {
 			return gerror.Wrap(e, "停用租户失败，请稍后重试！")
 		}
-		if _, e := s.Model(ctx).WhereIn(cols.Id, ids).Delete(); e != nil {
+		if aff, _ := n1.RowsAffected(); aff != int64(len(ids)) {
+			return gerror.New("部分租户状态已被改变，请刷新后重试")
+		}
+		n2, e := s.Model(ctx).WhereIn(cols.Id, ids).Delete()
+		if e != nil {
 			return gerror.Wrap(e, "删除租户失败，请稍后重试！")
+		}
+		if aff, _ := n2.RowsAffected(); aff != int64(len(ids)) {
+			return gerror.New("部分租户已被删除，请刷新后重试")
 		}
 		return nil
 	})
@@ -280,7 +294,11 @@ func (s *sSysTenant) Status(ctx context.Context, in *sysin.TenantStatusInp) (err
 	if err = s.assertPlatform(ctx); err != nil {
 		return
 	}
-	if _, err = s.Model(ctx).WherePri(in.Id).Data(dao.SysTenant.Columns().Status, in.Status).Update(); err != nil {
+	n, e := s.Model(ctx).WherePri(in.Id).Data(dao.SysTenant.Columns().Status, in.Status).Update()
+	if e != nil {
+		return e
+	}
+	if err = hgorm.AssertAffected(n, "租户不存在或已被删除"); err != nil {
 		return
 	}
 	// 停用/启用立即生效，不等 TTL（G-10/G-11）
@@ -640,8 +658,12 @@ func (s *sSysTenant) Renew(ctx context.Context, in *sysin.TenantRenewInp) (res *
 	}
 
 	// 显式写 NULL 需绕过 OmitEmptyData，故用 Data 指定列
-	if _, err = s.Model(ctx).WherePri(in.Id).Data(dao.SysTenant.Columns().ExpireAt, in.ExpireAt).Update(); err != nil {
-		return nil, gerror.Wrap(err, "租户续期失败，请稍后重试！")
+	n, e := s.Model(ctx).WherePri(in.Id).Data(dao.SysTenant.Columns().ExpireAt, in.ExpireAt).Update()
+	if e != nil {
+		return nil, gerror.Wrap(e, "租户续期失败，请稍后重试！")
+	}
+	if e = hgorm.AssertAffected(n, "租户不存在或已被删除"); e != nil {
+		return nil, e
 	}
 	// 到期时间变更立即失效缓存，续期/缩短即时生效（G-10/G-11）
 	s.invalidateUsableCache(ctx, in.Id)

@@ -159,7 +159,9 @@ func StartALL(sysCron []*entity.SysCron) (err error) {
 
 		gcron.Start(sn)
 
-		// 执行完毕，单次和多次执行的任务更新状态
+		// 执行完毕，单次和多次执行的任务更新状态。
+		// 说明：cron.Id 来自刚加载的任务，行必然存在；且处于调度器内部，
+		// 0 行不应中断调度，故不套 1 行断言。
 		if cron.Policy == consts.CronPolicyOnce || cron.Policy == consts.CronPolicyTimes {
 			if _, err = dao.SysCron.Ctx(gctx.GetInitCtx()).Where(dao.SysCron.Columns().Id, cron.Id).Data(g.Map{dao.SysCron.Columns().Status: consts.StatusDisable, dao.SysCron.Columns().UpdatedAt: gtime.Now()}).Update(); err != nil {
 				err = gerror.Wrap(err, "定时任务执行失败！")

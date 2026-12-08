@@ -131,10 +131,11 @@ func (s *sSysPackage) Edit(ctx context.Context, in *sysin.PackageEditInp) (err e
 
 	if in.Id > 0 {
 		in.UpdatedBy = contexts.GetUserId(ctx)
-		if _, err = s.Model(ctx).Fields(sysin.PackageUpdateFields{}).WherePri(in.Id).Data(in).Update(); err != nil {
-			return gerror.Wrap(err, "修改套餐失败，请稍后重试！")
+		n, e := s.Model(ctx).Fields(sysin.PackageUpdateFields{}).WherePri(in.Id).Data(in).Update()
+		if e != nil {
+			return gerror.Wrap(e, "修改套餐失败，请稍后重试！")
 		}
-		return
+		return hgorm.AssertAffected(n, "套餐不存在或已被删除")
 	}
 
 	in.CreatedBy = contexts.GetUserId(ctx)

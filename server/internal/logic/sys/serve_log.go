@@ -134,8 +134,11 @@ func (s *sSysServeLog) Export(ctx context.Context, in *sysin.ServeLogListInp) (e
 
 // Delete 删除服务日志
 func (s *sSysServeLog) Delete(ctx context.Context, in *sysin.ServeLogDeleteInp) (err error) {
-	_, err = s.Model(ctx).Where(dao.SysServeLog.Columns().Id, in.Id).Delete()
-	return
+	n, err := s.Model(ctx).Where(dao.SysServeLog.Columns().Id, in.Id).Delete()
+	if err != nil {
+		return err
+	}
+	return hgorm.AssertAffected(n, "服务日志不存在或无权操作")
 }
 
 // View 获取服务日志指定信息
