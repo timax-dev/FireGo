@@ -5,17 +5,18 @@
 > 制定日期：2026-12-08  
 > 适用代码：HotGo v2.0（GoFrame v2 + Vue3），分支 `v2.0`  
 > 数据库口径：**PostgreSQL 为实施与验收库**；MySQL 同步维护脚本，未实跑前不得声称兼容完成  
-> 关联文档：[设计规范](01-design.md) · [安装与部署](02-deployment.md) · [运维手册](03-operations.md) · [C 目标架构](04-global-account-membership.md)
+> 关联文档：[设计规范](01-design.md) · [安装与部署](02-deployment.md) · [运维手册](03-operations.md) · [C 目标架构](04-global-account-membership.md) · [闭环复审](07-closure-audit.md) · [生成器归属域](08-codegen-data-scope.md) · [P8 可执行 Goal](09-p8-goal-executable.md)
 
 ---
 
 ## 0. 一页结论
 
-本 Goal 分两条主线、八个阶段：
+本 Goal 分两条主线、八个阶段 + 一条独立轨道：
 
 1. **先补当前隔离缺口（P0）**：SystemScope、共享表白名单、平台默认范围、只读代管、超管条件、共享缓存、集群可靠收敛、迁移 checksum、WebSocket、自助注册。
 2. **再落 C 架构（P1～P6）**：账号/成员关系分表 → 账号权威认证 → 多成员登录与邀请 → 租户切换与开通 → 成员管理体验 → 收尾清理。
 3. **P7 是上线门禁**：备份、预发演练、监控告警、回滚演练、24h 观察。没有预发/生产环境时只能标记 `DEFERRED`，Goal 不得收口。
+4. **P8 是独立轨道**：代码生成器数据归属域，修复归属列泄漏、补平台守卫、打通 account 域。可并行推进，不改变 P0～P7 的收口口径。
 
 执行原则：**一次只推进一个任务；每阶段必须过门禁；失败即停，不允许用关闭隔离、跳过测试或改已发布迁移来“绕过”。**
 
@@ -45,6 +46,7 @@
 - P5 成员列表/编辑、账号与成员权限边界、成员软删/恢复。
 - P6 停止双写、删除冗余列/索引、文档与回归收尾。
 - P7 预发/生产上线门禁。
+- P8 代码生成器数据归属域（独立轨道）：平台专属登记表收敛、归属列前端隐藏、三域声明、account 域运行时前置与端到端验证。
 
 ### 2.2 Out of Scope
 
@@ -130,6 +132,8 @@ P5 成员管理体验
 P6 收尾
   -> Gate 6：全量回归 + 文档
 P7 上线门禁（需环境）
+P8 代码生成器数据归属域（独立轨道，可并行）
+  -> Gate 8：生成器/ORM 包测试 + 全量回归 + 前端构建
 ```
 
 每阶段门禁未通过，**不得进入下一阶段**；不得以“后续再补”跳过。
@@ -315,6 +319,35 @@ cd ../server && go test ./...   # 至少覆盖多租户相关包
 
 ---
 
+### P8 代码生成器数据归属域（2026-12-09 新增，独立轨道）
+
+> **可执行 Goal 文档：[09-p8-goal-executable.md](09-p8-goal-executable.md)** —— 含逐任务前置阅读、验收断言、测试规范、测试代码安全规范、安全自查清单。本表仅为索引，执行以 09 为准。
+> 设计依据：[08-codegen-data-scope.md](08-codegen-data-scope.md)（含 Q1～Q4 决策与实测证据）。
+> 定位：**独立轨道**，不改变 P0～P7 的 DoD-8 口径，不阻塞 P7-06 的 24h 观察；但 P8 产物不得在 P7 收口前引入回归。
+> 动因：生成器当前只认识租户一个维度，存在四类实测缺陷——归属列泄漏到前端（G1）、不识别 `account_id`（G2）、归属维度不可声明（G3）、平台级模块不产出守卫（G4），叠加「目录级平台专属菜单漏登记」的运行时空洞。
+
+| ID | 任务 | 关键改动 | 依赖 | 验收 | 状态 |
+|---|---|---|---|---|---|
+| P8-01 | 平台专属登记表收敛（A0） | `consts/tenant.go` 合并为 `PlatformOnlyModules`（权限前缀 + 菜单名 + 理由）；新增 `IsPlatformOnlyMenuName`；`resolveOpenMenuIds` 与 `package.go` 改用统一入口，修掉 `package.go:303` 页面级死代码 | 无 | 既有 9 前缀 + `system_tenant` 行为不变；新增页面名匹配用例 | TODO |
+| P8-02 | 归属列七输出面收敛（A） | 归属列改物理列名识别（`tenant_id/merchant_id/user_id/account_id`）；L1 恒隐藏（`State`/`rules`/编辑表单/搜索表单/`ListInp`）+ L2 平台可见（columns/详情/导出）；`created_by` 不列为归属列 | 无 | 生成产物 L1 面无归属列；单测锁定（详见 09 §4） | TODO |
+| P8-03 | 数据归属域声明（B） | `options.dataScope`（platform/tenant/account）+ 推断规则 + `CurdStep` 扩展；platform 域产出 `RequirePlatformIdentity`；account 域经 `handler.Override` 强制 `FilterAuth:false`；登记表缺口 Preview 提示 / Build 拒绝 | P8-01、P8-02 | 三域模板快照通过；未登记 platform 模块 Build 被拒 | TODO |
+| P8-04 | 账号域运行时（C） | R1 账号归属填充（组合进 `TenantHooks`，不得独立 `.Hook`）、R2 `FilterAccount`（ModelHandler）、R3 账号归属表登记、R4 账号级唯一性；`hgorm.AccountScopeSupported()` 能力探测 | 独立计划 | 账号 A/B 隔离用例；伪造 `accountId` 被忽略；`TestNoHookOverride` 通过 | TODO |
+| P8-05 | 端到端（D） | account 域 demo 表全流程生成 + 隔离/一致性用例；接入回归脚本 | P8-03、P8-04 | Gate 8 全绿 | TODO |
+
+**Gate 8：**
+
+```bash
+cd server && go test ./internal/library/hggen/... ./internal/library/hgorm/...
+bash scripts/test-tenant.sh --fresh   # 断言数不得少于 615
+cd ../web && pnpm build
+```
+
+> 顺序建议：**P8-01 与 P8-02 可立即并行合入**（互不依赖，均为缺陷修复，风险低）；P8-03 依赖两者；P8-04 可并行；P8-05 最后。
+> 若在 P7 收口前执行，P8 任一任务失败即停并上报，不得以「生成器改动」为由放宽 Gate 8。
+> 测试代码须遵守 [09-p8-goal-executable.md](09-p8-goal-executable.md) §6 安全规范（禁止连开发库、事务回滚兜底、不向仓库落盘、无真实凭据）。
+
+---
+
 ## 9. 配置与迁移清单
 
 ### 9.1 关键配置
@@ -448,6 +481,13 @@ YYYY-MM-DD_{TASK-ID}_{kr}-{n}.png
 | D6 | 开放多成员阶段 | P3 | P3 前保留成员级唯一索引 |
 | D7 | 集群本地缓存 | 集群 + file 直接拒绝启动 | 避免跨节点登录态不一致 |
 | D8 | 上线环境 | 由用户提供 | 无环境则 P7 DEFERRED |
+| D9 | account 域菜单归属 | **平台专属** | 账号级数据属自然人、不属任何租户；授予租户角色等于让租户决定跨租户数据可见性（2026-12-09 已定） |
+| D10 | 平台专属清单维护方式 | **生成器不改常量；Preview 提示 + Build 拒绝** | 自动写 `consts` 会改变全平台授权且需重启才生效；只告警又拦不住漏配（§2.6 事故根因）。由登记表 + fail-closed 兜住 |
+| D11 | 是否独立 `member` 域 | **不独立**，保持三域 platform/tenant/account | `FilterAuth` 按表字段自动触发，`created_by`/`member_id` 已由既有生成逻辑覆盖，独立枚举产物逐字节相同、只会误导维护者 |
+| D12 | account 域与 `FilterAuth` | **强制 `FilterAuth:false`** | `FilterAuth` 用当前成员关系的角色 `DataScope`，会按租户反向污染账号级数据，破坏跨租户一致性 |
+| D13 | 平台超管跨账号只读 | **暂不开放** | 账号级数据（设备/收藏/通知设置）排查价值低；开放需第三种审计口径，待真实运维诉求 |
+
+> D9～D13 的完整论证与证据见 [08-codegen-data-scope.md](08-codegen-data-scope.md) §10；变更任一项须同步该文档与本表。
 
 ### 12.2 主要风险
 
@@ -494,6 +534,7 @@ YYYY-MM-DD_{TASK-ID}_{kr}-{n}.png
 | P5 | 4 | 4 | 0 | PASS（615 断言 + pnpm build） |
 | P6 | 2 | 1 | 0 | Gate6 PASS；P6-01 DEFERRED（已书面确认） |
 | P7 | 6 | 5 | 0 | P7-01～05 DONE（本地 staging 实测）；P7-06 PARTIAL（24h 未满） |
+| P8 | 5 | 0 | 0 | TODO（独立轨道，不阻塞 P7 收口） |
 
 ---
 
