@@ -26,10 +26,23 @@ import (
 // 若只判断 TenantId==0 会把「身份未知」误当平台放行，故必须同时要求身份存在且部门类型为 company。
 // 错误码用 CodeSecurityReason(62)，与 casbin 拒绝口径一致，避免被当成服务器内部错误。
 //
+// 系统内部调用：定时任务、队列消费者等经 TCP RPC 转发的链路没有 HTTP 身份
+// （客户端 ctx 由 gctx.New() 创建，登录身份无法跨进程传递）。这类调用由
+// HTTP 入口先做平台校验，再在客户端侧显式声明 SystemScope 表明「已鉴权的内部调用」。
+// SystemScope 只能由服务端代码创建、HTTP 请求无法携带（见 contexts.SystemScope 约束），
+// 因此不会成为绕过入口鉴权的后门；未声明作用域的无身份调用仍 fail-closed。
+//
 // action 用于错误提示，例如「套餐管理」「定时任务」。
 func RequirePlatformIdentity(ctx context.Context, action string) error {
 	user := contexts.GetUser(ctx)
-	if user == nil || user.TenantId != consts.PlatformTenantId || user.DeptType != consts.DeptTypeCompany {
+	if user == nil {
+		// 无身份：仅当显式声明了系统作用域（服务端内部已鉴权调用）才放行
+		if scope := contexts.GetSystemScope(ctx); scope != nil && scope.Valid() {
+			return nil
+		}
+		return gerror.NewCode(gcode.CodeSecurityReason, action+"仅限平台身份操作")
+	}
+	if user.TenantId != consts.PlatformTenantId || user.DeptType != consts.DeptTypeCompany {
 		return gerror.NewCode(gcode.CodeSecurityReason, action+"仅限平台身份操作")
 	}
 	return nil

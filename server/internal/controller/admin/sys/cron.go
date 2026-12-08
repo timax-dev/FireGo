@@ -10,6 +10,7 @@ import (
 	"github.com/gogf/gf/v2/errors/gerror"
 	"hotgo/api/admin/cron"
 	"hotgo/api/servmsg"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/model/input/sysin"
 	"hotgo/internal/service"
 )
@@ -22,12 +23,20 @@ type cCron struct{}
 
 // Delete 删除
 func (c *cCron) Delete(ctx context.Context, req *cron.DeleteReq) (res *cron.DeleteRes, err error) {
+	// 经 TCP 转发到定时任务客户端执行，客户端上下文没有登录身份，
+	// 故平台身份校验必须在此（HTTP 入口）完成，后续链路只认已授权的内部调用。
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务"); err != nil {
+		return
+	}
 	err = service.TCPServer().CronDelete(ctx, &servmsg.CronDeleteReq{CronDeleteInp: &req.CronDeleteInp})
 	return
 }
 
 // Edit 更新
 func (c *cCron) Edit(ctx context.Context, req *cron.EditReq) (res *cron.EditRes, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务"); err != nil {
+		return
+	}
 	err = service.TCPServer().CronEdit(ctx, &servmsg.CronEditReq{CronEditInp: &req.CronEditInp})
 	return
 }
@@ -69,6 +78,9 @@ func (c *cCron) Status(ctx context.Context, req *cron.StatusReq) (res *cron.Stat
 	if req.Id <= 0 {
 		return nil, gerror.New("定时任务ID不能为空")
 	}
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务"); err != nil {
+		return
+	}
 
 	err = service.TCPServer().CronStatus(ctx, &servmsg.CronStatusReq{CronStatusInp: &req.CronStatusInp})
 	return
@@ -79,6 +91,9 @@ func (c *cCron) OnlineExec(ctx context.Context, req *cron.OnlineExecReq) (res *c
 	if req.Id <= 0 {
 		return nil, gerror.New("定时任务ID不能为空")
 	}
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务"); err != nil {
+		return
+	}
 
 	err = service.TCPServer().CronOnlineExec(ctx, &servmsg.CronOnlineExecReq{OnlineExecInp: &req.OnlineExecInp})
 	return
@@ -88,6 +103,9 @@ func (c *cCron) OnlineExec(ctx context.Context, req *cron.OnlineExecReq) (res *c
 func (c *cCron) DispatchLog(ctx context.Context, req *cron.DispatchLogReq) (res *cron.DispatchLogRes, err error) {
 	if req.Id <= 0 {
 		return nil, gerror.New("定时任务ID不能为空")
+	}
+	if err = hgorm.RequirePlatformIdentity(ctx, "定时任务"); err != nil {
+		return
 	}
 
 	res = new(cron.DispatchLogRes)

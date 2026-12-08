@@ -152,6 +152,31 @@ func TestCronTenantIsolation(t *testing.T) {
 	nAll, errAll := adminMemberCnt(cronCtx)
 	check("C15 全租户作用域下可跨租户批量读", errAll == nil && nAll > 0, fmt.Sprintf("n=%d err=%v", nAll, errAll))
 
+	// ---------------- C16-C19：系统作用域（TCP 转发链路） ----------------
+	//
+	// 背景：编辑/删除/状态/在线执行/调度日志走 HTTP -> TCPServer -> TCP RPC -> 定时任务客户端。
+	// 客户端 ctx 由 gctx.New() 创建，登录身份无法跨进程传递，导致 logic 层
+	// RequirePlatformIdentity 一律 fail-closed（实测 5 个操作全部报「仅限平台身份操作」）。
+	// 修复：入口 controller 做平台校验，客户端侧用 SystemScope 声明「已鉴权的内部调用」。
+	// 以下断言锁定该语义：有作用域放行、无身份无作用域仍拒、租户身份不受影响。
+
+	// C16：无身份 + platform 作用域 → 放行（等价 tcpclient.cronCtx 的行为）
+	rpcCtx := contexts.WithSystemScope(context.Background(), contexts.NewPlatformScope("cron:rpc"))
+	check("C16 无身份+SystemScope 视为已鉴权内部调用", hgorm.RequirePlatformIdentity(rpcCtx, "定时任务") == nil,
+		"platform scope 放行")
+
+	// C17：无身份 + 无作用域 → 仍 fail-closed（不能退化成「无身份即放行」）
+	check("C17 无身份无作用域仍 fail-closed", hgorm.RequirePlatformIdentity(context.Background(), "定时任务") != nil,
+		"无 scope 拒绝")
+
+	// C18：租户身份即使带了作用域也必须被拒（身份优先于作用域）
+	errTenantScope := hgorm.RequirePlatformIdentity(
+		contexts.WithSystemScope(tenantCtx, contexts.NewPlatformScope("cron:rpc")), "定时任务")
+	check("C18 租户身份不被作用域豁免", errTenantScope != nil, fmt.Sprintf("err=%v", errTenantScope))
+
+	// C19：平台身份正常放行（正向对照）
+	check("C19 平台身份放行", hgorm.RequirePlatformIdentity(platCtx, "定时任务") == nil, "")
+
 	_ = hgorm.AssertAffected
 	t.Logf("定时任务隔离：PASS=%d FAIL=%d", pass, fail)
 }
