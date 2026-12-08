@@ -79,14 +79,14 @@ func ownerTestFields() []*sysin.GenCodesColumnListModel {
 	mk := func(name, goName, tsName, goType string, isEdit, isList, isExport, isQuery bool) *sysin.GenCodesColumnListModel {
 		return &sysin.GenCodesColumnListModel{
 			GenCodesColumn: model.GenCodesColumn{
-				Name:   name,
-				GoName: goName,
-				TsName: tsName,
-				GoType: goType,
-				TsType: "number",
-				Dc:     goName,
-				IsEdit: isEdit,
-				IsList: isList,
+				Name:     name,
+				GoName:   goName,
+				TsName:   tsName,
+				GoType:   goType,
+				TsType:   "number",
+				Dc:       goName,
+				IsEdit:   isEdit,
+				IsList:   isList,
 				IsExport: isExport,
 				IsQuery:  isQuery,
 				FormMode: FormModeInputNumber,

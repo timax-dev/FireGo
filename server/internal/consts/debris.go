@@ -29,6 +29,8 @@ const (
 	TenantId   = "tenant_id"   // 租户ID
 	MerchantId = "merchant_id" // 商户ID
 	UserId     = "user_id"     // 用户ID
+	// AccountId 全局账号ID（P8 账号归属域）。跨租户跟随自然人，不随租户切换变化。
+	AccountId = "account_id"
 )
 
 const (

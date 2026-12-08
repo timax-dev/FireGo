@@ -90,11 +90,11 @@ type Surface string
 
 const (
 	// L1 提交类：可被前端提交或误导查询，必须恒不出现。
-	SurfaceState      Surface = "state"       // model.ts 的 State 类
-	SurfaceRules      Surface = "rules"       // model.ts 的表单校验规则
-	SurfaceEditForm   Surface = "editForm"    // edit.vue 表单
-	SurfaceSearchForm Surface = "searchForm"  // model.ts 的 schemas 搜索项
-	SurfaceListInp    Surface = "listInp"     // 后端 ListInp 查询入参
+	SurfaceState      Surface = "state"      // model.ts 的 State 类
+	SurfaceRules      Surface = "rules"      // model.ts 的表单校验规则
+	SurfaceEditForm   Surface = "editForm"   // edit.vue 表单
+	SurfaceSearchForm Surface = "searchForm" // model.ts 的 schemas 搜索项
+	SurfaceListInp    Surface = "listInp"    // 后端 ListInp 查询入参
 
 	// L2 展示类：默认隐藏，可由平台身份显式开启。
 	SurfaceListColumns Surface = "listColumns" // 表格列

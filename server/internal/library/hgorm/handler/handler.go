@@ -101,7 +101,12 @@ func Model(m *gdb.Model, opt ...*Option) *gdb.Model {
 	if option.ForceCache {
 		m = m.Handler(ForceCache)
 	}
-	if !option.SkipFilterTenant {
+	// 归属域二选一：账号域按 account_id 隔离，租户域按 tenant_id 隔离。
+	// 两者语义不同（账号跨租户、租户随成员关系切换），叠加会把账号级数据
+	// 裁到当前租户，破坏跨租户一致性，故 AccountOwned 时不再挂 FilterTenant。
+	if option.AccountOwned {
+		m = m.Handler(FilterAccount)
+	} else if !option.SkipFilterTenant {
 		if option.CrossTenant {
 			m = m.Handler(FilterTenantPlatformCross)
 		} else {

@@ -39,7 +39,7 @@ docs/multi-tenant/
 - 方案：共享库 + `tenant_id` 行级隔离（方案 A）。
 - **C 架构进度（2026-12-08）**：P0 隔离加固、P1 账号/成员模型（可回滚）、P2 账号权威登录/Token 版本/权限拆分、P3 多成员/邀请状态机/不可逆守卫、P4 登录切换/两阶段开通/前端选择、P5 成员 Join/软删恢复/我的租户 **均已完成并通过 Gate 0–5**；默认 `authMembership.model=account`。P6-01 停止双写为破坏性变更 DEFERRED（需稳定发布周期+备份，已备 `.disabled` 迁移）；P6-01 停双写为破坏性变更 DEFERRED（已书面确认）。**P7 已用本地 staging（Docker PG18+Redis7，独立 :8090，isCluster+redis）真实执行**：P7-01 备份/P7-02 迁移演练/P7-03 告警规则/P7-04 smoke(10/10)/P7-05 回滚演练(含 P3 不可逆守卫、Redis 重连) 均 DONE，证据见 `evidence/p7/`；P7-06 24h 观察为 PARTIAL（时间不可压缩，需满 24h 回填）。按 §4 DoD-8，P7-06 满 24h 后 Goal 方可收口，当前 **IN_PROGRESS**。详见 `evidence/2026-12-08_P*_summary.md`。
 - 部署库：PostgreSQL；MySQL 脚本同步维护但未实跑全新安装。
-- **P8 代码生成器归属域（2026-12-09 立项，TODO）**：生成器引入 platform/tenant/account 三域声明；已定 D9～D13（account 菜单平台专属、登记表 fail-closed 而非自动写常量、不独立 member 域、account 域强制关闭 FilterAuth、暂不开放跨账号只读）。设计见 [08-codegen-data-scope.md](08-codegen-data-scope.md)，可执行任务见 [09-p8-goal-executable.md](09-p8-goal-executable.md)，索引见 [05-goal-plan.md](05-goal-plan.md) §8 P8。
+- **P8 代码生成器归属域（2026-12-09，P8-01～P8-05 全部 DONE）**：生成器已支持 platform/tenant/account 三域声明；D9～D13 全部落地；运行时 R1～R4（写入填充/读取隔离/表登记/账号内唯一性）已交付，`AccountScopeSupported()` 返回 true。设计见 [08-codegen-data-scope.md](08-codegen-data-scope.md)，执行记录见 [09-p8-goal-executable.md](09-p8-goal-executable.md)。
 - 自动化回归：**615 项断言全绿**（`bash scripts/test-tenant.sh --fresh`，含 P0–P6 新增用例）。
 - 租户隔离、平台守卫、全局唯一账号、代管读视图、跨租户审计、租户统计、链路租户属性、集群缓存/权限广播已有实现与历史验证。
 - **2026-12-07 复审结论**：现有 468 项断言证明已覆盖用例通过，不代表全部隔离边界闭环。无身份/平台隐式跨租户、无 `tenant_id` 表自动共享、代管写入未统一拦截、超管角色缺少平台租户条件等仍需按 MT-01 §7 加固。

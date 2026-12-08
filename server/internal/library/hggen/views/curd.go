@@ -119,10 +119,10 @@ type CurdOptions struct {
 	PresetStep    *PresetStep        `json:"presetStep"`
 	// DataScope 数据归属域声明：platform|tenant|account。
 	// 空值按表结构自动推断（见 initDataScope）。合法值见 DataScope 常量。
-	DataScope string `json:"dataScope"`
-	Step          *CurdStep          // 转换后的流程控制条件
-	DictOps       CurdOptionsDict    // 字典选项
-	dictMap       g.Map              // 字典选项 -> 字段映射关系
+	DataScope string          `json:"dataScope"`
+	Step      *CurdStep       // 转换后的流程控制条件
+	DictOps   CurdOptionsDict // 字典选项
+	dictMap   g.Map           // 字典选项 -> 字段映射关系
 }
 
 type FuncDict struct {
@@ -186,6 +186,13 @@ func (l *gCurd) initInput(ctx context.Context, in *CurdPreviewInput) (err error)
 	// 校验数据归属域与表结构/运行时能力是否自洽（fail-closed）。
 	// 放在字段与步骤初始化之后：推断依赖 masterFields，校验依赖 Step。
 	if err = validateDataScope(in.options.Step.DataScope, in.masterFields); err != nil {
+		return err
+	}
+
+	// 平台归属域 + 生成菜单时，要求本模块已登记到 PlatformOnlyModules。
+	// 未登记则拒绝生成：目录节点权限为空、name 不在登记表，会作为空目录
+	// 泄漏给租户角色（MT-08 §4.6 / §10.2）。
+	if err = validatePlatformMenuRegistry(ctx, in); err != nil {
 		return err
 	}
 
@@ -917,7 +924,7 @@ func (l *gCurd) generateSqlContent(ctx context.Context, in *CurdPreviewInput) (e
 			"menuTable":     config.Prefix + "admin_menu",
 			"mainComponent": "LAYOUT",
 		}
-		genFile     = new(sysin.GenFile)
+		genFile      = new(sysin.GenFile)
 		templateName = "source.sql.template"
 	)
 

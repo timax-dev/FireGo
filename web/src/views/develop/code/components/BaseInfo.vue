@@ -214,6 +214,32 @@
             </n-col>
 
             <n-col
+              :span="24"
+              v-show="formValue.genType >= 10 && formValue.genType < 20"
+            >
+              <n-form-item label="数据归属域" path="dataScope">
+                <n-radio-group v-model:value="formValue.options.dataScope">
+                  <n-space item-style="display: flex;">
+                    <n-radio value="platform" label="平台（平台统一维护，仅平台身份可读写）" />
+                    <n-radio value="tenant" label="租户（按 tenant_id 隔离）" />
+                    <n-radio value="account" label="账号（跨租户跟随自然人）" />
+                  </n-space>
+                </n-radio-group>
+                <n-popover trigger="hover">
+                  <template #trigger>
+                    <n-icon size="15" class="tips-help-icon" color="#2d8cf0">
+                      <QuestionCircleOutlined />
+                    </n-icon>
+                  </template>
+                  <span>
+                    留空按表结构自动推断：含 account_id 且无 tenant_id → 账号；含 tenant_id → 租户；无归属列 → 平台。
+                    平台/账号域生成菜单时须已登记到 consts.PlatformOnlyModules，否则拒绝生成。
+                  </span>
+                </n-popover>
+              </n-form-item>
+            </n-col>
+
+            <n-col
               :span="6"
               style="min-width: 200px"
               v-show="formValue.options?.autoOps?.includes('genMenuPermissions')"

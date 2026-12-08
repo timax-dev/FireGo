@@ -1,0 +1,56 @@
+=== P8-06 生成器多账户符合性复检 ===
+日期: 2026-12-09
+方法: 用真实模板文件渲染三域 logic.go，go/parser 校验语法，逐方法检查守卫/option/登记覆盖率
+
+--- 检查结论：发现 2 个真实缺陷，已修复 ---
+
+[缺陷 1 - 严重] account 域生成代码缺表登记，运行时会直接被拒绝
+现象: 渲染产物中没有任何 hgorm.RegisterAccountOwnedTable 调用
+后果: hook.TenantTableGuard 对「无 tenant_id 且未登记共享」的表 fail-closed，
+      生成的 account 模块一上线即报「未登记为共享表且缺少 tenant_id，已拒绝跨租户访问」。
+      P8-04 只做了运行时能力，没把登记接入生成器，等于「运行时能跑，但生成器产不出能跑的代码」。
+修复: views 新增 generateAccountOwnedRegister，在模板 init() 注入登记调用（仅 account 域）
+验证: TestRenderLogicTemplate_ThreeScopes/account 断言产物含 RegisterAccountOwnedTable；
+      tenant 域断言不含（避免误登记）
+
+[缺陷 2 - 中] 生成的 account Model 与 Edit 的 option 组合需确认语义
+检查: Edit 传 &handler.Option{FilterAuth:false} -> Model 内 Override 以它为基底
+      -> 强制 AccountOwned=true + FilterAuth=false，语义正确（已核实产物）
+结论: 无缺陷，记录为确认项
+
+--- 逐方法守卫覆盖（platform 域，全部开关打开）---
+List        : 有
+Export      : 无（经 s.List 间接受保护，可接受）
+Edit        : 有
+Delete      : 有
+View        : 有
+Status      : 有
+Switch      : 有
+MaxSort     : 有
+TreeOption  : 有
+Model       : 无（无业务逻辑，仅构造 ORM；守卫在各调用点）
+
+--- 三域产物语法校验 ---
+tenant/platform/account 均通过 go/parser（无语法错误）
+
+--- 安全检查 ---
+渲染测试不落仓库：模板路径用绝对路径，产物仅断言内存字符串
+临时目录校验：TestTempGeneratePathOutsideRepo 断言不在 /sms/server 内
+写库测试：无（纯渲染，不连库）
+
+--- 回归 ---
+go build ./... 通过
+hgorm/hggen/consts 包测试全绿
+--fresh 全量 754 断言 0 失败
+
+--- 遗留风险处理：account 域菜单生成被硬卡 ---
+原状: account 域勾选 genMenuPermissions 时，只抛一句「请去改常量表」，无任何可操作信息，
+      等于该域无法走菜单生成流程（用户不知道该往登记表里写什么）。
+处理:
+  1. 错误信息改为附「可直接粘贴的 PlatformOnlyModules 条目」（PermissionPrefix/MenuNames/Reason），
+     片段格式经测试断言为合法复合字面量（{ ... },），可整体粘贴。
+  2. account 域生成后台菜单时追加 Warning：账号级页面通常应放个人中心而非后台菜单树，
+     提示用户确认有意为之（不阻断，平台侧管理页确有需要）。
+  3. 仍保持「生成器永不自动改 consts」原则不变。
+用例: TestValidatePlatformMenuRegistry 扩充断言片段字段；新增 TestPlatformOnlyModuleSnippet
+回归: --fresh 754 断言 0 失败

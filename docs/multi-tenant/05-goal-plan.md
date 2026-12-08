@@ -328,11 +328,11 @@ cd ../server && go test ./...   # 至少覆盖多租户相关包
 
 | ID | 任务 | 关键改动 | 依赖 | 验收 | 状态 |
 |---|---|---|---|---|---|
-| P8-01 | 平台专属登记表收敛（A0） | `consts/tenant.go` 合并为 `PlatformOnlyModules`（权限前缀 + 菜单名 + 理由）；新增 `IsPlatformOnlyMenuName`；`resolveOpenMenuIds` 与 `package.go` 改用统一入口，修掉 `package.go:303` 页面级死代码 | 无 | 既有 9 前缀 + `system_tenant` 行为不变；新增页面名匹配用例 | TODO |
-| P8-02 | 归属列七输出面收敛（A） | 归属列改物理列名识别（`tenant_id/merchant_id/user_id/account_id`）；L1 恒隐藏（`State`/`rules`/编辑表单/搜索表单/`ListInp`）+ L2 平台可见（columns/详情/导出）；`created_by` 不列为归属列 | 无 | 生成产物 L1 面无归属列；单测锁定（详见 09 §4） | TODO |
-| P8-03 | 数据归属域声明（B） | `options.dataScope`（platform/tenant/account）+ 推断规则 + `CurdStep` 扩展；platform 域产出 `RequirePlatformIdentity`；account 域经 `handler.Override` 强制 `FilterAuth:false`；登记表缺口 Preview 提示 / Build 拒绝 | P8-01、P8-02 | 三域模板快照通过；未登记 platform 模块 Build 被拒 | TODO |
-| P8-04 | 账号域运行时（C） | R1 账号归属填充（组合进 `TenantHooks`，不得独立 `.Hook`）、R2 `FilterAccount`（ModelHandler）、R3 账号归属表登记、R4 账号级唯一性；`hgorm.AccountScopeSupported()` 能力探测 | 独立计划 | 账号 A/B 隔离用例；伪造 `accountId` 被忽略；`TestNoHookOverride` 通过 | TODO |
-| P8-05 | 端到端（D） | account 域 demo 表全流程生成 + 隔离/一致性用例；接入回归脚本 | P8-03、P8-04 | Gate 8 全绿 | TODO |
+| P8-01 | 平台专属登记表收敛（A0） | `consts/tenant.go` 合并为 `PlatformOnlyModules`（权限前缀 + 菜单名 + 理由）；新增 `IsPlatformOnlyMenuName`；`resolveOpenMenuIds` 与 `package.go` 改用统一入口，修掉 `package.go:303` 页面级死代码 | 无 | 既有 9 前缀 + `system_tenant` 行为不变；新增页面名匹配用例 | DONE |
+| P8-02 | 归属列七输出面收敛（A） | 归属列改物理列名识别（`tenant_id/merchant_id/user_id/account_id`）；L1 恒隐藏（`State`/`rules`/编辑表单/搜索表单/`ListInp`）+ L2 平台可见（columns/详情/导出）；`created_by` 不列为归属列 | 无 | 生成产物 L1 面无归属列；单测锁定（详见 09 §4） | DONE |
+| P8-03 | 数据归属域声明（B） | `options.dataScope`（platform/tenant/account）+ 推断规则 + `CurdStep` 扩展；platform 域产出 `RequirePlatformIdentity`；account 域经 `handler.Override` 强制 `FilterAuth:false`；登记表缺口 Preview 提示 / Build 拒绝 | P8-01、P8-02 | 三域模板快照通过；未登记 platform 模块 Build 被拒 | DONE |
+| P8-04 | 账号域运行时（C） | R1 账号归属填充（组合进 `TenantHooks`，不得独立 `.Hook`）、R2 `FilterAccount`（ModelHandler）、R3 账号归属表登记、R4 账号级唯一性；`hgorm.AccountScopeSupported()` 能力探测 | 独立计划 | 账号 A/B 隔离用例；伪造 `accountId` 被忽略；`TestNoHookOverride` 通过 | DONE |
+| P8-05 | 端到端（D） | account 域 demo 表全流程生成 + 隔离/一致性用例；接入回归脚本 | P8-03、P8-04 | Gate 8 全绿 | DONE |
 
 **Gate 8：**
 
@@ -534,7 +534,7 @@ YYYY-MM-DD_{TASK-ID}_{kr}-{n}.png
 | P5 | 4 | 4 | 0 | PASS（615 断言 + pnpm build） |
 | P6 | 2 | 1 | 0 | Gate6 PASS；P6-01 DEFERRED（已书面确认） |
 | P7 | 6 | 5 | 0 | P7-01～05 DONE（本地 staging 实测）；P7-06 PARTIAL（24h 未满） |
-| P8 | 5 | 0 | 0 | TODO（独立轨道，不阻塞 P7 收口） |
+| P8 | 5 | 5 | 0 | P8-01～P8-05 DONE（`--fresh` 754 断言） |
 
 ---
 
