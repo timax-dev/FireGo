@@ -116,8 +116,6 @@
       <FormOther moduleKey="register" tag="注册账号" @updateActiveModule="updateActiveModule" />
     </n-space>
 
-    <DemoAccount @login="handleDemoAccountLogin" />
-
     <!-- 多租户账号登录：选择租户（P4-03） -->
     <n-modal
       v-model:show="showTenantSelect"
@@ -161,7 +159,6 @@
   import { SafetyCertificateOutlined, MobileOutlined } from '@vicons/antd';
   import { GetCaptcha } from '@/api/base';
   import { aesEcb } from '@/utils/encrypt';
-  import DemoAccount from './demo-account.vue';
   import FormOther from '../components/form-other.vue';
   import { useSendCode } from '@/hooks/common';
   import { SendSms } from '@/api/system/user';
@@ -265,15 +262,6 @@
     formInline.value.cid = data.cid;
     formInline.value.code = '';
     loadingBar.finish();
-  }
-
-  async function handleDemoAccountLogin(user: { username: string; password: string }) {
-    const params = {
-      username: user.username,
-      password: aesEcb.encrypt(user.password),
-      isLock: true,
-    };
-    await handleLoginResp(userStore.login(params));
   }
 
   const handleMobileSubmit = (e) => {
