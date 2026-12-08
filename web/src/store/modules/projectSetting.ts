@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { store } from '@/store';
 import projectSetting from '@/settings/projectSetting';
+import { animates } from '@/settings/animateSetting';
 import { createStorage } from '@/utils/Storage';
 import { PROJECT_THEME_SETTING } from '@/store/mutation-types';
 import type { IheaderSetting, ImenuSetting, ImultiTabsSetting, IcrumbsSetting } from '/#/config';
@@ -21,27 +22,96 @@ const {
 
 const Storage = createStorage({ storage: localStorage });
 
-// NAV_THEMES 合法导航风格（与 ProjectSetting 面板可选值一致）。
+// 面板可选值白名单。本地存储可能被手改或写入残缺数据，
+// 只接受这些值，避免非法值导致布局塌陷（例如 navMode 未知 → 三个分支都不渲染）。
+const NAV_MODES = ['vertical', 'horizontal', 'horizontal-mix', 'double-column'];
 const NAV_THEMES = ['dark', 'light', 'header-dark'];
+const ANIMATE_TYPES = animates.map((i) => i.value);
 
 /**
- * 读取上次保存的导航风格。
+ * 用户可调的项目外观配置（ProjectSetting 面板里的全部开关）。
  *
- * 深色主题开关会联动 navTheme（浅色内容配暗色顶栏），若只持久化 darkTheme 而不持久化
- * navTheme，刷新后会出现「深色内容 + 浅色侧边栏」的混搭。故两者一并保存。
- * 只接受白名单值，避免本地存储被手改后传入非法样式。
+ * 只持久化这些「用户改过就应记住」的项：
+ *   - isMobile 是运行时探测结果，持久化会让错误的移动端判定一直生效；
+ *   - permissionMode 由构建配置决定，不允许前端覆盖；
+ *   - 各种宽度/背景色属于设计默认值，改它们应走代码而非运行时。
  */
-function readPersistedNavTheme(): string {
-  const saved = Storage.get(PROJECT_THEME_SETTING, null) as { navTheme?: string } | null;
-  if (
-    saved &&
-    typeof saved === 'object' &&
-    typeof saved.navTheme === 'string' &&
-    NAV_THEMES.includes(saved.navTheme)
-  ) {
-    return saved.navTheme;
+interface PersistedProjectSetting {
+  navMode?: string;
+  navTheme?: string;
+  showFooter?: boolean;
+  isPageAnimate?: boolean;
+  pageAnimateType?: string;
+  headerSetting?: { fixed?: boolean; isReload?: boolean };
+  menuSetting?: { mixMenu?: boolean };
+  multiTabsSetting?: { show?: boolean; fixed?: boolean };
+  crumbsSetting?: { show?: boolean; showIcon?: boolean };
+}
+
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
+
+function readPersisted(): PersistedProjectSetting {
+  const raw = Storage.get(PROJECT_THEME_SETTING, null) as PersistedProjectSetting | null;
+  if (!raw || typeof raw !== 'object') {
+    return {};
   }
-  return navTheme;
+  const out: PersistedProjectSetting = {};
+
+  if (typeof raw.navMode === 'string' && NAV_MODES.includes(raw.navMode)) out.navMode = raw.navMode;
+  if (typeof raw.navTheme === 'string' && NAV_THEMES.includes(raw.navTheme))
+    out.navTheme = raw.navTheme;
+  if (isBool(raw.showFooter)) out.showFooter = raw.showFooter;
+  if (isBool(raw.isPageAnimate)) out.isPageAnimate = raw.isPageAnimate;
+  if (typeof raw.pageAnimateType === 'string' && ANIMATE_TYPES.includes(raw.pageAnimateType)) {
+    out.pageAnimateType = raw.pageAnimateType;
+  }
+
+  const h = raw.headerSetting;
+  if (h && typeof h === 'object') {
+    const v: PersistedProjectSetting['headerSetting'] = {};
+    if (isBool(h.fixed)) v.fixed = h.fixed;
+    if (isBool(h.isReload)) v.isReload = h.isReload;
+    if (Object.keys(v).length) out.headerSetting = v;
+  }
+  const m = raw.menuSetting;
+  if (m && typeof m === 'object' && isBool(m.mixMenu)) {
+    out.menuSetting = { mixMenu: m.mixMenu };
+  }
+  const t = raw.multiTabsSetting;
+  if (t && typeof t === 'object') {
+    const v: PersistedProjectSetting['multiTabsSetting'] = {};
+    if (isBool(t.show)) v.show = t.show;
+    if (isBool(t.fixed)) v.fixed = t.fixed;
+    if (Object.keys(v).length) out.multiTabsSetting = v;
+  }
+  const c = raw.crumbsSetting;
+  if (c && typeof c === 'object') {
+    const v: PersistedProjectSetting['crumbsSetting'] = {};
+    if (isBool(c.show)) v.show = c.show;
+    if (isBool(c.showIcon)) v.showIcon = c.showIcon;
+    if (Object.keys(v).length) out.crumbsSetting = v;
+  }
+  return out;
+}
+
+const persisted = readPersisted();
+
+// buildInitialState 以 settings/projectSetting.ts 为基线，用已保存的偏好覆盖。
+// 只做浅层字段合并：嵌套对象按「默认值 + 已存偏好」逐项展开，避免缺字段变成 undefined。
+function buildInitialState(): ProjectSettingState {
+  return {
+    navMode: persisted.navMode ?? navMode,
+    navTheme: persisted.navTheme ?? navTheme,
+    isMobile,
+    headerSetting: { ...headerSetting, ...(persisted.headerSetting ?? {}) },
+    showFooter: persisted.showFooter ?? showFooter,
+    menuSetting: { ...menuSetting, ...(persisted.menuSetting ?? {}) },
+    multiTabsSetting: { ...multiTabsSetting, ...(persisted.multiTabsSetting ?? {}) },
+    crumbsSetting: { ...crumbsSetting, ...(persisted.crumbsSetting ?? {}) },
+    permissionMode,
+    isPageAnimate: persisted.isPageAnimate ?? isPageAnimate,
+    pageAnimateType: persisted.pageAnimateType ?? pageAnimateType,
+  };
 }
 
 interface ProjectSettingState {
@@ -60,19 +130,7 @@ interface ProjectSettingState {
 
 export const useProjectSettingStore = defineStore({
   id: 'app-project-setting',
-  state: (): ProjectSettingState => ({
-    navMode: navMode,
-    navTheme: readPersistedNavTheme(),
-    isMobile,
-    headerSetting,
-    showFooter,
-    menuSetting,
-    multiTabsSetting,
-    crumbsSetting,
-    permissionMode,
-    isPageAnimate,
-    pageAnimateType,
-  }),
+  state: (): ProjectSettingState => buildInitialState(),
   getters: {
     getNavMode(): string {
       return this.navMode;
@@ -102,7 +160,7 @@ export const useProjectSettingStore = defineStore({
       return this.multiTabsSetting;
     },
     getCrumbsSetting(): object {
-      return this.multiTabsSetting;
+      return this.crumbsSetting;
     },
     getPermissionMode(): string {
       return this.permissionMode;
@@ -121,15 +179,14 @@ export const useProjectSettingStore = defineStore({
     setIsMobile(value: boolean): void {
       this.isMobile = value;
     },
-    // 切换导航模式；双栏同时关掉分割菜单和固定顶栏
+    // 切换导航模式；双栏下分割菜单不可用，故一并关闭。
+    // 注意：不改 headerSetting.fixed —— 双栏的「固定顶栏」由 getHeaderSetting getter
+    // 强制为 false，无需（也不应）覆写真实配置，否则切回顶部菜单模式时顶栏会一直不固定。
     setNavMode(mode: string): void {
       this.navMode = mode;
       this.menuSetting.mixMenu = false;
-      if (mode === 'double-column') {
-        this.headerSetting.fixed = false;
-      }
     },
-    // 回填已保存的项目配置，双栏不保留分割菜单和固定顶栏
+    // 回填已保存的项目配置
     setAllSettings(ps: ProjectSettingState): void {
       this.navMode = ps.navMode;
       this.navTheme = ps.navTheme;
@@ -139,7 +196,6 @@ export const useProjectSettingStore = defineStore({
       this.menuSetting = ps.menuSetting;
       if (this.navMode === 'double-column') {
         this.menuSetting.mixMenu = false;
-        this.headerSetting.fixed = false;
       }
       this.multiTabsSetting = ps.multiTabsSetting;
       this.crumbsSetting = ps.crumbsSetting;
@@ -158,10 +214,11 @@ export function useProjectSettingStoreWithOut() {
 let persistenceBound = false;
 
 /**
- * 绑定导航风格本地持久化（main.ts 在 setupStore 之后调用一次）。
+ * 绑定项目外观配置的本地持久化（main.ts 在 setupStore 之后调用一次）。
  *
- * 面板里 navTheme 有多处赋值（深色开关联动、手动选择、横向模式兜底），
- * 集中订阅可避免漏写。
+ * 必须持久化 navMode 等全部面板开关，而不是只存 navTheme：
+ * 用户把导航改成「顶部菜单模式」后刷新会回到默认的双栏模式，原因就是 navMode 从未落盘。
+ * 用 $subscribe 集中订阅，覆盖面板里 navMode / navTheme / 各 n-switch 的所有写入点。
  */
 export function bindProjectThemePersistence() {
   if (persistenceBound) {
@@ -169,7 +226,20 @@ export function bindProjectThemePersistence() {
   }
   persistenceBound = true;
   const s = useProjectSettingStore(store);
-  s.$subscribe((_mutation, state) => {
-    Storage.set(PROJECT_THEME_SETTING, { navTheme: state.navTheme });
-  });
+  const persist = () => {
+    const snapshot: PersistedProjectSetting = {
+      navMode: s.navMode,
+      navTheme: s.navTheme,
+      showFooter: s.showFooter,
+      isPageAnimate: s.isPageAnimate,
+      pageAnimateType: s.pageAnimateType,
+      headerSetting: { fixed: s.headerSetting.fixed, isReload: s.headerSetting.isReload },
+      menuSetting: { mixMenu: s.menuSetting.mixMenu },
+      multiTabsSetting: { show: s.multiTabsSetting.show, fixed: s.multiTabsSetting.fixed },
+      crumbsSetting: { show: s.crumbsSetting.show, showIcon: s.crumbsSetting.showIcon },
+    };
+    Storage.set(PROJECT_THEME_SETTING, snapshot);
+  };
+  persist();
+  s.$subscribe(persist);
 }
