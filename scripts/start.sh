@@ -15,6 +15,7 @@
 # 用法：
 #   bash scripts/start.sh              # 完整构建后启动（推荐首次/前端有改动时）
 #   bash scripts/start.sh --no-web     # 跳过前端构建（只改了 Go 代码）
+#   bash scripts/start.sh --daemon     # 后台常驻（脱离终端，关闭终端不退出）
 #   bash scripts/start.sh --stop       # 停止已在运行的实例
 #   bash scripts/start.sh --status     # 查看运行状态
 #
@@ -30,11 +31,13 @@ PORT="${PORT:-8000}"
 LOG="$SERVER/.temp/hotgo-run.log"
 
 BUILD_WEB=1
+DAEMON=0
 ACTION=start
 
 for arg in "$@"; do
   case "$arg" in
     --no-web) BUILD_WEB=0 ;;
+    --daemon) DAEMON=1 ;;
     --stop)   ACTION=stop ;;
     --status) ACTION=status ;;
     -h|--help) sed -n '2,26p' "${BASH_SOURCE[0]}"; exit 0 ;;
@@ -141,4 +144,17 @@ echo "  停止：bash scripts/start.sh --stop"
 echo
 
 cd "$SERVER"
+if [[ $DAEMON -eq 1 ]]; then
+  # 后台常驻：setsid 让进程脱离当前会话，父 shell 退出不会连带终止。
+  # 直接 nohup ... & 在本环境下会被 shell 退出时的 SIGHUP/SIGTERM 带走。
+  setsid "$BIN" > "$LOG" 2>&1 < /dev/null &
+  sleep 3
+  if [[ -n "$(port_pids)" ]]; then
+    echo "已后台启动：pid=$(port_pids | tr '\n' ' ')"
+    echo "查看状态：bash scripts/start.sh --status"
+    exit 0
+  fi
+  echo "后台启动失败，请查看日志：$LOG" >&2
+  exit 1
+fi
 exec "$BIN"
