@@ -181,44 +181,6 @@ type (
 		// Switch 更新CURD列表开关
 		Switch(ctx context.Context, in *sysin.CurdDemoSwitchInp) (err error)
 	}
-	ISysDemoCategory interface {
-		// Model 测试分类树ORM模型
-		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
-		// List 获取测试分类树列表
-		List(ctx context.Context, in *sysin.DemoCategoryListInp) (list []*sysin.DemoCategoryListModel, totalCount int, err error)
-		// Export 导出测试分类树
-		Export(ctx context.Context, in *sysin.DemoCategoryListInp) (err error)
-		// Edit 修改/新增测试分类树
-		Edit(ctx context.Context, in *sysin.DemoCategoryEditInp) (err error)
-		// Delete 删除测试分类树
-		Delete(ctx context.Context, in *sysin.DemoCategoryDeleteInp) (err error)
-		// MaxSort 获取测试分类树最大排序
-		MaxSort(ctx context.Context, in *sysin.DemoCategoryMaxSortInp) (res *sysin.DemoCategoryMaxSortModel, err error)
-		// View 获取测试分类树指定信息
-		View(ctx context.Context, in *sysin.DemoCategoryViewInp) (res *sysin.DemoCategoryViewModel, err error)
-		// Status 更新测试分类树状态
-		Status(ctx context.Context, in *sysin.DemoCategoryStatusInp) (err error)
-		// TreeOption 获取测试分类树关系树选项
-		TreeOption(ctx context.Context) (nodes []tree.Node, err error)
-	}
-	ISysDemoGoods interface {
-		// Model 测试商品ORM模型
-		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
-		// List 获取测试商品列表
-		List(ctx context.Context, in *sysin.DemoGoodsListInp) (list []*sysin.DemoGoodsListModel, totalCount int, err error)
-		// Export 导出测试商品
-		Export(ctx context.Context, in *sysin.DemoGoodsListInp) (err error)
-		// Edit 修改/新增测试商品
-		Edit(ctx context.Context, in *sysin.DemoGoodsEditInp) (err error)
-		// Delete 删除测试商品
-		Delete(ctx context.Context, in *sysin.DemoGoodsDeleteInp) (err error)
-		// MaxSort 获取测试商品最大排序
-		MaxSort(ctx context.Context, in *sysin.DemoGoodsMaxSortInp) (res *sysin.DemoGoodsMaxSortModel, err error)
-		// View 获取测试商品指定信息
-		View(ctx context.Context, in *sysin.DemoGoodsViewInp) (res *sysin.DemoGoodsViewModel, err error)
-		// Status 更新测试商品状态
-		Status(ctx context.Context, in *sysin.DemoGoodsStatusInp) (err error)
-	}
 	ISysDictData interface {
 		// Model 统一入口，写入自动维护租户归属，读取自动限定本租户。
 		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
@@ -591,8 +553,6 @@ var (
 	localSysCron           ISysCron
 	localSysCronGroup      ISysCronGroup
 	localSysCurdDemo       ISysCurdDemo
-	localSysDemoCategory   ISysDemoCategory
-	localSysDemoGoods      ISysDemoGoods
 	localSysDictData       ISysDictData
 	localSysDictType       ISysDictType
 	localSysEmsLog         ISysEmsLog
@@ -698,27 +658,9 @@ func RegisterSysCurdDemo(i ISysCurdDemo) {
 	localSysCurdDemo = i
 }
 
-func SysDemoCategory() ISysDemoCategory {
-	if localSysDemoCategory == nil {
-		panic("implement not found for interface ISysDemoCategory, forgot register?")
-	}
-	return localSysDemoCategory
-}
 
-func RegisterSysDemoCategory(i ISysDemoCategory) {
-	localSysDemoCategory = i
-}
 
-func SysDemoGoods() ISysDemoGoods {
-	if localSysDemoGoods == nil {
-		panic("implement not found for interface ISysDemoGoods, forgot register?")
-	}
-	return localSysDemoGoods
-}
 
-func RegisterSysDemoGoods(i ISysDemoGoods) {
-	localSysDemoGoods = i
-}
 
 func SysDictData() ISysDictData {
 	if localSysDictData == nil {
