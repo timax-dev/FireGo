@@ -52,6 +52,11 @@ type CurdStep struct {
 	HasRules              bool        // 表单验证规则
 	HasRulesValidator     bool        // 表单验证器
 	HasSearchForm         bool        // 列表搜索
+	SearchFieldCount      int         // 搜索项数量（决定是否生成展开/收起按钮）
+	// ShowAdvancedButton 是否生成搜索区「展开/收起」按钮。
+	// 仅当搜索项多到可能超出一行时才为 true；条件很少时该按钮点了
+	// 没有可见变化，容易被误认为失效，故不生成。
+	ShowAdvancedButton bool
 	HasDict               bool        // 字典
 	HasFuncDict           bool        // 注册方法字典
 	HasQueryMemberSummary bool        // 查询用户摘要

@@ -24,6 +24,16 @@ func (l *gCurd) webIndexTplData(ctx context.Context, in *CurdPreviewInput) (g.Ma
 		actionWidth       int64 = 72
 	)
 
+	// 是否生成搜索区「展开/收起」按钮。
+	//
+	// 判据：搜索项按表单栅格（默认大屏 4 列、一行 collapsedRows=1 行）排布，
+	// 超过一行才需要折叠。条件很少时生成该按钮，点击没有任何可见变化，
+	// 使用者会误以为按钮失效——这类问题应当由生成器避免，而不是改通用组件。
+	// 阈值取 4：与模板里 gridProps cols 的 xl/2xl 列数一致。
+	const oneRowCapacity = 4
+	in.options.Step.ShowAdvancedButton = in.options.Step.SearchFieldCount > oneRowCapacity
+	data["showAdvancedButton"] = in.options.Step.ShowAdvancedButton
+
 	// 添加
 	if in.options.Step.HasAdd {
 		importIcons = append(importIcons, "PlusOutlined")

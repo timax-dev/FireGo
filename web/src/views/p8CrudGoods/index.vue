@@ -159,6 +159,8 @@
   const [register, {}] = useForm({
     gridProps: { cols: '1 s:1 m:2 l:3 xl:4 2xl:4' },
     labelWidth: 80,
+    // 搜索条件不足一行时不生成「展开/收起」按钮：点击不会有任何可见变化。
+    showAdvancedButton: false,
     schemas,
   });
 

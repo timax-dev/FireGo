@@ -67,3 +67,29 @@ go build ./... 通过
     与状态无关的确定性条件（字段数 vs 容量）。
   - 反复“改-构建-看”低效且有缓存干扰；应先确认前端产物是否真的更新
     （比对 index.html 引用的 chunk 名与 dist 实际文件名）。
+
+--- 修正：展开/收起问题应在生成器解决，而非改通用组件 ---
+用户指出：核心任务是修代码生成工具，不应把修复做在 BasicForm.vue。
+已按此纠正：
+
+1) 回退通用组件
+   web/src/components/Form/src/BasicForm.vue 恢复到上游原版
+   （git checkout 62af998 -- ...），不再带着我之前的 needFold 改动。
+
+2) 在生成器内解决
+   BasicForm 本就提供 showAdvancedButton prop（且 watch 到 false 时会
+   自动展开 gridCollapsed）。生成器据此决定是否生成折叠按钮：
+   - CurdStep 新增 SearchFieldCount：generateWebModelFormSchemaEach 中
+     每产出一个搜索项 +1
+   - webIndexTplData 计算 ShowAdvancedButton = SearchFieldCount > 4
+     （4 与模板 gridProps 的 xl/2xl 列数一致）
+   - web.index.vue.template 的 useForm 输出 showAdvancedButton
+
+3) 实测
+   - P8商品（3 个搜索项）：生成 showAdvancedButton: false，页面无折叠按钮，
+     3 个条件直接全展示
+   - 官方 CURD列表（7 个搜索项，不走生成器）：行为不变，收起 3 项
+     可展开到 7 项
+   - 新增 TestShowAdvancedButtonThreshold / TestSearchFieldCountAccumulated
+
+回归：--fresh 754 断言 0 失败
