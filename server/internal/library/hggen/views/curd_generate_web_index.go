@@ -24,15 +24,17 @@ func (l *gCurd) webIndexTplData(ctx context.Context, in *CurdPreviewInput) (g.Ma
 		actionWidth       int64 = 72
 	)
 
-	// 搜索区默认全部展开，不生成「展开/收起」按钮。
+	// 搜索区默认展开，但保留「收起」按钮。
 	//
-	// 原因：生成页会把所有可检索字段默认放进搜索区（见 setDefaultQuery），
-	// 折叠会让使用者一开始只看到一小部分条件，还要多点一次才能看全。
-	// 直接全展开 = 默认提供尽量多的搜索框。
-	// BasicForm 在 showAdvancedButton=false 时会把 gridCollapsed 置 false，
-	// 因此这里固定输出 false 即可，无需改动通用组件。
-	in.options.Step.ShowAdvancedButton = false
-	data["showAdvancedButton"] = false
+	// 生成页会把所有可检索字段默认放进搜索区（见 setDefaultQuery），
+	// 条件较多时如果默认收起，使用者要先点「展开」才能看到全部条件。
+	// 因此固定：
+	//   collapsed=false          → 初始展开，条件一次看全
+	//   showAdvancedButton=true  → 保留「收起/展开」切换入口
+	// 两者配合即「默认展开且可折叠」。
+	in.options.Step.ShowAdvancedButton = true
+	data["showAdvancedButton"] = true
+	data["formCollapsed"] = false
 
 	// 添加
 	if in.options.Step.HasAdd {

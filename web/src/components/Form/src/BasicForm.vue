@@ -339,6 +339,11 @@
 
       onMounted(() => {
         initDefault();
+        // 按 props.collapsed 初始化折叠态（该 prop 此前已声明但未被使用）。
+        // 默认 false = 展开：条件全部可见，同时保留上下角「收起」入口。
+        if (getProps.value.collapsed !== undefined) {
+          gridCollapsed.value = getProps.value.collapsed;
+        }
         emit('register', formActionType);
       });
 
