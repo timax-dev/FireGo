@@ -1,0 +1,29 @@
+[Unit]
+Description=HotGo 后台服务
+Documentation=https://github.com/bufanyun/hotgo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 按实际部署路径修改（脚本会提示当前应为项目根目录）
+WorkingDirectory=__WORKDIR__/server
+# 直接用已编译好的二进制；如需要代码更新请先执行 scripts/start.sh 完成构建
+ExecStart=__WORKDIR__/server/.temp/hotgo-dev
+# 崩溃自动重启：进程异常退出后 3 秒拉起，避免「服务挂了没人管」
+Restart=always
+RestartSec=3
+# 正常停止时给 15 秒优雅退出（关闭 HTTP、cron、队列、WebSocket）
+TimeoutStopSec=15
+KillSignal=SIGTERM
+
+# 日志：同时写 journald 与项目内文件，便于 journalctl 与 grep 双通道排查
+StandardOutput=append:__WORKDIR__/server/.temp/hotgo-run.log
+StandardError=append:__WORKDIR__/server/.temp/hotgo-run.log
+
+# 安全加固：仅保留必要的写权限
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

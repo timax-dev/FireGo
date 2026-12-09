@@ -10,16 +10,25 @@
 #   1. 若 web/src 有改动 → 重新构建前端
 #   2. 把 web/dist 拷到 server/resource/public/admin
 #   3. 重新生成 gres 打包文件 server/internal/packed/packed.go
-#   4. 编译 Go 二进制并前台启动
+#   4. 编译 Go 二进制并**后台常驻**启动
 #
 # 用法：
-#   bash scripts/start.sh              # 完整构建后启动（推荐首次/前端有改动时）
-#   bash scripts/start.sh --no-web     # 跳过前端构建（只改了 Go 代码）
-#   bash scripts/start.sh --daemon     # 后台常驻（脱离终端，关闭终端不退出）
-#   bash scripts/start.sh --stop       # 停止已在运行的实例
-#   bash scripts/start.sh --status     # 查看运行状态
+#   bash scripts/start.sh                # 完整构建 + 后台常驻（默认）
+#   bash scripts/start.sh --no-web       # 跳过前端构建（只改了 Go 代码）
+#   bash scripts/start.sh --fg           # 前台运行（仅调试用，Ctrl+C 停止）
+#   bash scripts/start.sh --stop         # 停止
+#   bash scripts/start.sh --status       # 查看状态
+#   bash scripts/start.sh --install-service  # 生成 systemd unit（需 sudo 安装）
 #
-# 退出：Ctrl+C 即停止。
+# 为什么默认后台：
+#   前台模式下进程与调用它的终端/脚本同属一个进程组，终端关闭、
+#   timeout 到期、脚本退出时都会给整个进程组发 SIGHUP/SIGTERM，
+#   服务随之停止——表现就是「服务又挂了」。默认用 setsid 脱离会话，
+#   服务生命周期与任何 shell 无关。
+#
+# 需要长期稳定运行（跨机器重启）请用 systemd：
+#   sudo cp scripts/hotgo.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now hotgo
 
 set -euo pipefail
 
@@ -31,12 +40,14 @@ PORT="${PORT:-8000}"
 LOG="$SERVER/.temp/hotgo-run.log"
 
 BUILD_WEB=1
-DAEMON=0
+DAEMON=1
 ACTION=start
 
 for arg in "$@"; do
   case "$arg" in
     --no-web) BUILD_WEB=0 ;;
+    --fg|--foreground) DAEMON=0 ;;
+    --install-service) ACTION=install-service ;;
     --daemon) DAEMON=1 ;;
     --stop)   ACTION=stop ;;
     --status) ACTION=status ;;
@@ -51,6 +62,28 @@ port_pids() {
 }
 
 case "$ACTION" in
+  install-service)
+    # 生成 systemd unit：替换占位路径后输出到 stdout，并给出安装步骤。
+    TEMPLATE="$ROOT/scripts/hotgo.service"
+    [[ -f "$TEMPLATE" ]] || { echo "缺少模板：$TEMPLATE" >&2; exit 2; }
+    OUT="/tmp/hotgo.service"
+    sed "s|__WORKDIR__|$ROOT|g" "$TEMPLATE" > "$OUT"
+    echo "已生成：$OUT"
+    echo
+    echo "安装步骤（需 root）："
+    echo "  sudo cp $OUT /etc/systemd/system/hotgo.service"
+    echo "  sudo systemctl daemon-reload"
+    echo "  sudo systemctl enable --now hotgo"
+    echo
+    echo "常用命令："
+    echo "  systemctl status hotgo      查看状态"
+    echo "  journalctl -u hotgo -f      跟踪日志"
+    echo "  sudo systemctl restart hotgo  重启"
+    echo
+    echo "注意：systemd 直接运行已编译好的二进制。"
+    echo "      改代码后请先执行 bash scripts/start.sh 完成构建，再 restart。"
+    exit 0
+    ;;
   status)
     PIDS=$(port_pids)
     if [[ -z "$PIDS" ]]; then
