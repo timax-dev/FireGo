@@ -10,11 +10,50 @@ import (
 	"hotgo/addons/hgexample/model"
 	"hotgo/addons/hgexample/model/input/sysin"
 	"hotgo/internal/library/hgorm/handler"
+	"hotgo/utility/tree"
 
 	"github.com/gogf/gf/v2/database/gdb"
 )
 
 type (
+	ISysAddonCategory interface {
+		// Model 插件测试分类ORM模型
+		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
+		// List 获取插件测试分类列表
+		List(ctx context.Context, in *sysin.AddonCategoryListInp) (list []*sysin.AddonCategoryListModel, totalCount int, err error)
+		// Export 导出插件测试分类
+		Export(ctx context.Context, in *sysin.AddonCategoryListInp) (err error)
+		// Edit 修改/新增插件测试分类
+		Edit(ctx context.Context, in *sysin.AddonCategoryEditInp) (err error)
+		// Delete 删除插件测试分类
+		Delete(ctx context.Context, in *sysin.AddonCategoryDeleteInp) (err error)
+		// MaxSort 获取插件测试分类最大排序
+		MaxSort(ctx context.Context, in *sysin.AddonCategoryMaxSortInp) (res *sysin.AddonCategoryMaxSortModel, err error)
+		// View 获取插件测试分类指定信息
+		View(ctx context.Context, in *sysin.AddonCategoryViewInp) (res *sysin.AddonCategoryViewModel, err error)
+		// Status 更新插件测试分类状态
+		Status(ctx context.Context, in *sysin.AddonCategoryStatusInp) (err error)
+		// TreeOption 获取插件测试分类关系树选项
+		TreeOption(ctx context.Context) (nodes []tree.Node, err error)
+	}
+	ISysAddonGoods interface {
+		// Model 插件测试商品ORM模型
+		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
+		// List 获取插件测试商品列表
+		List(ctx context.Context, in *sysin.AddonGoodsListInp) (list []*sysin.AddonGoodsListModel, totalCount int, err error)
+		// Export 导出插件测试商品
+		Export(ctx context.Context, in *sysin.AddonGoodsListInp) (err error)
+		// Edit 修改/新增插件测试商品
+		Edit(ctx context.Context, in *sysin.AddonGoodsEditInp) (err error)
+		// Delete 删除插件测试商品
+		Delete(ctx context.Context, in *sysin.AddonGoodsDeleteInp) (err error)
+		// MaxSort 获取插件测试商品最大排序
+		MaxSort(ctx context.Context, in *sysin.AddonGoodsMaxSortInp) (res *sysin.AddonGoodsMaxSortModel, err error)
+		// View 获取插件测试商品指定信息
+		View(ctx context.Context, in *sysin.AddonGoodsViewInp) (res *sysin.AddonGoodsViewModel, err error)
+		// Status 更新插件测试商品状态
+		Status(ctx context.Context, in *sysin.AddonGoodsStatusInp) (err error)
+	}
 	ISysConfig interface {
 		// GetBasic 获取基础配置
 		GetBasic(ctx context.Context) (conf *model.BasicConfig, err error)
@@ -49,6 +88,8 @@ type (
 	}
 	ISysTenantOrder interface {
 		// Model 多租户功能演示ORM模型
+		// 多租户过滤已由 handler.Model 默认开启，无需显式声明；
+		// 如还需维护 created_by、member_id 等部门数据权限范围，可传 &handler.Option{FilterAuth: true}。
 		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
 		// List 获取多租户功能演示列表
 		List(ctx context.Context, in *sysin.TenantOrderListInp) (list []*sysin.TenantOrderListModel, totalCount int, err error)
@@ -76,12 +117,36 @@ type (
 )
 
 var (
-	localSysConfig      ISysConfig
-	localSysIndex       ISysIndex
-	localSysTable       ISysTable
-	localSysTenantOrder ISysTenantOrder
-	localSysTreeTable   ISysTreeTable
+	localSysAddonCategory ISysAddonCategory
+	localSysAddonGoods    ISysAddonGoods
+	localSysConfig        ISysConfig
+	localSysIndex         ISysIndex
+	localSysTable         ISysTable
+	localSysTenantOrder   ISysTenantOrder
+	localSysTreeTable     ISysTreeTable
 )
+
+func SysAddonCategory() ISysAddonCategory {
+	if localSysAddonCategory == nil {
+		panic("implement not found for interface ISysAddonCategory, forgot register?")
+	}
+	return localSysAddonCategory
+}
+
+func RegisterSysAddonCategory(i ISysAddonCategory) {
+	localSysAddonCategory = i
+}
+
+func SysAddonGoods() ISysAddonGoods {
+	if localSysAddonGoods == nil {
+		panic("implement not found for interface ISysAddonGoods, forgot register?")
+	}
+	return localSysAddonGoods
+}
+
+func RegisterSysAddonGoods(i ISysAddonGoods) {
+	localSysAddonGoods = i
+}
 
 func SysConfig() ISysConfig {
 	if localSysConfig == nil {
