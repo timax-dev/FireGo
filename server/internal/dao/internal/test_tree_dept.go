@@ -25,7 +25,7 @@ type TestTreeDeptColumns struct {
 	Pid        string // 上级ID
 	Level      string // 层级
 	Tree       string // 关系树
-	TenantId   string //
+	TenantId   string // 租户ID
 	MerchantId string //
 	UserId     string //
 	Name       string // 分类名

@@ -13,7 +13,7 @@ import (
 type TestCrudGoods struct {
 	g.Meta     `orm:"table:hg_test_crud_goods, do:true"`
 	Id         any         // ID
-	TenantId   any         //
+	TenantId   any         // 租户ID
 	MerchantId any         //
 	UserId     any         //
 	Name       any         // 商品名

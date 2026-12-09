@@ -14,7 +14,7 @@ type TestTreeDept struct {
 	Pid        int64       `json:"pid"        orm:"pid"         description:"上级ID"`
 	Level      int         `json:"level"      orm:"level"       description:"层级"`
 	Tree       string      `json:"tree"       orm:"tree"        description:"关系树"`
-	TenantId   int64       `json:"tenantId"   orm:"tenant_id"   description:""`
+	TenantId   int64       `json:"tenantId"   orm:"tenant_id"   description:"租户ID"`
 	MerchantId int64       `json:"merchantId" orm:"merchant_id" description:""`
 	UserId     int64       `json:"userId"     orm:"user_id"     description:""`
 	Name       string      `json:"name"       orm:"name"        description:"分类名"`

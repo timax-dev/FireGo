@@ -16,7 +16,7 @@ type TestTreeDept struct {
 	Pid        any         // 上级ID
 	Level      any         // 层级
 	Tree       any         // 关系树
-	TenantId   any         //
+	TenantId   any         // 租户ID
 	MerchantId any         //
 	UserId     any         //
 	Name       any         // 分类名

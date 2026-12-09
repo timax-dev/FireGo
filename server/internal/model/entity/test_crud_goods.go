@@ -11,7 +11,7 @@ import (
 // TestCrudGoods is the golang structure for table test_crud_goods.
 type TestCrudGoods struct {
 	Id         int64       `json:"id"         orm:"id"          description:"ID"`
-	TenantId   int64       `json:"tenantId"   orm:"tenant_id"   description:""`
+	TenantId   int64       `json:"tenantId"   orm:"tenant_id"   description:"租户ID"`
 	MerchantId int64       `json:"merchantId" orm:"merchant_id" description:""`
 	UserId     int64       `json:"userId"     orm:"user_id"     description:""`
 	Name       string      `json:"name"       orm:"name"        description:"商品名"`

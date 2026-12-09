@@ -22,7 +22,7 @@ type TestCrudGoodsDao struct {
 // TestCrudGoodsColumns defines and stores column names for the table hg_test_crud_goods.
 type TestCrudGoodsColumns struct {
 	Id         string // ID
-	TenantId   string //
+	TenantId   string // 租户ID
 	MerchantId string //
 	UserId     string //
 	Name       string // 商品名

@@ -181,6 +181,44 @@ type (
 		// Switch 更新CURD列表开关
 		Switch(ctx context.Context, in *sysin.CurdDemoSwitchInp) (err error)
 	}
+	ISysDemoCategory interface {
+		// Model 测试分类树ORM模型
+		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
+		// List 获取测试分类树列表
+		List(ctx context.Context, in *sysin.DemoCategoryListInp) (list []*sysin.DemoCategoryListModel, totalCount int, err error)
+		// Export 导出测试分类树
+		Export(ctx context.Context, in *sysin.DemoCategoryListInp) (err error)
+		// Edit 修改/新增测试分类树
+		Edit(ctx context.Context, in *sysin.DemoCategoryEditInp) (err error)
+		// Delete 删除测试分类树
+		Delete(ctx context.Context, in *sysin.DemoCategoryDeleteInp) (err error)
+		// MaxSort 获取测试分类树最大排序
+		MaxSort(ctx context.Context, in *sysin.DemoCategoryMaxSortInp) (res *sysin.DemoCategoryMaxSortModel, err error)
+		// View 获取测试分类树指定信息
+		View(ctx context.Context, in *sysin.DemoCategoryViewInp) (res *sysin.DemoCategoryViewModel, err error)
+		// Status 更新测试分类树状态
+		Status(ctx context.Context, in *sysin.DemoCategoryStatusInp) (err error)
+		// TreeOption 获取测试分类树关系树选项
+		TreeOption(ctx context.Context) (nodes []tree.Node, err error)
+	}
+	ISysDemoGoods interface {
+		// Model 测试商品ORM模型
+		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
+		// List 获取测试商品列表
+		List(ctx context.Context, in *sysin.DemoGoodsListInp) (list []*sysin.DemoGoodsListModel, totalCount int, err error)
+		// Export 导出测试商品
+		Export(ctx context.Context, in *sysin.DemoGoodsListInp) (err error)
+		// Edit 修改/新增测试商品
+		Edit(ctx context.Context, in *sysin.DemoGoodsEditInp) (err error)
+		// Delete 删除测试商品
+		Delete(ctx context.Context, in *sysin.DemoGoodsDeleteInp) (err error)
+		// MaxSort 获取测试商品最大排序
+		MaxSort(ctx context.Context, in *sysin.DemoGoodsMaxSortInp) (res *sysin.DemoGoodsMaxSortModel, err error)
+		// View 获取测试商品指定信息
+		View(ctx context.Context, in *sysin.DemoGoodsViewInp) (res *sysin.DemoGoodsViewModel, err error)
+		// Status 更新测试商品状态
+		Status(ctx context.Context, in *sysin.DemoGoodsStatusInp) (err error)
+	}
 	ISysDictData interface {
 		// Model 统一入口，写入自动维护租户归属，读取自动限定本租户。
 		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
@@ -312,24 +350,6 @@ type (
 		// RealWrite 真实写入
 		RealWrite(ctx context.Context, models entity.SysLoginLog) (err error)
 	}
-	ISysMtGoods interface {
-		// Model 多租户商品ORM模型
-		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
-		// List 获取多租户商品列表
-		List(ctx context.Context, in *sysin.MtGoodsListInp) (list []*sysin.MtGoodsListModel, totalCount int, err error)
-		// Export 导出多租户商品
-		Export(ctx context.Context, in *sysin.MtGoodsListInp) (err error)
-		// Edit 修改/新增多租户商品
-		Edit(ctx context.Context, in *sysin.MtGoodsEditInp) (err error)
-		// Delete 删除多租户商品
-		Delete(ctx context.Context, in *sysin.MtGoodsDeleteInp) (err error)
-		// MaxSort 获取多租户商品最大排序
-		MaxSort(ctx context.Context, in *sysin.MtGoodsMaxSortInp) (res *sysin.MtGoodsMaxSortModel, err error)
-		// View 获取多租户商品指定信息
-		View(ctx context.Context, in *sysin.MtGoodsViewInp) (res *sysin.MtGoodsViewModel, err error)
-		// Status 更新多租户商品状态
-		Status(ctx context.Context, in *sysin.MtGoodsStatusInp) (err error)
-	}
 	ISysNormalTreeDemo interface {
 		// Model 普通树表ORM模型
 		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
@@ -360,44 +380,6 @@ type (
 		// View 获取选项树表指定信息
 		View(ctx context.Context, in *sysin.OptionTreeDemoViewInp) (res *sysin.OptionTreeDemoViewModel, err error)
 		// TreeOption 获取选项树表关系树选项
-		TreeOption(ctx context.Context) (nodes []tree.Node, err error)
-	}
-	ISysP8CrudGoods interface {
-		// Model P8商品ORM模型
-		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
-		// List 获取P8商品列表
-		List(ctx context.Context, in *sysin.P8CrudGoodsListInp) (list []*sysin.P8CrudGoodsListModel, totalCount int, err error)
-		// Export 导出P8商品
-		Export(ctx context.Context, in *sysin.P8CrudGoodsListInp) (err error)
-		// Edit 修改/新增P8商品
-		Edit(ctx context.Context, in *sysin.P8CrudGoodsEditInp) (err error)
-		// Delete 删除P8商品
-		Delete(ctx context.Context, in *sysin.P8CrudGoodsDeleteInp) (err error)
-		// MaxSort 获取P8商品最大排序
-		MaxSort(ctx context.Context, in *sysin.P8CrudGoodsMaxSortInp) (res *sysin.P8CrudGoodsMaxSortModel, err error)
-		// View 获取P8商品指定信息
-		View(ctx context.Context, in *sysin.P8CrudGoodsViewInp) (res *sysin.P8CrudGoodsViewModel, err error)
-		// Status 更新P8商品状态
-		Status(ctx context.Context, in *sysin.P8CrudGoodsStatusInp) (err error)
-	}
-	ISysP8TreeDept interface {
-		// Model P8分类树ORM模型
-		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
-		// List 获取P8分类树列表
-		List(ctx context.Context, in *sysin.P8TreeDeptListInp) (list []*sysin.P8TreeDeptListModel, totalCount int, err error)
-		// Export 导出P8分类树
-		Export(ctx context.Context, in *sysin.P8TreeDeptListInp) (err error)
-		// Edit 修改/新增P8分类树
-		Edit(ctx context.Context, in *sysin.P8TreeDeptEditInp) (err error)
-		// Delete 删除P8分类树
-		Delete(ctx context.Context, in *sysin.P8TreeDeptDeleteInp) (err error)
-		// MaxSort 获取P8分类树最大排序
-		MaxSort(ctx context.Context, in *sysin.P8TreeDeptMaxSortInp) (res *sysin.P8TreeDeptMaxSortModel, err error)
-		// View 获取P8分类树指定信息
-		View(ctx context.Context, in *sysin.P8TreeDeptViewInp) (res *sysin.P8TreeDeptViewModel, err error)
-		// Status 更新P8分类树状态
-		Status(ctx context.Context, in *sysin.P8TreeDeptStatusInp) (err error)
-		// TreeOption 获取P8分类树关系树选项
 		TreeOption(ctx context.Context) (nodes []tree.Node, err error)
 	}
 	ISysPackage interface {
@@ -609,17 +591,16 @@ var (
 	localSysCron           ISysCron
 	localSysCronGroup      ISysCronGroup
 	localSysCurdDemo       ISysCurdDemo
+	localSysDemoCategory   ISysDemoCategory
+	localSysDemoGoods      ISysDemoGoods
 	localSysDictData       ISysDictData
 	localSysDictType       ISysDictType
 	localSysEmsLog         ISysEmsLog
 	localSysGenCodes       ISysGenCodes
 	localSysLog            ISysLog
 	localSysLoginLog       ISysLoginLog
-	localSysMtGoods        ISysMtGoods
 	localSysNormalTreeDemo ISysNormalTreeDemo
 	localSysOptionTreeDemo ISysOptionTreeDemo
-	localSysP8CrudGoods    ISysP8CrudGoods
-	localSysP8TreeDept     ISysP8TreeDept
 	localSysPackage        ISysPackage
 	localSysProvinces      ISysProvinces
 	localSysServeLicense   ISysServeLicense
@@ -717,6 +698,28 @@ func RegisterSysCurdDemo(i ISysCurdDemo) {
 	localSysCurdDemo = i
 }
 
+func SysDemoCategory() ISysDemoCategory {
+	if localSysDemoCategory == nil {
+		panic("implement not found for interface ISysDemoCategory, forgot register?")
+	}
+	return localSysDemoCategory
+}
+
+func RegisterSysDemoCategory(i ISysDemoCategory) {
+	localSysDemoCategory = i
+}
+
+func SysDemoGoods() ISysDemoGoods {
+	if localSysDemoGoods == nil {
+		panic("implement not found for interface ISysDemoGoods, forgot register?")
+	}
+	return localSysDemoGoods
+}
+
+func RegisterSysDemoGoods(i ISysDemoGoods) {
+	localSysDemoGoods = i
+}
+
 func SysDictData() ISysDictData {
 	if localSysDictData == nil {
 		panic("implement not found for interface ISysDictData, forgot register?")
@@ -783,17 +786,6 @@ func RegisterSysLoginLog(i ISysLoginLog) {
 	localSysLoginLog = i
 }
 
-func SysMtGoods() ISysMtGoods {
-	if localSysMtGoods == nil {
-		panic("implement not found for interface ISysMtGoods, forgot register?")
-	}
-	return localSysMtGoods
-}
-
-func RegisterSysMtGoods(i ISysMtGoods) {
-	localSysMtGoods = i
-}
-
 func SysNormalTreeDemo() ISysNormalTreeDemo {
 	if localSysNormalTreeDemo == nil {
 		panic("implement not found for interface ISysNormalTreeDemo, forgot register?")
@@ -814,30 +806,6 @@ func SysOptionTreeDemo() ISysOptionTreeDemo {
 
 func RegisterSysOptionTreeDemo(i ISysOptionTreeDemo) {
 	localSysOptionTreeDemo = i
-}
-
-func SysP8CrudGoods() ISysP8CrudGoods {
-	if localSysP8CrudGoods == nil {
-		panic("implement not found for interface ISysP8CrudGoods, forgot register?")
-	}
-	return localSysP8CrudGoods
-}
-
-func RegisterSysP8CrudGoods(i ISysP8CrudGoods) {
-	localSysP8CrudGoods = i
-}
-
-
-
-func SysP8TreeDept() ISysP8TreeDept {
-	if localSysP8TreeDept == nil {
-		panic("implement not found for interface ISysP8TreeDept, forgot register?")
-	}
-	return localSysP8TreeDept
-}
-
-func RegisterSysP8TreeDept(i ISysP8TreeDept) {
-	localSysP8TreeDept = i
 }
 
 func SysPackage() ISysPackage {
