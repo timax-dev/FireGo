@@ -41,12 +41,16 @@ var defaultEditSwitch = map[string]bool{
 }
 
 var defaultListSwitch = map[string]bool{
+	// id 是自增主键，对使用者没有信息量，默认不在列表展示；
+	// 行标识由表格的 row-key 使用，不依赖该列可见。
+	"id":         false,
 	"level":      false,
 	"tree":       false,
 	"deleted_at": false,
 }
 
 var defaultExportSwitch = map[string]bool{
+	"id":         false,
 	"level":      false,
 	"tree":       false,
 	"deleted_at": false,
@@ -422,26 +426,43 @@ func setDefaultExport(field *sysin.GenCodesColumnListModel) {
 
 // setDefaultQuery 设置默认查询
 func setDefaultQuery(field *sysin.GenCodesColumnListModel) {
+	// 默认不查询，再按下列规则放开。
+	//
+	// 设计取舍：主键 id 不进搜索区——自增 ID 对使用者没有检索价值，
+	// 出现在搜索栏既占位也容易误导；其余可检索字段默认全部放开，
+	// 让搜索区默认提供尽量多的查询条件。
 	field.IsQuery = false
 
+	// 主键（含 id）不参与查询
 	if IsIndexPK(field.Index) {
-		field.IsQuery = true
 		return
 	}
 
-	if gstr.HasSuffix(field.GoName, "Status") && IsNumberType(field.GoType) {
-		field.IsQuery = true
+	// 显式关掉的字段（树等级、关系树、软删时间等内部字段）不参与查询
+	if df, ok := defaultQuerySwitch[field.Name]; ok && !df {
 		return
 	}
 
-	if field.GoName == "CreatedAt" {
-		field.IsQuery = true
+	// 归属列（tenant_id/merchant_id/user_id/account_id）由服务端按上下文
+	// 维护，前端不展示也不提交，绝不能出现在搜索条件里。
+	// 若放开会生成 in.TenantId 之类的入参引用，而归属列又被前端隐藏，
+	// 结果就是 ListInp 里有字段、页面上没有输入框，甚至编译失败。
+	if IsOwnerColumn("", field.Name) {
 		return
 	}
 
-	if df, ok := defaultQuerySwitch[field.Name]; ok {
-		field.IsQuery = df
+	// 复杂类型不适合做等值/模糊查询
+	switch field.GoType {
+	case GoTypeJson, GoTypeIntSlice, GoTypeInt64Slice, GoTypeUint64Slice, GoTypeBytes:
+		return
 	}
+
+	// 长文本（富文本/大字段）不作为查询条件，避免生成无意义的模糊匹配
+	if field.Length >= 500 {
+		return
+	}
+
+	field.IsQuery = true
 }
 
 // setDefaultQueryWhere 设置默认查询条件

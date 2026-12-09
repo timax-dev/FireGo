@@ -53,14 +53,19 @@ func (s *sSysDemoCategory) List(ctx context.Context, in *sysin.DemoCategoryListI
 	// 字段过滤
 	mod = mod.Fields(sysin.DemoCategoryListModel{})
 
-	// 查询ID
-	if in.Id > 0 {
-		mod = mod.Where(dao.TestTreeDept.Columns().Id, in.Id)
-	}
-
 	// 查询上级ID
 	if in.Pid > 0 {
 		mod = mod.Where(dao.TestTreeDept.Columns().Pid, in.Pid)
+	}
+
+	// 查询分类名
+	if in.Name != "" {
+		mod = mod.WhereLike(dao.TestTreeDept.Columns().Name, in.Name)
+	}
+
+	// 查询排序
+	if in.Sort > 0 {
+		mod = mod.Where(dao.TestTreeDept.Columns().Sort, in.Sort)
 	}
 
 	// 查询状态
@@ -68,9 +73,41 @@ func (s *sSysDemoCategory) List(ctx context.Context, in *sysin.DemoCategoryListI
 		mod = mod.Where(dao.TestTreeDept.Columns().Status, in.Status)
 	}
 
+	// 查询创建者
+	if in.CreatedBy != "" {
+		ids, err := service.AdminMember().GetIdsByKeyword(ctx, in.CreatedBy)
+		if err != nil {
+			return nil, 0, err
+		}
+		mod = mod.WhereIn(dao.TestTreeDept.Columns().CreatedBy, ids)
+	}
+
+	// 查询更新者
+	if in.UpdatedBy != "" {
+		ids, err := service.AdminMember().GetIdsByKeyword(ctx, in.UpdatedBy)
+		if err != nil {
+			return nil, 0, err
+		}
+		mod = mod.WhereIn(dao.TestTreeDept.Columns().UpdatedBy, ids)
+	}
+
+	// 查询删除者
+	if in.DeletedBy != "" {
+		ids, err := service.AdminMember().GetIdsByKeyword(ctx, in.DeletedBy)
+		if err != nil {
+			return nil, 0, err
+		}
+		mod = mod.WhereIn(dao.TestTreeDept.Columns().DeletedBy, ids)
+	}
+
 	// 查询创建时间
 	if len(in.CreatedAt) == 2 {
 		mod = mod.WhereBetween(dao.TestTreeDept.Columns().CreatedAt, in.CreatedAt[0], in.CreatedAt[1])
+	}
+
+	// 查询更新时间
+	if in.UpdatedAt != nil {
+		mod = mod.Where(dao.TestTreeDept.Columns().UpdatedAt, in.UpdatedAt)
 	}
 
 	// 树形列表判断是否需要分页

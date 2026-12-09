@@ -1,64 +1,78 @@
 package views
 
 import (
-	"bytes"
-	"context"
 	"testing"
 
 	"hotgo/internal/model"
 	"hotgo/internal/model/input/sysin"
 )
 
-// TestShowAdvancedButtonThreshold 搜索项不足以排成一行时不生成展开/收起按钮。
-//
-// 背景：该按钮只有在搜索条件多到一屏放不下时才有意义。条件很少时按钮
-// 点击没有可见变化，使用者会误认为功能失效。该问题应由生成器避免，
-// 而不是修改通用组件 BasicForm。
-func TestShowAdvancedButtonThreshold(t *testing.T) {
-	const oneRowCapacity = 4
+// TestSearchDefaultsQueryable 搜索区默认放开尽量多的字段，且 id 不参与查询。
+func TestSearchDefaultsQueryable(t *testing.T) {
+	mk := func(name, goName, goType string, isPK bool, index string) *sysin.GenCodesColumnListModel {
+		return &sysin.GenCodesColumnListModel{
+			GenCodesColumn: model.GenCodesColumn{
+				Name: name, GoName: goName, GoType: goType, Index: index,
+				TsName: name, TsType: "string", Dc: name,
+			},
+		}
+	}
 	cases := []struct {
-		count int
+		name  string
+		field *sysin.GenCodesColumnListModel
 		want  bool
 		desc  string
 	}{
-		{0, false, "无搜索项不生成"},
-		{3, false, "3 项一屏放得下（P8商品 场景）"},
-		{4, false, "恰好一行不生成"},
-		{5, true, "超过一行才生成"},
-		{7, true, "7 项需要折叠（CURD列表 场景）"},
+		{"主键id不查询", mk("id", "Id", GoTypeInt64, true, "PRI"), false, "主键不进搜索区"},
+		{"字符串可查询", mk("name", "Name", GoTypeString, false, ""), true, "业务字符串默认查询"},
+		{"数字可查询", mk("price", "Price", GoTypeFloat64, false, ""), true, "数字默认查询"},
+		{"状态可查询", mk("status", "Status", GoTypeInt, false, ""), true, "状态默认查询"},
+		{"内部字段level不查询", mk("level", "Level", GoTypeInt, false, ""), false, "树内部字段"},
+		{"软删时间不查询", mk("deleted_at", "DeletedAt", GoTypeGTime, false, ""), false, "软删字段"},
 	}
 	for _, c := range cases {
-		got := c.count > oneRowCapacity
-		if got != c.want {
-			t.Errorf("%s: count=%d -> %v, want %v", c.desc, c.count, got, c.want)
+		setDefaultQuery(c.field)
+		if c.field.IsQuery != c.want {
+			t.Errorf("%s(%s): IsQuery=%v, want %v", c.name, c.desc, c.field.IsQuery, c.want)
 		}
 	}
 }
 
-// TestSearchFieldCountAccumulated 生成期累积的搜索项数量与实际生成条数一致。
-func TestSearchFieldCountAccumulated(t *testing.T) {
-	mkQuery := func(name string) *sysin.GenCodesColumnListModel {
-		return &sysin.GenCodesColumnListModel{
+// TestIdHiddenInList 主键 id 默认不在列表与导出中展示。
+func TestIdHiddenInList(t *testing.T) {
+	idField := &sysin.GenCodesColumnListModel{
+		GenCodesColumn: model.GenCodesColumn{
+			Name: "id", GoName: "Id", GoType: GoTypeInt64, Index: "PRI",
+			TsName: "id", TsType: "number", Dc: "ID",
+		},
+	}
+	setDefaultList(idField)
+	if idField.IsList {
+		t.Error("id 默认不应出现在列表列中")
+	}
+	setDefaultExport(idField)
+	if idField.IsExport {
+		t.Error("id 默认不应出现在导出中")
+	}
+}
+
+// TestOwnerColumnsNotQueryable 归属列不得成为查询条件。
+//
+// 归属列（tenant_id/merchant_id/user_id/account_id）由服务端按登录上下文
+// 维护，前端不展示也不提交。若放开为查询项，会生成 in.TenantId 之类的
+// 入参引用，而页面上没有对应输入框，最终表现为编译失败或永远查空。
+func TestOwnerColumnsNotQueryable(t *testing.T) {
+	cols := []string{"tenant_id", "merchant_id", "user_id", "account_id"}
+	for _, name := range cols {
+		f := &sysin.GenCodesColumnListModel{
 			GenCodesColumn: model.GenCodesColumn{
-				Name: name, GoName: name, TsName: name, GoType: GoTypeString,
-				TsType: "string", Dc: name, IsQuery: true, FormMode: FormModeInput,
+				Name: name, GoName: "X", GoType: GoTypeInt64,
+				TsName: name, TsType: "number", Dc: name,
 			},
 		}
+		setDefaultQuery(f)
+		if f.IsQuery {
+			t.Errorf("归属列 %s 不应成为查询条件", name)
+		}
 	}
-	fields := []*sysin.GenCodesColumnListModel{
-		mkQuery("f1"), mkQuery("f2"), mkQuery("f3"), mkQuery("f4"), mkQuery("f5"), mkQuery("f6"), mkQuery("f7"),
-	}
-	in := ownerTestInput(fields)
-	l := &gCurd{}
-	var b bytes.Buffer
-	l.generateWebModelFormSchemaEach(&b, fields, in)
-
-	if in.options.Step.SearchFieldCount != 7 {
-		t.Errorf("SearchFieldCount = %d, want 7", in.options.Step.SearchFieldCount)
-	}
-	// 7 项 > 4，应生成折叠按钮
-	if !(in.options.Step.SearchFieldCount > 4) {
-		t.Error("7 个搜索项应判定为需要折叠按钮")
-	}
-	_ = context.Background()
 }

@@ -49,9 +49,19 @@ func (s *sSysDemoGoods) List(ctx context.Context, in *sysin.DemoGoodsListInp) (l
 	// 字段过滤
 	mod = mod.Fields(sysin.DemoGoodsListModel{})
 
-	// 查询ID
-	if in.Id > 0 {
-		mod = mod.Where(dao.TestCrudGoods.Columns().Id, in.Id)
+	// 查询商品名
+	if in.Name != "" {
+		mod = mod.WhereLike(dao.TestCrudGoods.Columns().Name, in.Name)
+	}
+
+	// 查询备注
+	if in.Remark != "" {
+		mod = mod.WhereLike(dao.TestCrudGoods.Columns().Remark, in.Remark)
+	}
+
+	// 查询排序
+	if in.Sort > 0 {
+		mod = mod.Where(dao.TestCrudGoods.Columns().Sort, in.Sort)
 	}
 
 	// 查询状态
@@ -59,9 +69,41 @@ func (s *sSysDemoGoods) List(ctx context.Context, in *sysin.DemoGoodsListInp) (l
 		mod = mod.Where(dao.TestCrudGoods.Columns().Status, in.Status)
 	}
 
+	// 查询创建者
+	if in.CreatedBy != "" {
+		ids, err := service.AdminMember().GetIdsByKeyword(ctx, in.CreatedBy)
+		if err != nil {
+			return nil, 0, err
+		}
+		mod = mod.WhereIn(dao.TestCrudGoods.Columns().CreatedBy, ids)
+	}
+
+	// 查询更新者
+	if in.UpdatedBy != "" {
+		ids, err := service.AdminMember().GetIdsByKeyword(ctx, in.UpdatedBy)
+		if err != nil {
+			return nil, 0, err
+		}
+		mod = mod.WhereIn(dao.TestCrudGoods.Columns().UpdatedBy, ids)
+	}
+
+	// 查询删除者
+	if in.DeletedBy != "" {
+		ids, err := service.AdminMember().GetIdsByKeyword(ctx, in.DeletedBy)
+		if err != nil {
+			return nil, 0, err
+		}
+		mod = mod.WhereIn(dao.TestCrudGoods.Columns().DeletedBy, ids)
+	}
+
 	// 查询创建时间
 	if len(in.CreatedAt) == 2 {
 		mod = mod.WhereBetween(dao.TestCrudGoods.Columns().CreatedAt, in.CreatedAt[0], in.CreatedAt[1])
+	}
+
+	// 查询更新时间
+	if in.UpdatedAt != nil {
+		mod = mod.Where(dao.TestCrudGoods.Columns().UpdatedAt, in.UpdatedAt)
 	}
 
 	// 分页

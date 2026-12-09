@@ -1,6 +1,6 @@
 import { cloneDeep } from 'lodash-es';
 import { FormSchema } from '@/components/Form';
-import { defRangeShortcuts } from '@/utils/dateUtil';
+import { defRangeShortcuts, defShortcuts } from '@/utils/dateUtil';
 import { renderOptionTag, renderPopoverMemberSumma, MemberSumma } from '@/utils';
 import { TreeOption } from '@/api/demoCategory';
 import { useDictStore } from '@/store/modules/dict';
@@ -55,11 +55,33 @@ export const rules = {
 // 表格搜索表单
 export const schemas = ref<FormSchema[]>([
   {
-    field: 'id',
+    field: 'pid',
     component: 'NInputNumber',
-    label: 'ID',
+    label: '上级ID',
     componentProps: {
-      placeholder: '请输入ID',
+      placeholder: '请输入上级ID',
+      onUpdateValue: (e: any) => {
+        console.log(e);
+      },
+    },
+  },
+  {
+    field: 'name',
+    component: 'NInput',
+    label: '分类名',
+    componentProps: {
+      placeholder: '请输入分类名',
+      onUpdateValue: (e: any) => {
+        console.log(e);
+      },
+    },
+  },
+  {
+    field: 'sort',
+    component: 'NInputNumber',
+    label: '排序',
+    componentProps: {
+      placeholder: '请输入排序',
       onUpdateValue: (e: any) => {
         console.log(e);
       },
@@ -79,6 +101,39 @@ export const schemas = ref<FormSchema[]>([
     },
   },
   {
+    field: 'createdBy',
+    component: 'NInput',
+    label: '创建者',
+    componentProps: {
+      placeholder: '请输入ID|用户名|姓名|手机号',
+      onUpdateValue: (e: any) => {
+        console.log(e);
+      },
+    },
+  },
+  {
+    field: 'updatedBy',
+    component: 'NInput',
+    label: '更新者',
+    componentProps: {
+      placeholder: '请输入ID|用户名|姓名|手机号',
+      onUpdateValue: (e: any) => {
+        console.log(e);
+      },
+    },
+  },
+  {
+    field: 'deletedBy',
+    component: 'NInput',
+    label: '删除者',
+    componentProps: {
+      placeholder: '请输入ID|用户名|姓名|手机号',
+      onUpdateValue: (e: any) => {
+        console.log(e);
+      },
+    },
+  },
+  {
     field: 'createdAt',
     component: 'NDatePicker',
     label: '创建时间',
@@ -91,16 +146,23 @@ export const schemas = ref<FormSchema[]>([
       },
     },
   },
+  {
+    field: 'updatedAt',
+    component: 'NDatePicker',
+    label: '更新时间',
+    componentProps: {
+      type: 'datetime',
+      clearable: true,
+      shortcuts: defShortcuts(),
+      onUpdateValue: (e: any) => {
+        console.log(e);
+      },
+    },
+  },
 ]);
 
 // 表格列
 export const columns = [
-  {
-    title: 'ID',
-    key: 'id',
-    align: 'left',
-    width: -1,
-  },
   {
     title: '上级ID',
     key: 'pid',

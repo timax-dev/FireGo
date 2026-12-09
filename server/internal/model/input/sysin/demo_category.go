@@ -94,10 +94,15 @@ type DemoCategoryViewModel struct {
 // DemoCategoryListInp 获取测试分类树列表
 type DemoCategoryListInp struct {
 	form.PageReq
-	Id        int           `json:"id"        dc:"ID"`
 	Pid       int           `json:"pid"       dc:"上级ID"`
+	Name      string        `json:"name"      dc:"分类名"`
+	Sort      int           `json:"sort"      dc:"排序"`
 	Status    int           `json:"status"    dc:"状态"`
+	CreatedBy string        `json:"createdBy" dc:"创建者"`
+	UpdatedBy string        `json:"updatedBy" dc:"更新者"`
+	DeletedBy string        `json:"deletedBy" dc:"删除者"`
 	CreatedAt []*gtime.Time `json:"createdAt" dc:"创建时间"`
+	UpdatedAt *gtime.Time   `json:"updatedAt" dc:"更新时间"`
 }
 
 func (in *DemoCategoryListInp) Filter(ctx context.Context) (err error) {
@@ -122,7 +127,6 @@ type DemoCategoryListModel struct {
 
 // DemoCategoryExportModel 导出测试分类树
 type DemoCategoryExportModel struct {
-	Id        int         `json:"id"        dc:"ID"`
 	Pid       int         `json:"pid"       dc:"上级ID"`
 	Name      string      `json:"name"      dc:"分类名"`
 	Sort      int         `json:"sort"      dc:"排序"`

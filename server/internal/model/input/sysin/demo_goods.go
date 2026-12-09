@@ -94,9 +94,15 @@ type DemoGoodsViewModel struct {
 // DemoGoodsListInp 获取测试商品列表
 type DemoGoodsListInp struct {
 	form.PageReq
-	Id        int           `json:"id"        dc:"ID"`
+	Name      string        `json:"name"      dc:"商品名"`
+	Remark    string        `json:"remark"    dc:"备注"`
+	Sort      int           `json:"sort"      dc:"排序"`
 	Status    int           `json:"status"    dc:"状态"`
+	CreatedBy string        `json:"createdBy" dc:"创建者"`
+	UpdatedBy string        `json:"updatedBy" dc:"更新者"`
+	DeletedBy string        `json:"deletedBy" dc:"删除者"`
 	CreatedAt []*gtime.Time `json:"createdAt" dc:"创建时间"`
+	UpdatedAt *gtime.Time   `json:"updatedAt" dc:"更新时间"`
 }
 
 func (in *DemoGoodsListInp) Filter(ctx context.Context) (err error) {
@@ -121,7 +127,6 @@ type DemoGoodsListModel struct {
 
 // DemoGoodsExportModel 导出测试商品
 type DemoGoodsExportModel struct {
-	Id        int         `json:"id"        dc:"ID"`
 	Name      string      `json:"name"      dc:"商品名"`
 	Remark    string      `json:"remark"    dc:"备注"`
 	Sort      int         `json:"sort"      dc:"排序"`
