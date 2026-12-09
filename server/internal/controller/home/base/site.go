@@ -20,19 +20,20 @@ var Site = cSite{}
 
 type cSite struct{}
 
+// Index 根路径跳转管理后台。
+//
+// 管理后台是主要入口且挂在 /admin/ 下，根路径继续渲染欢迎页会让访问者
+// 误以为这是系统首页。这里 302 跳转，保证「打开域名即进登录页」。
 func (a *cSite) Index(ctx context.Context, _ *base.SiteIndexReq) (res *base.SiteIndexRes, err error) {
+	redirectToAdmin(ctx)
+	return
+}
+
+// Home 欢迎页：保留原有渲染逻辑，路径迁到 /home。
+func (a *cSite) Home(ctx context.Context, _ *base.SiteHomeReq) (res *base.SiteHomeRes, err error) {
 	service.View().Render(ctx, model.View{Data: g.Map{
 		"name":    simple.AppName(ctx),
 		"version": consts.VersionApp,
 	}})
-
-	// err = gerror.New("这是一个测试错误")
-	// return
-
-	// err = gerror.NewCode(gcode.New(10000, "这是一个测试自定义错误码错误", nil))
-	// return
-
-	// service.View().Error(ctx, gerror.New("这是一个允许被自定义格式的错误，默认和通用错误格式一致，你可以修改它"))
-	// return
 	return
 }

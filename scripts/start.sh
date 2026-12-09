@@ -135,7 +135,7 @@ echo "==> [4/4] 编译并启动"
 
 echo
 echo "启动中，端口 $PORT ..."
-echo "  地址：http://127.0.0.1:$PORT/admin/"
+echo "  地址：http://127.0.0.1:$PORT/   （根路径自动跳转管理后台登录页）"
 echo "  日志：$LOG"
 echo "  停止：bash scripts/start.sh --stop"
 echo
