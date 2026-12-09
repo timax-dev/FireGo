@@ -1,17 +1,12 @@
 <template>
   <div>
-    <n-modal
-      v-model:show="showModal"
-      :mask-closable="false"
-      :show-icon="false"
-      preset="dialog"
-      transform-origin="center"
-      :title="formValue.id > 0 ? '编辑测试分类树 #' + formValue.id : '添加测试分类树'"
-      :style="{
-        width: dialogWidth,
-      }"
-    >
-      <n-scrollbar style="max-height: 87vh" class="pr-5">
+    <!-- 新增/编辑统一使用抽屉（与详情页交互一致，不再使用弹窗） -->
+    <n-drawer v-model:show="showModal" :width="dialogWidth" :mask-closable="false" placement="right">
+      <n-drawer-content
+        :title="formValue.id > 0 ? '编辑测试分类树 #' + formValue.id : '添加测试分类树'"
+        closable
+        :native-scrollbar="false"
+      >
         <n-spin :show="loading" description="请稍候...">
           <n-form
             ref="formRef"
@@ -19,7 +14,7 @@
             :rules="rules"
             :label-placement="settingStore.isMobile ? 'top' : 'left'"
             :label-width="100"
-            class="py-4"
+            class="py-2"
           >
             <n-grid
               cols="1 s:1 m:1 l:1 xl:1 2xl:1"
@@ -63,18 +58,18 @@
             </n-grid>
           </n-form>
         </n-spin>
-      </n-scrollbar>
-      <template #action>
-        <n-space>
-          <n-button @click="closeForm">
-            取消
-          </n-button>
-          <n-button type="info" :loading="formBtnLoading" :disabled="!isFormValid" @click="confirmForm">
-            确定
-          </n-button>
-        </n-space>
-      </template>
-    </n-modal>
+        <template #footer>
+          <n-space>
+            <n-button @click="closeForm">
+              取消
+            </n-button>
+            <n-button type="info" :loading="formBtnLoading" :disabled="!isFormValid" @click="confirmForm">
+              确定
+            </n-button>
+          </n-space>
+        </template>
+      </n-drawer-content>
+    </n-drawer>
   </div>
 </template>
 <script lang="ts" setup>

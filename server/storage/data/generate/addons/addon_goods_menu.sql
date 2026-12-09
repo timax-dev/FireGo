@@ -1,7 +1,7 @@
 -- hotgo自动生成菜单权限SQL 通常情况下只在首次生成代码时自动执行一次
 -- 如需再次执行请先手动删除生成的菜单权限和SQL文件：/media/vdb/dsh-work/sms/server/storage/data/generate/addons/addon_goods_menu.sql
 -- Version: 3.0.0
--- Date: 2026-12-09 23:20:18
+-- Date: 2026-12-09 23:35:52
 -- Link https://github.com/bufanyun/hotgo
 
 --
@@ -23,7 +23,7 @@ BEGIN
 
     -- 页面级菜单（单层，直接挂到上级菜单下；与官方 curdDemo 结构一致）
     INSERT INTO "hg_admin_menu" ("pid", "title", "name", "path", "icon", "type", "redirect", "permissions", "permission_name", "component", "always_show", "active_menu", "is_root", "is_frame", "frame_src", "keep_alive", "hidden", "affix", "level", "tree", "sort", "remark", "status", "created_at", "updated_at") 
-    VALUES ('2228', '插件测试商品', 'addonGoods', 'addonGoods', 'MenuOutlined', '2', '', '/hgexample/addonGoods/list', '', '/addons/hgexample/addonGoods/index', '1', 'addonGoods', '0', '1', '', '0', '0', '0', '3', 'tr_2227 tr_2228 ', '30', '', '1', now(), now()) 
+    VALUES ('2228', '插件测试商品', 'addonGoods', 'addonGoods', 'MenuOutlined', '2', '', '/hgexample/addonGoods/list', '', '/addons/hgexample/addonGoods/index', '1', 'addonGoods', '0', '1', '', '0', '0', '0', '3', 'tr_2227 tr_2228 ', '10', '', '1', now(), now()) 
     RETURNING id INTO dir_id;
 
 

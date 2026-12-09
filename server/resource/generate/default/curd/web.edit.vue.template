@@ -1,17 +1,12 @@
 <template>
   <div>
-    <n-modal
-      v-model:show="showModal"
-      :mask-closable="false"
-      :show-icon="false"
-      preset="dialog"
-      transform-origin="center"
-      :title="formValue.@{.pk.TsName} > 0 ? '编辑@{.tableComment} #' + formValue.@{.pk.TsName} : '添加@{.tableComment}'"
-      :style="{
-        width: dialogWidth,
-      }"
-    >
-      <n-scrollbar style="max-height: 87vh" class="pr-5">
+    <!-- 新增/编辑统一使用抽屉（与详情页交互一致，不再使用弹窗） -->
+    <n-drawer v-model:show="showModal" :width="dialogWidth" :mask-closable="false" placement="right">
+      <n-drawer-content
+        :title="formValue.@{.pk.TsName} > 0 ? '编辑@{.tableComment} #' + formValue.@{.pk.TsName} : '添加@{.tableComment}'"
+        closable
+        :native-scrollbar="false"
+      >
         <n-spin :show="loading" description="请稍候...">
           <n-form
             ref="formRef"
@@ -19,7 +14,7 @@
             @{ if eq .options.Step.HasRules true }:rules="rules"@{end}
             :label-placement="settingStore.isMobile ? 'top' : 'left'"
             :label-width="100"
-            class="py-4"
+            class="py-2"
           >
             <n-grid
               cols="1 s:1 m:@{.options.PresetStep.FormGridCols} l:@{.options.PresetStep.FormGridCols} xl:@{.options.PresetStep.FormGridCols} 2xl:@{.options.PresetStep.FormGridCols}"
@@ -29,14 +24,14 @@
             </n-grid>
           </n-form>
         </n-spin>
-      </n-scrollbar>
-      <template #action>
-        <n-space>
-          <n-button @click="closeForm"> 取消 </n-button>
-          <n-button type="info" :loading="formBtnLoading" :disabled="!isFormValid" @click="confirmForm"> 确定 </n-button>
-        </n-space>
-      </template>
-    </n-modal>
+        <template #footer>
+          <n-space>
+            <n-button @click="closeForm"> 取消 </n-button>
+            <n-button type="info" :loading="formBtnLoading" :disabled="!isFormValid" @click="confirmForm"> 确定 </n-button>
+          </n-space>
+        </template>
+      </n-drawer-content>
+    </n-drawer>
   </div>
 </template>
 

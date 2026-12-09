@@ -1,7 +1,7 @@
 -- hotgo自动生成菜单权限SQL 通常情况下只在首次生成代码时自动执行一次
 -- 如需再次执行请先手动删除生成的菜单权限和SQL文件：/media/vdb/dsh-work/sms/server/storage/data/generate/demo_category_menu.sql
 -- Version: 3.0.0
--- Date: 2026-12-09 22:55:59
+-- Date: 2026-12-09 23:35:49
 -- Link https://github.com/bufanyun/hotgo
 
 --
