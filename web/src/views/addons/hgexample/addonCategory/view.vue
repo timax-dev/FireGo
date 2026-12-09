@@ -1,6 +1,7 @@
 <template>
   <div>
-    <n-drawer v-model:show="showModal" :width="dialogWidth">
+    <!-- mask-closable 默认 true：点击抽屉外的空白遮罩即关闭 -->
+    <n-drawer v-model:show="showModal" :width="dialogWidth" placement="right">
       <n-drawer-content title="插件测试分类详情" closable>
         <n-spin :show="loading" description="请稍候...">
           <n-descriptions label-placement="left" class="py-2" :column="1">

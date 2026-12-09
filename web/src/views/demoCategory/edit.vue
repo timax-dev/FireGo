@@ -1,7 +1,8 @@
 <template>
   <div>
     <!-- 新增/编辑统一使用抽屉（与详情页交互一致，不再使用弹窗） -->
-    <n-drawer v-model:show="showModal" :width="dialogWidth" :mask-closable="false" placement="right">
+    <!-- mask-closable 默认 true：点击抽屉外的空白遮罩即关闭 -->
+    <n-drawer v-model:show="showModal" :width="dialogWidth" placement="right">
       <n-drawer-content
         :title="formValue.id > 0 ? '编辑测试分类树 #' + formValue.id : '添加测试分类树'"
         closable
