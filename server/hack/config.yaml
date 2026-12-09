@@ -1,6 +1,23 @@
 # CLI tool, only in development environment.
 # https://goframe.org/pages/viewpage.action?pageId=3673173
 gfcli:
+  # gf run 本地热编译：产物放入 .temp，忽略运行日志、临时文件与打包静态资源。
+  # GoFrame CLI v2.10.7 的 ignorePatterns 只匹配目录 basename，不能写 resource/public 等路径；
+  # 因此用 public/packed 分别覆盖 resource/public、internal/packed（不要写 log，避免误排除 api/admin/log）。
+  # 该版本原生仅对 .go 变更重编；.yaml/.sql 由 scripts/dev.sh 的补充监听器处理，避免误用不存在的 watchExtensions 参数。
+  run:
+    path: "./.temp"
+    ignorePatterns:
+      - "node_modules"
+      - "vendor"
+      - ".*"
+      - "_*"
+      - ".temp"
+      - "temp"
+      - "logs"
+      - "public"
+      - "packed"
+
   build:
     name: "hotgo"                          # 编译后的可执行文件名称
     arch: "amd64"                          # 不填默认当前系统架构，可选：386,amd64,arm,all

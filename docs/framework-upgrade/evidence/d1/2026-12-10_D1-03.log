@@ -1,0 +1,79 @@
+Task: D1-03 配置 GoFrame gf run 热编译规范
+Date: 2026-12-10
+Result: DONE
+
+[1. 前置阅读]
+- server/hack/config.yaml：原仅有 build/docker/gen/ctrl 配置。
+- server/main.go：主入口导入 packed、addons、cmd/global/logic，main 调用 global.Init 与 cmd.Main.Run。
+- 根 .gitignore：.temp/ 已覆盖 server/.temp。
+- server/.gitignore：temp/、logs/、*.log、internal/packed/packed.go 等已覆盖。
+- web/.gitignore：修复前未覆盖 web/vite-dev.log。
+
+[2. 前置断言与官方 CLI 核对]
+修复前：
+$ git check-ignore -v server/.temp/hotgo-dev
+.gitignore:10:.temp/ server/.temp/hotgo-dev
+$ git check-ignore -v web/vite-dev.log
+exit=1（未忽略）
+
+本机初始 gf/air 均 MISSING。按 Goal 授权执行：
+$ go install github.com/gogf/gf/cmd/gf/v2@latest
+安装 github.com/gogf/gf/cmd/gf/v2 v2.10.7。
+$ /Users/botao/go/bin/gf -v
+v2.10.7
+Built GF Version: v2.10.7
+
+$ gf run -h
+支持 --path/-p、--extra/-e、--args/-a、--watchPaths/-w、--ignorePatterns/-i；没有 watchExtensions 参数。
+官方 v2.10.7 源码 cmd_run.go 同时确认：
+- cRunInput 的 g.Meta config="gfcli.run"，支持 hack/config.yaml 的 gfcli.run。
+- callbackFunc 仅接受 gfile.ExtName(event.Path) == "go"。
+- ignorePatterns 只匹配目录 basename，不匹配完整路径，也不匹配文件名。
+结论：不能伪造 .go,.yaml,.sql 的 gf 后缀参数；dev.sh 必须补充 yaml/sql 监听。
+
+[3. 最小改动]
+server/hack/config.yaml 新增 gfcli.run：
+- path=./.temp；
+- ignorePatterns=node_modules,vendor,.*,_*,.temp,temp,logs,public,packed,log；
+- public/packed/log 分别覆盖 resource/public、internal/packed、storage/log；
+- 注释明确 v2.10.7 原生仅 .go，yaml/sql 由 scripts/dev.sh 补充监听。
+根 .gitignore 新增 /web/*.log；server/.temp 已由现有 .temp/ 规则覆盖。
+
+[4. 参数实测与 Gate D1-B]
+在 server/ 下真实启动（显式传入跨小版本稳定参数）：
+$ gf run main.go --path .temp --ignorePatterns 'node_modules,vendor,.*,_*,.temp,temp,logs,public,packed,log'
+ignorePatterns: [node_modules vendor .* _* .temp temp logs public packed log]
+watching 122 paths
+build: main.go
+go build -o .temp/main  main.go
+build running pid: 1231
+无 unknown flag / build error；8000 实际监听。
+向 gf PID 1165 发送 SIGTERM 后：
+deleted binary file: .temp/main
+listener_pids=''（8000 无残留监听）
+
+$ git check-ignore -v server/.temp/hotgo-dev web/vite-dev.log
+.gitignore:10:.temp/ server/.temp/hotgo-dev
+.gitignore:11:/web/*.log web/vite-dev.log
+
+Gate D1-B：
+$ cd server && go build -o /dev/null .
+go_build=PASS
+exit=0
+$ cd web && pnpm build
+✓ built in 8.46s
+✨ [firego] - configuration file is build successfully:
+✨ [firego] - build successfully!
+pnpm_build=PASS
+exit=0
+
+[5. 安全与边界自查]
+- [x] 未改动 Go 业务代码、ORM 隔离代码或 p1～p17 文件；仅改 hack 配置与 gitignore。
+- [x] 未手工修改开发库业务数据或执行 DDL；本次 gf 启动未应用新迁移（p16/p17 已在 D1-01 如实记录）。
+- [x] start.sh 已通过 bash -n；dev.sh 待 D1-04 新建后验收。
+- [N/A] dev.sh --stop 归属校验属于 D1-04。
+- [x] gf run 已明确排除 .temp/temp/logs/public/packed/log 等目录，运行日志与打包目录不会触发原生重编；yaml/sql 补充监听将复用同等排除规则。
+- [x] web/.env.development 仅影响开发模式，Gate D1-B 生产构建通过。
+- [x] go build 与 pnpm build 均全绿。
+
+Evidence: docs/framework-upgrade/evidence/d1/2026-12-10_D1-03.log

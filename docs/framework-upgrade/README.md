@@ -1,0 +1,28 @@
+# FireGo Framework Upgrade Docs
+
+> 本目录存放 **FireGo 平台底座（非单一业务）的框架级改造与升级文档**，采用英文目录与英文文件名规范，所有改造遵循「先设计文档 → 再可执行 Goal 计划 → 门禁验收留证」三段式闭环。
+
+---
+
+## 目录索引
+
+| 编号 | 文档 | 类型 | 状态 | 说明 |
+|---|---|---|---|---|
+| UPG-M1 | [01-module-center-design.md](01-module-center-design.md) | 架构设计 | DONE | 去“插件市场化”，将 `/addons` 升级为「系统设置 → 模块中心」，补齐 `hg_sys_addons_config` 多租户覆盖与全链路熔断，并与「套餐管理」形成 SaaS 闭环 |
+| UPG-M1 | [02-module-center-goal-executable.md](02-module-center-goal-executable.md) | 可执行 Goal | DONE | 面向 ZCode `/goal` 一次性端到端落地的 M1-01～M1-08 任务卡、5 道门禁、测试规范与安全清单（Goal ID: `FG-UPG-M1-2026Q4`） |
+| UPG-M1 | [03-ai-module-integration-guide.md](03-ai-module-integration-guide.md) | 接入规范 | DONE | AI 时代外部 GitHub 仓库 / 新业务模块接入 FireGo 的标准契约与验收清单 |
+| UPG-D1 | [04-dev-workflow-goal-executable.md](04-dev-workflow-goal-executable.md) | 可执行 Goal | DONE | 本地双热更新开发流（`gf run` @8000 + Vite HMR @8001）与 `scripts/start.sh` macOS/Linux 跨平台升级（Goal ID: `FG-UPG-D1-2026Q4`） |
+
+---
+
+## 命名与留证规范
+
+1. **目录与文件名**：统一使用英文小写 + 短横线（kebab-case），带两位序号前缀，例如：
+   - `01-<topic>-design.md`（架构与决策设计）
+   - `02-<topic>-goal-executable.md`（ZCode `/goal` 可执行计划）
+   - `03-<topic>-guide.md`（长期参考规范/操作手册）
+2. **证据归档**：执行 Goal 产出的测试日志、门禁输出、安全清单勾选统一写入 `docs/framework-upgrade/evidence/<upgrade-id>/<YYYY-MM-DD>_<task-id>.log`。
+3. **跨文档原则**：
+   - 多租户基线规范仍在 [../multi-tenant/README.md](../multi-tenant/README.md)；
+   - 全局编码规范以仓库根目录 [../../AGENTS.md](../../AGENTS.md) 为唯一事实来源；
+   - 框架升级不得削弱任何既有安全边界与多租户回归基线（`scripts/test-tenant.sh --fresh` 断言数不得下降）。

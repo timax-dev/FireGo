@@ -1,0 +1,127 @@
+Task: D1-04 新增跨平台一键双热更新脚本 scripts/dev.sh
+Date: 2026-12-10
+Host: Darwin arm64 / Bash（未依赖 setsid）
+Result: DONE
+
+[1. 前置阅读]
+- 已完整阅读修复后的 scripts/start.sh，复用 lsof + ss/POSIX awk 端口工具风格。
+- web/package.json：dev=vite，包管理 pnpm。
+- server/manifest/config/config.example.yaml：默认 server.address=:8000。
+- 前置断言：scripts/dev.sh=ABSENT；准备 bash-n/help/check/status/foreign-process-refusal/port-conflict/backend/web-lifecycle/stop-port-release 验证。
+
+[2. 实现契约]
+新增并 chmod +x scripts/dev.sh：
+- 默认前台双开，[backend]/[web] 前缀日志；独立进程组，trap 处理 Ctrl+C/SIGTERM。
+- --backend-only、--web-only、--status、--stop、--check、--install-gf、--no-watch、--help。
+- GOPATH/bin 自动加入 PATH；gf 优先、air 回退、无引擎时明确提示；--no-watch 明确 go run .。
+- gf v2.10.7 原生 .go 热编译；yaml/sql 内容快照补充监听写入被 git 忽略、非业务包 server/hack/dev-watch-trigger.go 触发官方重编，退出时自动清理。
+- --stop 先通知 dev.sh 主进程优雅回收，再处理已跟踪 PID 与监听器；严格校验项目可执行文件、工作目录与命令，不匹配任意参数中的 FireGo 文本。
+- 横幅明确 8001 开发入口、8000 API/Swagger、开发免 packed.go、start.sh 发布用途。
+- VITE_PORT 支持临时前端端口；pnpm 参数为 vite --port N --strictPort，防止冲突时自动换端口。
+
+[3. 基础命令实测]
+$ bash -n scripts/start.sh scripts/dev.sh
+PASS
+$ bash scripts/dev.sh --help
+输出全部中文选项与 VITE_PORT 说明，exit=0。
+$ bash scripts/dev.sh --check
+[OK] go：go version go1.27.5 darwin/arm64
+[OK] pnpm：12.6.0
+[OK] web/node_modules 已存在
+[OK] server/manifest/config/config.yaml 已存在
+[OK] gf CLI：/Users/botao/go/bin/gf（v2.10.7）
+[OK] 端口 8000 空闲 / 8001 空闲（最终复跑）
+[OK] 必需依赖与配置自检完成
+$ bash scripts/dev.sh --status
+[OK] 后端 端口 8000 空闲
+[OK] 前端 端口 8001 空闲
+开发访问入口（推荐）：http://127.0.0.1:8001/
+后端 API / Swagger：http://127.0.0.1:8000/
+静态 grep -P / --no-headers 检查：NONE。
+
+$ bash scripts/dev.sh --install-gf
+==> 安装 GoFrame 官方 CLI
+v2.10.7
+Installed At: /Users/botao/go/bin/gf
+[OK] gf 已安装：/Users/botao/go/bin/gf（dev.sh 会自动加入 GOPATH/bin）
+exit=0
+
+[4. 非本项目进程保护实测]
+启动独立 Python http.server @18001，命令参数故意包含 /tmp/firego-foreign-process.*，工作目录甚至设为项目根目录，以覆盖误匹配边界。
+foreign_pid=2610
+$ VITE_PORT=18001 bash scripts/dev.sh --stop
+[WARN] 拒绝停止非本项目进程：端口 18001 pid=2610
+      命令：.../Python -m http.server 18001 ... --directory /tmp/firego-foreign-process.VZrWz3
+      目录：/Users/botao/workspace/iac-lab/ai-dev2612/FireGo
+[WARN] 端口 18001 仍有监听：2610
+停止未完全成功；未知进程已保护，请按上方 PID 与命令行手工处理
+stop_exit=1
+foreign_process_alive=YES (protection PASS)
+测试结束后由测试自身按已知 PID 清理，18001 释放。
+
+[5. 默认双开、冲突保护、外部 --stop]
+$ bash scripts/dev.sh
+dev_main_pid=2759 ready=1
+[backend] ... http server started listening on [:8000]
+[web] VITE v6.4.6
+开发访问入口（推荐）：http://127.0.0.1:8001/
+后端 API / Swagger：http://127.0.0.1:8000/
+停止：Ctrl+C，或另开终端执行 bash scripts/dev.sh --stop
+
+$ bash scripts/dev.sh --status
+后端 pid=3086，命令 .temp/main
+前端 pid=2790，命令 ...FireGo/web/node_modules/.../vite.js
+
+运行中再次启动：
+$ bash scripts/dev.sh --backend-only
+[WARN] 后端 端口 8000 已被占用，未启动任何新进程：
+      若确认是本项目进程，请执行：bash scripts/dev.sh --stop
+conflict_exit=2；无 Go 堆栈。
+
+$ bash scripts/dev.sh --stop
+==> 通知 dev.sh 主进程 pid=2759 优雅回收子进程
+主进程日志：
+==> 停止 配置监听器 pid=2778
+==> 停止 前端进程组 pid=2779
+==> 停止 后端进程组 pid=2776（gf run main.go）
+[OK] 本项目开发进程已停止，端口 8000 / 8001 已释放
+port_8000_remaining=''
+port_8001_remaining=''
+default_lifecycle=PASS
+
+另将既有未跟踪 FireGo Vite PID 64153 作为 --stop 输入，命令路径归属校验通过并停止，8001 释放。
+
+[6. 单端、--no-watch 与 SIGTERM]
+后端单端 + 明确无热编译：
+$ bash scripts/dev.sh --backend-only --no-watch
+[WARN] 后端使用 go run .（--no-watch，不会自动重编译）
+[backend] ... http server started listening on [:8000]
+web_8001_pids=''
+向主进程 PID 3402 发送 SIGTERM：
+dev_wait_exit=143
+==> 停止 后端进程组 pid=3416：go run .
+port_8000_remaining=''
+port_8001_remaining=''
+backend_only_no_watch_sigterm=PASS
+
+前端单端 + 临时端口：
+$ VITE_PORT=18001 bash scripts/dev.sh --web-only
+[web] $ vite --port 18001 --strictPort
+[web] VITE v6.4.6 ready in 427 ms
+backend_8000_pids=''
+$ VITE_PORT=18001 bash scripts/dev.sh --stop
+[OK] 本项目开发进程已停止，端口 8000 / 18001 已释放
+port_8000_remaining=''
+port_18001_remaining=''
+web_only_custom_port_stop=PASS
+
+[7. 安全与边界自查]
+- [x] 未改动 Go 业务代码、ORM 隔离代码或 p1～p17 文件；config watcher 仅生成被忽略的独立 hack 包触发文件，不改业务源码，停止后无残留。
+- [x] 未手工修改开发库业务数据或执行 DDL；本轮启动未应用新迁移。
+- [x] start.sh/dev.sh 均通过 bash -n，macOS 实测无 grep -P、ss、setsid、ps --no-headers 错误。
+- [x] --stop 已用真实外部 Python 进程验证拒绝与存活，不盲杀；本项目未跟踪 Vite 亦可安全识别。
+- [x] gf 排除 .temp/temp/logs/public/packed/log；补充快照使用同一组目录排除，未出现重编循环。
+- [x] 开发代理仅 .env.development；未改生产配置。
+- [x] go build 与 pnpm build 已在 Gate D1-B 全绿，Gate D1-C 将再次复跑。
+
+Evidence: docs/framework-upgrade/evidence/d1/2026-12-10_D1-04.log

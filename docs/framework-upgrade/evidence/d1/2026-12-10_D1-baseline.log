@@ -1,0 +1,63 @@
+FG-UPG-D1-2026Q4 session-start baseline
+Captured before any D1 file modification on 2026-12-10.
+Purpose: distinguish pre-existing user changes from files changed by this Goal.
+
+$ git status --short
+ M AGENTS.md
+ M scripts/test-tenant.sh
+ M server/addons/hgexample/crons/crons.go
+ M server/addons/hgexample/logic/sys/tenant_order.go
+ M server/addons/hgexample/main.go
+ M server/addons/hgexample/model/input/sysin/tenant_order.go
+ M server/addons/hgexample/queues/queues.go
+ M server/api/admin/addons/addons.go
+ M server/api/admin/package/package.go
+ M server/internal/consts/addons.go
+ M server/internal/consts/pubsub.go
+ M server/internal/consts/tenant.go
+ M server/internal/consts/tenant_platform_only_test.go
+ M server/internal/controller/admin/sys/addons.go
+ M server/internal/controller/admin/sys/package.go
+ M server/internal/dao/internal/sys_addons_config.go
+ M server/internal/global/cluster.go
+ M server/internal/library/addons/install.go
+ M server/internal/library/addons/module.go
+ M server/internal/library/hgorm/shared_tables.go
+ M server/internal/library/hgorm/tenant_isolation_test.go
+ M server/internal/library/migrate/migrate_pg_test.go
+ M server/internal/logic/middleware/init.go
+ M server/internal/logic/sys/addons.go
+ M server/internal/logic/sys/addons_config.go
+ M server/internal/logic/sys/package.go
+ M server/internal/model/do/sys_addons_config.go
+ M server/internal/model/entity/sys_addons_config.go
+ M server/internal/model/input/sysin/addons.go
+ M server/internal/model/input/sysin/package.go
+ M server/internal/service/sys.go
+ M server/internal/websocket/router.go
+ M server/storage/data/hotgo-pg.sql
+ M web/src/api/package/index.ts
+ M web/src/views/system/package/edit.vue
+ M web/src/views/system/package/index.vue
+ M web/src/views/system/tenant/edit.vue
+?? docs/framework-upgrade/
+?? server/internal/global/cluster_module_test.go
+?? server/internal/library/addons/module_meta_test.go
+?? server/internal/library/addons/module_runtime_test.go
+?? server/internal/library/addons/runtime.go
+?? server/internal/logic/middleware/addon_runtime_guard_test.go
+?? server/internal/logic/sys/addons_config_tenant_test.go
+?? server/internal/logic/sys/addons_module_center_test.go
+?? server/internal/logic/sys/package_module_sync_test.go
+?? server/internal/websocket/addon_guard_test.go
+?? server/storage/data/migrate/p16_addons_config_tenant_mysql.sql
+?? server/storage/data/migrate/p16_addons_config_tenant_pgsql.sql
+?? server/storage/data/migrate/p17_module_center_menu_mysql.sql
+?? server/storage/data/migrate/p17_module_center_menu_pgsql.sql
+?? web/src/api/system/module.ts
+?? web/src/views/system/module/
+
+Baseline listeners:
+- TCP 8000: PID 64013, command ./.temp/firego-dev (known FireGo process).
+- scripts/start.sh had no session-start modification.
+- scripts/dev.sh did not exist.

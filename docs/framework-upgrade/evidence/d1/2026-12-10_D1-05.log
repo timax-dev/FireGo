@@ -1,0 +1,129 @@
+Task: D1-05 文档同步与端到端冒烟验收
+Date: 2026-12-10
+Result: DONE
+
+[1. 前置阅读与文档同步]
+- 已完整阅读根 README.md 与 docs/framework-upgrade/README.md。
+- 根 README.md 已区分：
+  - 日常开发：bash scripts/dev.sh，访问 http://127.0.0.1:8001/，Vite HMR + gf run 监听 .go/.yaml/.sql，免 packed.go；首次 --install-gf。
+  - 单二进制打包/生产验收：bash scripts/start.sh，访问 http://127.0.0.1:8000/。
+- docs/framework-upgrade/README.md 的 UPG-D1 已标记 DONE。
+
+[2. 热编译实测中的兼容性修正]
+GoFrame v2.10.7 对单纯 touch main.go 产生的 chmod/mtime 事件不执行重编（callback 仅接受 Write/Create/Remove/Rename）。最终实现不修改业务源码，而在 yaml/sql 快照变化时写入被 .gitignore 排除的 server/hack/dev-watch-trigger.go（独立非业务 package hack），让官方 gf watcher 接收真实 .go Write/Create 事件；dev.sh 启动/停止均清理该文件。以下全部为修正后的最终实测输出。
+
+[3. 真实双热更新与六前缀代理冒烟]
+启动：VITE_PORT=18001 bash scripts/dev.sh（后端仍为本机 8000）。
+smoke_dev_pid=9300 ready=1
+
+探活：
+backend_api_json_http=200
+vite_index_http=200
+index 同时包含 id="app" 与 /@vite/client，vite_spa_and_hmr_client_markers=PASS。
+
+逐前缀对比 Go 直连与 Vite 代理 HTTP 状态（包括精确无前缀尾斜杠路径）：
+prefix=/admin  direct=200 proxied=200
+prefix=/upload direct=403 proxied=403
+prefix=/socket direct=200 proxied=200
+prefix=/api    direct=404 proxied=404
+prefix=/home   direct=200 proxied=200
+prefix=/addons direct=404 proxied=404
+six_prefix_live_proxy=PASS
+说明：403/404 是各后端入口对未带业务参数请求的真实响应；直连与代理一致，未落入 Vite SPA 兜底。
+
+原生 .go 监听（使用同一 ignored 非业务触发文件创建/删除，不改业务代码）：
+hot_reload=.go-create previous_builds=1 current_builds=2 PASS
+hot_reload=.go-delete previous_builds=2 current_builds=3 PASS
+日志含 watched file changes: CREATE/REMOVE .../server/hack/dev-watch-trigger.go。
+
+.yaml 补充监听（临时 manifest/config/d1-smoke-watch.yaml，不作为 config.yaml 加载）：
+hot_reload=.yaml-create previous_builds=3 current_builds=4 PASS
+hot_reload=.yaml-delete previous_builds=4 current_builds=5 PASS
+
+.sql 补充监听（临时 storage/data/generate/d1-smoke-watch.sql，明确不在 migrate 目录、从未执行）：
+hot_reload=.sql-create previous_builds=5 current_builds=6 PASS
+hot_reload=.sql-delete previous_builds=6 current_builds=7 PASS
+每次均出现“检测到 .yaml/.sql 变更，写入临时 .go 触发器让 gf 重编译”与 gf watched file changes。
+
+Vite HMR（仅 touch web/src/main.ts mtime，无内容 diff）：
+vite_hmr_detected=1 previous=0 current=1
+[web] 2:38:17 AM [vite] (client) page reload src/main.ts
+git diff --exit-code -- web/src/main.ts：通过，无内容变化。
+
+排除规则/死循环检查：
+stable_build_count=7
+6 秒后 final_build_count=7
+无无限重编。
+
+SIGTERM 回收：
+dev_wait_exit=143
+port_8000_remaining=''
+port_18001_remaining=''
+dual_hot_smoke=PASS
+外层再次 VITE_PORT=18001 bash scripts/dev.sh --stop：
+[OK] 本项目开发进程已停止，端口 8000 / 18001 已释放
+outer_port_8000_remaining=''
+outer_port_18001_remaining=''
+smoke_exit=0
+所有临时 yaml/sql/go trigger 已删除；8000/8001/18001 最终均无 FireGo 开发监听。
+
+[4. 最终 Gate D1-C（全部脚本修正完成后复跑）]
+$ bash -n scripts/start.sh scripts/dev.sh
+bash_n=PASS
+$ bash scripts/dev.sh --check
+[OK] go：go version go1.27.5 darwin/arm64
+[OK] pnpm：12.6.0
+[OK] web/node_modules 已存在
+[OK] server/manifest/config/config.yaml 已存在
+[OK] gf CLI：/Users/botao/go/bin/gf（v2.10.7）
+[OK] 端口 8000 空闲
+[OK] 端口 8001 空闲
+[OK] 必需依赖与配置自检完成
+$ bash scripts/start.sh --status
+未运行（端口 8000 空闲）
+stderr=EMPTY，无 grep -P / ss / setsid / ps --no-headers 错误。
+$ cd server && go build -o /dev/null .
+go_build=PASS
+$ cd web && pnpm build
+✓ 6735 modules transformed.
+✓ built in 8.49s
+✨ [firego] - configuration file is build successfully:
+✨ [firego] - build successfully!
+pnpm_build=PASS
+scripts/dev.sh 可执行；三个 smoke 临时文件均不存在。
+
+[5. 变更边界审计]
+$ git diff --check -- .gitignore README.md scripts/start.sh server/hack/config.yaml web/.env.development
+无输出，PASS。
+$ git diff --exit-code -- server/main.go web/src/main.ts
+main_go_and_web_main_content_diff=NONE。
+
+会话开始已有大量 M1 业务/迁移改动，不能直接把总 git diff 当作 D1 产物。以 2026-12-10_D1-baseline.log 为基线，对当前 git status --porcelain -z 全量展开后逐路径分类：
+current_changed_paths=77（写 D1-05 evidence 前）
+unexpected_paths=NONE
+missing_preexisting_paths=NONE
+baseline_boundary_audit=PASS
+D1 自有文件仅为：.gitignore、README.md、scripts/start.sh、scripts/dev.sh、server/hack/config.yaml、web/.env.development、04-dev-workflow-goal-executable.md、framework-upgrade/README.md、evidence/d1/*。未新增任何业务代码或 p1～p17 文件改动；既有 M1 文件全部保留。
+
+[6. 安全与边界自查]
+- [x] 未改动 Go 业务代码、ORM 多租户隔离代码或 p1～p17 文件；基线比较 unexpected_paths=NONE。
+- [x] 未手工修改开发库 firego 业务数据、未手工执行 DDL；临时 SQL 不在 migrate 且未执行。D1-01 自动应用既有 p16/p17 已在该任务 evidence 单独如实记录，本轮无新增迁移。
+- [x] start.sh/dev.sh 均通过 bash -n 与 macOS 实测，无 Linux-only 命令报错。
+- [x] dev.sh --stop 已用真实非项目 Python 进程验证拒绝强杀；SIGTERM 与 --stop 均回收端口。
+- [x] gf 与补充快照均排除日志/临时/打包目录，稳定 6 秒构建计数不变，无死循环。
+- [x] web/.env.development 仅开发模式生效；生产 pnpm build 通过；六前缀真实代理状态与后端直连一致。
+- [x] go build 与 pnpm build 最终均全绿；未修改 scripts/test-tenant.sh 或业务代码，既有 >=842 回归基线未受本 Goal 文件变更影响。
+
+[7. 最终 DoD 完成审计（进度表与 DoD 勾选后）]
+- D1-01～D1-05 evidence 均存在、非空，且各自含 Result: DONE 与安全清单。
+- 进度表 DONE=5；DoD [x]=6；未勾选 DoD=0；Goal 顶态与 framework-upgrade/README.md 均为 DONE。
+- 当前脚本复跑 bash -n、dev.sh --check、start.sh --status 全部通过。
+- 当前 go build 再次通过；最终 pnpm build 结果仍为上述 PASS。
+- 六前缀 JSON、ws=true、gf ignorePatterns、yaml/sql watcher 与三项 gitignore 均逐项核对通过。
+- server/main.go 与 web/src/main.ts 无内容 diff；临时触发文件、PID 文件均不存在；8000/8001/18001 均无监听。
+- 最终基线比较：final_current_changed_paths=78，final_unexpected_paths=NONE，final_missing_preexisting_paths=NONE，final_baseline_boundary_audit=PASS。
+- 最终 git diff --check=PASS。
+
+结论：DoD-1～DoD-6 均有当前文件、真实命令输出或端到端实测覆盖，全部通过。
+
+Evidence: docs/framework-upgrade/evidence/d1/2026-12-10_D1-05.log

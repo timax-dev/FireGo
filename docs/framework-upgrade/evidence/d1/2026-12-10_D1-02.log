@@ -1,0 +1,48 @@
+Task: D1-02 补齐前端 Vite 开发代理配置（全前缀透传）
+Date: 2026-12-10
+Result: DONE
+
+[1. 前置阅读]
+- web/.env：VITE_PORT=8001。
+- web/.env.development：修复前仅 /admin、/upload，且使用 localhost。
+- web/build/vite/proxy.ts：createProxy 已设置 changeOrigin=true、ws=true，rewrite 仅移除首个前缀；目标 URL 自身保留同名前缀，因此前后端路径拼接正确，精确 /socket 也无尾斜杠依赖。
+- web/vite.config.ts：server.proxy=createProxy(VITE_PROXY)，仅 server 开发态使用。
+- server/manifest/config/config.example.yaml：server :8000；router admin=/admin、api=/api、websocket=/socket、home=/home。
+
+[2. 修复前断言基线]
+$ node <parse VITE_PROXY>
+baseline_proxy_count=2
+[["/admin","http://localhost:8000/admin"],["/upload","http://localhost:8000/upload"]]
+
+[3. 最小改动]
+仅更新 web/.env.development 的单行 VITE_PROXY：
+[["/admin","http://127.0.0.1:8000/admin"],["/upload","http://127.0.0.1:8000/upload"],["/socket","http://127.0.0.1:8000/socket"],["/api","http://127.0.0.1:8000/api"],["/home","http://127.0.0.1:8000/home"],["/addons","http://127.0.0.1:8000/addons"]]
+proxy.ts 无 rewrite 边界问题，未修改。
+
+[4. 验收真实输出]
+使用 Node JSON.parse + assert 校验 6 个前缀、顺序、目标地址；使用项目 TypeScript transpile 后实际调用 createProxy，校验每项 ws=true、普通路径及精确前缀 rewrite：
+json_parse=PASS proxy_count=6
+prefixes=/admin,/upload,/socket,/api,/home,/addons
+targets=127.0.0.1:8000 ws=true rewrite_prefix_and_exact_path=PASS
+
+$ cd web && pnpm build
+$ vite build && esno ./build/script/postBuild.ts
+vite v6.4.6 building for production...
+✓ 6735 modules transformed.
+✓ built in 8.83s
+✨ [firego] - configuration file is build successfully: dist/app.config.js
+✨ [firego] - build successfully!
+pnpm_build=PASS
+exit=0
+说明：Vite 对 index.html 非 module 的 app.config.js 给出既有 WARN，Node 输出既有 module.register DeprecationWarning；均无构建错误，退出码为 0。
+
+[5. 安全与边界自查]
+- [x] 未改动任何 Go 业务代码、ORM 隔离代码或 p1～p17 迁移文件。
+- [x] 本任务未访问或修改开发库数据，未执行 DDL。
+- [x] scripts/start.sh 已在 D1-01 通过 bash -n 与 macOS 实测；scripts/dev.sh 待 D1-04 新建。
+- [N/A] dev.sh --stop 进程归属校验属于 D1-04。
+- [N/A] gf run 排除规则属于 D1-03。
+- [x] 仅修改 web/.env.development，Vite 配置仅在 server 开发态读取代理；生产 pnpm build 已通过，生产产物不受开发代理影响。
+- [x] cd web && pnpm build 全绿；go build 已在 D1-01 的 start.sh --no-web 中通过，并将在 Gate D1-B/C 复跑。
+
+Evidence: docs/framework-upgrade/evidence/d1/2026-12-10_D1-02.log

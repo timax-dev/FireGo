@@ -108,14 +108,23 @@ bash scripts/backup-db.sh          # P7-01 数据库备份
 bash scripts/smoke-tenant.sh       # P7-04 真实 HTTP 冒烟
 bash scripts/rollback-drill.sh     # P7-05 回滚演练
 
-# 本地启动（默认后台常驻；含前端构建 + 资源打包 + 编译）
-bash scripts/start.sh                    # 全量构建并后台启动
+# 日常开发（双热更新，推荐）
+bash scripts/dev.sh --install-gf         # 首次安装 GoFrame CLI；已安装可跳过
+bash scripts/dev.sh --check              # 自检依赖、配置与端口
+bash scripts/dev.sh                      # gf 热编译 @8000 + Vite HMR @8001
+bash scripts/dev.sh --status             # 查看双端状态
+bash scripts/dev.sh --stop               # 优雅停止本项目双端进程
+
+# 单二进制打包 / 生产验收（前端构建 + packed.go + Go 编译）
+bash scripts/start.sh                    # 全量构建并后台启动 @8000
 bash scripts/start.sh --no-web           # 只改了后端时跳过前端构建
 bash scripts/start.sh --fg               # 前台运行（仅调试，Ctrl+C 停止）
 bash scripts/start.sh --stop             # 停止
 bash scripts/start.sh --status           # 查看状态
 bash scripts/start.sh --install-service  # 生成 systemd unit（长期运行）
 ```
+
+**两套入口不要混用：**日常开发访问 <http://127.0.0.1:8001/>，前端 Vite HMR、后端 `gf run` 监听 `.go`/`.yaml`/`.sql` 自动重编重启，代理覆盖 `/admin`、`/upload`、`/socket`、`/api`、`/home`、`/addons`，无需重新生成 `packed.go`。单二进制打包或生产验收使用 `bash scripts/start.sh`，访问 <http://127.0.0.1:8000/>。macOS 与 Linux 均可使用上述脚本。
 
 > 生产环境建议用 systemd 托管：`scripts/hotgo.service` 已配置 `Restart=always`，
 > 进程异常退出会自动拉起，避免「服务挂了没人管」。

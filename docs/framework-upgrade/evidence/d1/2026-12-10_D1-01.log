@@ -1,0 +1,94 @@
+Task: D1-01 修复 scripts/start.sh 的 macOS / Linux 双平台兼容
+Date: 2026-12-10
+Host: Darwin arm64 (macOS), lsof=/usr/sbin/lsof, ss=MISSING, setsid=MISSING, nohup=/usr/bin/nohup
+Result: DONE
+
+[1. 前置阅读]
+- 已完整阅读 AGENTS.md。
+- 已完整阅读 scripts/start.sh（修复前 193 行）。
+
+[2. 修复前基线复现]
+$ bash -n scripts/start.sh
+exit=0
+
+$ grep -nE 'grep -[a-zA-Z]*P|--no-headers' scripts/start.sh
+61:  ss -ltnp 2>/dev/null | grep -F ":$PORT " | grep -oP 'pid=\K[0-9]+' | sort -u || true
+94:    ps -o pid,etime,cmd -p $PIDS --no-headers 2>/dev/null || true
+
+$ bash scripts/start.sh --status 2>&1
+grep: invalid option -- P
+usage: grep [-abcdDEFGHhIiJLlMmnOopqRSsUVvwXxZz] ...
+未运行（端口 8000 空闲）
+exit=0
+
+$ lsof -nP -iTCP:8000 -sTCP:LISTEN
+COMMAND     PID  USER   FD  TYPE ... NAME
+firego-de 64013 botao   29u IPv6 ... TCP *:8000 (LISTEN)
+结论：旧脚本既输出 macOS grep 错误，又把真实监听误报为空闲。
+
+[3. 最小改动]
+- port_pids 优先 lsof；无 lsof 时以 ss + POSIX awk 提取 pid，不再使用 grep -P。
+- status/stop 逐 PID 使用 ps -p "$pid" -o pid=,etime=,command=。
+- Linux 后台继续使用 setsid；macOS 无 setsid 时使用 nohup + disown。
+- 启动与停止输出明确命令路径，并提示 hotgo-dev / firego-dev 两个二进制名。
+- 实测补齐空端口下 lsof 返回 1 与 pipefail 的兼容，以及变量后接中文括号时的 ${BIN} 边界。
+
+[4. Gate D1-A 与真实 macOS 验收]
+$ bash -n scripts/start.sh
+exit=0
+
+$ bash scripts/start.sh --status
+运行中：端口 8000 pid=64013
+64013 01:38:18 ./.temp/firego-dev
+exit=0
+stderr_bytes=0
+
+$ grep -nE 'grep -[a-zA-Z]*P|--no-headers' scripts/start.sh
+exit=1（无匹配，断言通过）
+
+POSIX awk 的 ss 回退样例：
+LISTEN 0 511 *:8000 *:* users:(("firego-dev",pid=64013,fd=29))
+解析输出：64013（符合预期）。
+
+真实 nohup 后台生命周期（先停止已确认的 FireGo PID 64013）：
+$ bash scripts/start.sh --stop
+停止端口 8000 上的进程（支持 hotgo-dev / firego-dev）：
+64013 01:38:59 ./.temp/firego-dev
+已停止 pid=64013
+
+$ bash scripts/start.sh --no-web
+==> 跳过前端构建（--no-web）
+==> [4/4] 编译并启动
+启动中，端口 8000 ...
+  地址：http://127.0.0.1:8000/
+  命令路径：/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/.temp/hotgo-dev（兼容旧二进制名 firego-dev）
+已后台启动：pid=99168
+
+$ bash scripts/start.sh --status
+运行中：端口 8000 pid=99168
+99168 00:03 /Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/.temp/hotgo-dev
+
+$ bash scripts/start.sh --stop
+停止端口 8000 上的进程（支持 hotgo-dev / firego-dev）：
+99168 00:03 /Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/.temp/hotgo-dev
+已停止 pid=99168
+
+最终复跑：
+bash_n=PASS
+status stdout=未运行（端口 8000 空闲）
+status_exit=0
+stderr_bytes=0
+static_linux_only_patterns=NONE
+listener_pids=''
+result=PASS
+
+[5. 安全与边界自查]
+- [x] 未改动任何 Go 业务代码、ORM 多租户隔离代码或已发布迁移文件；会话开始前已有改动见 2026-12-10_D1-baseline.log。
+- [x] 未手工修改开发库 firego 业务数据，未手工执行 DDL。说明：真实启动按 Goal 预期触发项目既有自动迁移机制，应用了工作区已有 p16/p17 PostgreSQL 迁移；未改迁移内容，原始日志为 server/.temp/hotgo-run.log。
+- [x] scripts/start.sh 通过 bash -n；无 grep -P / ps --no-headers；scripts/dev.sh 在 D1-04 新建后统一验收。
+- [N/A] scripts/dev.sh --stop 进程归属校验属于 D1-04，当前尚未新建。
+- [x] 本任务未配置 gf run；排除规则在 D1-03 验收。
+- [x] 本任务未修改 web/.env.development。
+- [x] bash scripts/start.sh --no-web 内部 go build 已通过；前端构建在 D1-02 / Gate D1-B 执行。
+
+Evidence: docs/framework-upgrade/evidence/d1/2026-12-10_D1-01.log

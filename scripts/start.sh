@@ -23,8 +23,8 @@
 # 为什么默认后台：
 #   前台模式下进程与调用它的终端/脚本同属一个进程组，终端关闭、
 #   timeout 到期、脚本退出时都会给整个进程组发 SIGHUP/SIGTERM，
-#   服务随之停止——表现就是「服务又挂了」。默认用 setsid 脱离会话，
-#   服务生命周期与任何 shell 无关。
+#   服务随之停止——表现就是「服务又挂了」。默认用 setsid（或 macOS 的
+#   nohup + disown）脱离会话，服务生命周期与任何 shell 无关。
 #
 # 需要长期稳定运行（跨机器重启）请用 systemd：
 #   sudo cp scripts/hotgo.service /etc/systemd/system/
@@ -56,9 +56,23 @@ for arg in "$@"; do
   esac
 done
 
-# 找出占用目标端口的 pid（只认本项目进程）
+# 找出监听目标端口的 pid：macOS / Linux 优先使用 lsof，Linux 无 lsof 时回退 ss。
 port_pids() {
-  ss -ltnp 2>/dev/null | grep -F ":$PORT " | grep -oP 'pid=\K[0-9]+' | sort -u || true
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -tiTCP:"$PORT" -sTCP:LISTEN 2>/dev/null | sort -u || true
+    return
+  fi
+  if command -v ss >/dev/null 2>&1; then
+    ss -ltnp 2>/dev/null | awk -v port="$PORT" '
+      $4 ~ (":" port "$") {
+        line = $0
+        while (match(line, /pid=[0-9]+/)) {
+          print substr(line, RSTART + 4, RLENGTH - 4)
+          line = substr(line, RSTART + RLENGTH)
+        }
+      }
+    ' | sort -u || true
+  fi
 }
 
 case "$ACTION" in
@@ -90,8 +104,11 @@ case "$ACTION" in
       echo "未运行（端口 $PORT 空闲）"
       exit 0
     fi
-    echo "运行中：端口 $PORT pid=$PIDS"
-    ps -o pid,etime,cmd -p $PIDS --no-headers 2>/dev/null || true
+    echo "运行中：端口 $PORT pid=$(printf '%s' "$PIDS" | tr '\n' ' ')"
+    while IFS= read -r pid; do
+      [[ -n "$pid" ]] || continue
+      ps -p "$pid" -o pid=,etime=,command= 2>/dev/null || true
+    done <<< "$PIDS"
     exit 0
     ;;
   stop)
@@ -100,10 +117,15 @@ case "$ACTION" in
       echo "未运行（端口 $PORT 空闲）"
       exit 0
     fi
+    echo "停止端口 $PORT 上的进程（支持 hotgo-dev / firego-dev）："
+    while IFS= read -r pid; do
+      [[ -n "$pid" ]] || continue
+      ps -p "$pid" -o pid=,etime=,command= 2>/dev/null || true
+    done <<< "$PIDS"
     # shellcheck disable=SC2086
     kill $PIDS 2>/dev/null || true
     for _ in $(seq 1 10); do
-      [[ -z "$(port_pids)" ]] && { echo "已停止 pid=$PIDS"; exit 0; }
+      [[ -z "$(port_pids)" ]] && { echo "已停止 pid=$(printf '%s' "$PIDS" | tr '\n' ' ')"; exit 0; }
       sleep 1
     done
     echo "停止超时，请手工检查：pid=$PIDS" >&2
@@ -117,7 +139,7 @@ command -v go >/dev/null || { echo "缺少 go" >&2; exit 2; }
 
 EXISTING=$(port_pids)
 if [[ -n "$EXISTING" ]]; then
-  echo "端口 $PORT 已被占用（pid=$EXISTING），请先执行：bash scripts/start.sh --stop" >&2
+  echo "端口 $PORT 已被占用（pid=${EXISTING}），请先执行：bash scripts/start.sh --stop" >&2
   exit 2
 fi
 
@@ -172,15 +194,20 @@ echo "==> [4/4] 编译并启动"
 echo
 echo "启动中，端口 $PORT ..."
 echo "  地址：http://127.0.0.1:$PORT/   （根路径自动跳转管理后台登录页）"
+echo "  命令路径：${BIN}（兼容旧二进制名 firego-dev）"
 echo "  日志：$LOG"
 echo "  停止：bash scripts/start.sh --stop"
 echo
 
 cd "$SERVER"
 if [[ $DAEMON -eq 1 ]]; then
-  # 后台常驻：setsid 让进程脱离当前会话，父 shell 退出不会连带终止。
-  # 直接 nohup ... & 在本环境下会被 shell 退出时的 SIGHUP/SIGTERM 带走。
-  setsid "$BIN" > "$LOG" 2>&1 < /dev/null &
+  # Linux 优先 setsid；macOS 无 setsid 时使用 nohup 并 disown，避免依赖 Linux 专命令。
+  if command -v setsid >/dev/null 2>&1; then
+    setsid "$BIN" > "$LOG" 2>&1 < /dev/null &
+  else
+    nohup "$BIN" > "$LOG" 2>&1 < /dev/null &
+    disown 2>/dev/null || true
+  fi
   sleep 3
   if [[ -n "$(port_pids)" ]]; then
     echo "已后台启动：pid=$(port_pids | tr '\n' ' ')"
