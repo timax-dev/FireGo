@@ -6,9 +6,14 @@
 package views
 
 import (
+	"context"
+	"fmt"
+
 	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/text/gstr"
 
+	"hotgo/internal/consts"
 	"hotgo/internal/model/input/sysin"
 )
 
@@ -87,17 +92,97 @@ func validateDataScope(scope DataScope, fields []*sysin.GenCodesColumnListModel)
 	return nil
 }
 
-// AccountScopeSupported 账号归属域运行时能力探测（MT-08 §5 能力探测）。
+// validatePlatformMenuRegistry 平台/账号归属域的菜单登记校验（fail-closed）。
 //
-// P8-03 阶段运行时能力尚未实现（P8-04 负责），故恒返回 false：
-// 生成器据此拒绝 account 域生成，避免产出「写 account_id=0、读不隔离」的危险代码。
-// P8-04 完成并接线后改为 true（或在此处做真实能力检测）。
-func AccountScopeSupported() bool {
-	return accountScopeReady
+// 仅当「平台或账号归属域」且「勾选生成菜单权限」时校验。要求本模块的
+// 权限前缀与全部菜单名（含目录、列表页）已登记到 consts.PlatformOnlyModules，
+// 否则开通租户时目录节点会被复制给租户角色。
+//
+// 未登记直接返回错误、阻止生成——这是「让漏配导致失败」而非静默产出的关键。
+func validatePlatformMenuRegistry(ctx context.Context, in *CurdPreviewInput) error {
+	if in.options.Step == nil {
+		return nil
+	}
+	scope := in.options.Step.DataScope
+	if scope != DataScopePlatform && scope != DataScopeAccount {
+		return nil
+	}
+	// 未生成菜单时无菜单泄漏面，跳过。
+	if !in.options.Step.HasMenu {
+		return nil
+	}
+
+	var missing = collectUnregisteredMenuItems(menuPermissionPrefix(in.options.ApiPrefix), gstr.LcFirst(in.In.VarName))
+	if len(missing) > 0 {
+		return gerror.Newf("平台/账号归属域的菜单尚未登记到 consts.PlatformOnlyModules，已拒绝生成。"+
+			"未登记的目录节点会泄漏给租户角色。缺失项：%s。\n\n"+
+			"请在 server/internal/consts/tenant.go 的 PlatformOnlyModules 中追加以下条目后重试：\n\n%s",
+			gstr.Join(missing, "、"), platformOnlyModuleSnippet(in))
+	}
+
+	// 账号归属域生成后台菜单属于非常规用法：账号级数据（我的设备、通知设置）
+	// 语义上属于个人中心，不应出现在租户后台菜单树里。这里不阻断（用户可能
+	// 确实需要平台侧管理页），但明确提示，避免默认把自然人数据塞进后台。
+	if scope == DataScopeAccount {
+		g.Log().Warningf(ctx, "代码生成：account 归属域正在生成后台菜单（varName=%v）。"+
+			"账号级页面通常应放个人中心而非后台菜单树，请确认这是有意为之。", in.In.VarName)
+	}
+	return nil
 }
 
-// accountScopeReady 由 P8-04 接线时置 true。当前未实现，保持 false（fail-closed）。
-var accountScopeReady = false
+// platformOnlyModuleSnippet 生成可直接粘贴到 PlatformOnlyModules 的登记条目。
+//
+// 把「改常量表」从一句话变成可复制的代码，缩短漏配修复路径——
+// 这是 fail-closed 的可用性补偿，不改变「生成器不自动改 consts」的原则。
+func platformOnlyModuleSnippet(in *CurdPreviewInput) string {
+	prefix := menuPermissionPrefix(in.options.ApiPrefix)
+	dir := gstr.LcFirst(in.In.VarName)
+	reason := in.In.TableComment
+	if reason == "" {
+		reason = in.In.VarName
+	}
+	return fmt.Sprintf("\t{PermissionPrefix: %q, MenuNames: []string{%q}, Reason: %q},",
+		prefix, dir, reason+"（平台/账号专属）")
+}
+
+// collectUnregisteredMenuItems 返回未登记的**目录节点**（空切片表示已覆盖）。
+//
+// 判定口径（与 resolveOpenMenuIds 的实际排除能力对齐）：
+//   - 按钮/页面：permissions 形如 "/<apiPrefix>/xxx"，前缀已登记即可被 LIKE 命中，无需逐个登记；
+//   - 目录节点：permissions 为空，只能靠 name 精确匹配，**必须**登记 MenuNames。
+//
+// 因此校验只需两步：前缀已登记 + 目录名（varName）已登记。
+// 列表页/按钮名由前缀覆盖，逐个要求登记既不可能也无必要。
+func collectUnregisteredMenuItems(prefix string, dirName string) (missing []string) {
+	if prefix == "" {
+		missing = append(missing, "权限前缀（ApiPrefix 为空，无法判定菜单归属）")
+	} else if !consts.IsPlatformOnlyPermission(prefix + "list") {
+		missing = append(missing, "权限前缀 "+prefix)
+	}
+	if dirName == "" {
+		missing = append(missing, "目录菜单名（VarName 为空）")
+	} else if !consts.IsPlatformOnlyMenuName(dirName) {
+		missing = append(missing, "目录菜单名 "+dirName)
+	}
+	return
+}
+
+// AccountScopeSupported 账号归属域运行时能力探测（MT-08 §5 能力探测）。
+//
+// 生成器据此决定是否允许 dataScope=account：能力未就绪时拒绝生成，
+// 避免产出「写 account_id=0、读不隔离」的危险代码。
+//
+// P8-04 交付的 R1～R4：
+//   - R1 写入填充：hook.fillAccountOwnership（组合进 TenantHooks，非独立 .Hook）
+//   - R2 读取隔离：handler.FilterAccount（ModelHandler，与 FilterTenant 二选一）
+//   - R3 表登记：hgorm.RegisterAccountOwnedTable + TenantTableGuard 放行
+//   - R4 唯一性：hgorm.tenantUniqueScope 对「含 account_id 且无 tenant_id」的表
+//     按 account_id 建边界
+//
+// 四项均已完成，故返回 true。若后续回退任一能力，需同步置 false。
+func AccountScopeSupported() bool {
+	return true
+}
 
 // menuPermissionPrefix 由 API 前缀推导菜单权限前缀，用于平台专属登记校验。
 //

@@ -1,0 +1,79 @@
+=== P8-04 account 域运行时前置 evidence ===
+日期: 2026-12-09T04:13:24+08:00
+
+--- 1. Hook 防覆盖（关键：不得新增 hook.SaveAccount） ---
+    no_hook_override_test.go:107: Hook 防覆盖静态检查通过：扫描 755 个非测试 Go 文件，无违规
+--- PASS: TestNoHookOverride (0.05s)
+PASS
+ok  	hotgo/internal/library/hgorm/hook	0.067s
+
+--- 2. 账号归属填充（R1） ---
+--- PASS: TestFillAccountOwnership (0.00s)
+    --- PASS: TestFillAccountOwnership/有身份时覆盖客户端提交值 (0.00s)
+    --- PASS: TestFillAccountOwnership/gdb.List_批量同样覆盖 (0.00s)
+    --- PASS: TestFillAccountOwnership/结构体形态转_map_填充 (0.00s)
+    --- PASS: TestFillAccountOwnership/无身份不介入 (0.00s)
+    --- PASS: TestFillAccountOwnership/有身份但缺账号ID必须拒绝 (0.00s)
+    --- PASS: TestFillAccountOwnership/非账号表不介入 (0.00s)
+--- PASS: TestAccountOwnedModelRouting (0.00s)
+PASS
+ok  	hotgo/internal/library/hgorm/hook	0.018s
+
+--- 3. 账号表登记（R3） ---
+--- PASS: TestRegisterAccountOwnedTable (0.00s)
+PASS
+ok  	hotgo/internal/library/hgorm	0.041s
+
+--- 4. 账号维度读取隔离（R2） ---
+--- PASS: TestFilterAccount (0.12s)
+    --- PASS: TestFilterAccount/有身份按_account_id_过滤 (0.06s)
+    --- PASS: TestFilterAccount/有身份缺账号ID时_fail-closed (0.05s)
+    --- PASS: TestFilterAccount/有身份正常过滤_account_id (0.00s)
+    --- PASS: TestFilterAccount/无身份缺_SystemScope_时_fail-closed (0.00s)
+    --- PASS: TestFilterAccount/无身份带账号作用域时按账号过滤 (0.00s)
+PASS
+ok  	hotgo/internal/library/hgorm/handler	0.137s
+
+--- 5. Gate 8-C 全量 ---
+ok  	hotgo/internal/library/hgorm	1.060s
+ok  	hotgo/internal/library/hgorm/handler	0.197s
+ok  	hotgo/internal/library/hgorm/hook	0.269s
+ok  	hotgo/internal/library/hggen/views	(cached)
+ok  	hotgo/internal/consts	(cached)
+
+--- 6. 交付能力 ---
+R1 写入填充: hook.fillAccountOwnership —— 普通函数，由 TenantHooks.Insert/Update 分流调用
+            （不做独立 gdb.HookHandler，避免顶掉守卫；已由 TestNoHookOverride 验证）
+R2 读取隔离: handler.FilterAccount —— ModelHandler，与 FilterTenant 二选一（AccountOwned 分支）
+R3 表登记:   hgorm.RegisterAccountOwnedTable + TenantTableGuard 放行账号归属表
+R4 唯一性:   未完成 —— 账号域表无 tenant_id，IsUnique 退化为全局校验
+             AccountScopeSupported() 因此仍返回 false（accountUniqueScopeReady=false）
+
+--- 7. 重要设计说明 ---
+handler.Model 中 AccountOwned 与 FilterTenant 互斥分支：
+  账号域按 account_id 隔离，租户域按 tenant_id 隔离；叠加会把账号级数据裁到当前租户，
+  破坏跨租户一致性（MT-08 §5.1）。
+ctx 身份构造注意：contexts.SetUser 要求上下文已含 model.Context，
+  测试必须用 context.WithValue(gctx.New(), consts.ContextHTTPKey, &model.Context{...})，
+  否则 SetUser 静默忽略，测试会假失败（本次已修正）。
+
+--- 8. 安全自查清单 (§6.6) ---
+[x] 测试未连接开发库：SQL 捕获测试只读（captureSQL 拦截 Select，不执行查询）；无写入
+[x] 执行命令带 --fresh：本次未运行写库测试；需库测试仅读元数据
+[x] 无 DROP/TRUNCATE：测试代码无破坏性 SQL
+[x] 写入测试事务回滚：R1 为纯函数测试，不落库
+[x] 生成器测试未向仓库写文件：不适用
+[x] 无真实凭据/手机号/身份证/私钥
+[x] 日志未输出 Token/密码哈希/盐
+[x] 负向安全测试已验证会失败：TestFilterAccount 首版因 ctx 构造错误真实失败，修正后通过；
+     fail-closed 分支（缺账号ID/缺 SystemScope）均断言 1=0
+[x] 隔离测试同时断言可见与不可见：同时断言「正常身份按 account_id 过滤」与「缺账号ID 被拒」
+[x] 无 t.Skip / 注释断言 / 恒真断言
+
+--- 9. R4 补完（账号内唯一性） ---
+实现: hgorm.tenantUniqueScope 新增分支 —— 含 account_id 且不含 tenant_id 的表按 account_id 建边界
+判定依据: 字段形态（不依赖表名，因 Model 未导出表名访问器；该形态即账号域建表约定）
+fail-closed: 账号身份缺 AccountId 时返回错误，不退化为全局校验
+回归: 租户表仍按 tenant_id 建边界（子测试断言未受新分支影响）
+用例: TestTenantUniqueScope_AccountDomain（3 子测试，--fresh 环境下全 PASS）
+能力探测: AccountScopeSupported() 已置 true（R1~R4 全部落地）

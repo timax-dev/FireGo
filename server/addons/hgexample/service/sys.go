@@ -49,6 +49,8 @@ type (
 	}
 	ISysTenantOrder interface {
 		// Model 多租户功能演示ORM模型
+		// 多租户过滤已由 handler.Model 默认开启，无需显式声明；
+		// 如还需维护 created_by、member_id 等部门数据权限范围，可传 &handler.Option{FilterAuth: true}。
 		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
 		// List 获取多租户功能演示列表
 		List(ctx context.Context, in *sysin.TenantOrderListInp) (list []*sysin.TenantOrderListModel, totalCount int, err error)

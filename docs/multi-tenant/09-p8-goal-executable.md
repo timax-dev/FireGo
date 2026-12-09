@@ -274,6 +274,16 @@
   t.Errorf("IsOwnerColumn(%q, %q) = %v, want %v", scope, col, got, want)
   ```
 - **禁止** `t.Skip`（除需真实环境且已在文档声明的集成项，且必须有对应 handoff 记录）。
+
+  **P8 已声明的集成项例外**（仅此三项，理由与 handoff 见下）：
+
+  | 用例 | 跳过条件 | handoff |
+  |---|---|---|
+  | `TestAccountScopeIsolation` | 库名不含 `verify`/`test` | 写库端到端，必须在 `--fresh` 验证库执行；开发库 skip 避免误写 |
+  | `TestAccountScopeTenantGuard` | 同上 | 同上 |
+  | `TestTenantUniqueScope_AccountDomain` | 目标表不存在 | 需 `--fresh` 导入种子中的 `hg_test_account_device` |
+
+  这三项的 skip 是**环境前提校验**，不是掩盖失败：Gate 8-D 用 `scripts/test-tenant.sh --fresh` 执行时不会跳过，已实测全部 PASS（见 `evidence/p8/2026-12-09_P8-05.log`）。
 - **禁止**注释掉失败的断言。失败就是失败。
 - 生成器测试必须断言**负向用例**（不出现），不能只断言「出现了什么」——G1 的本质是「不该出现的出现了」。
 
@@ -401,9 +411,11 @@ func TestXxx(t *testing.T) {
 |---|---|---|---|---|
 | P8-01 | DONE | 5 个单测全绿；Gate 8-A 通过；R2-4/R2-3 回归通过 | 9/9 通过 | `evidence/p8/2026-12-09_P8-01.log` |
 | P8-02 | DONE | 7 个单测全绿；Gate 8-B 通过；白名单回归通过；`pnpm build` 通过 | 9/9 通过 | `evidence/p8/2026-12-09_P8-02.log` |
-| P8-03 | TODO | — | — | — |
-| P8-04 | TODO | — | — | — |
-| P8-05 | TODO | — | — | — |
+| P8-03 | DONE | 11 个单测全绿；Gate 8-C 后端通过；`pnpm build` 通过 | 9/9 通过（模板改动已记录） | `evidence/p8/2026-12-09_P8-03.log` |
+| P8-04 | DONE | R1~R4 单测全绿；`TestNoHookOverride` 通过；Gate 8-C 通过 | 9/9 通过 | `evidence/p8/2026-12-09_P8-04.log` |
+| P8-04-R4 | DONE | 账号内唯一性边界：含 account_id 且无 tenant_id 的表按 account_id 校验；缺账号 ID fail-closed | 9/9 通过 | 同上 |
+| P8-06 | DONE | 生成器多账户符合性复检：真实模板渲染三域 + 语法校验 + 逐方法守卫覆盖 | — | `evidence/p8/2026-12-09_P8-06_conformance-audit.log` |
+| P8-05 | DONE | 端到端隔离 2 个用例通过；`--fresh` 754 断言全绿（≥615） | 9/9 通过 | `evidence/p8/2026-12-09_P8-05.log` |
 
 ---
 

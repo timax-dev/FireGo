@@ -199,6 +199,27 @@ func tenantUniqueScope(ctx context.Context, m *gdb.Model) (*gdb.Model, error) {
 		return nil, gerror.Wrap(err, "校验唯一性时获取表字段元数据失败，已拒绝本次操作")
 	}
 
+	// 账号归属表（P8，MT-08 §5 R4）：唯一性边界为 account_id。
+	//
+	// 判定依据只用字段形态（含 account_id、不含 tenant_id），不依赖表名：
+	// Model 未导出表名访问器，且「account_id 且无 tenant_id」本身就是账号归属域的
+	// 建表约定（validateDataScope 强制校验），足以区分。
+	//
+	// 若仍按 tenant_id 校验，同一账号在不同租户可重复插入；
+	// 而无 tenant_id 时原逻辑退化为全局校验，会把其他账号的行算作冲突。
+	if gstr.InArray(fields, consts.AccountId) && !gstr.InArray(fields, consts.TenantId) {
+		accountId := contexts.GetAccountId(ctx)
+		if accountId <= 0 {
+			return nil, gerror.Newf("校验唯一性时账号身份缺少账号ID，已拒绝本次操作: memberId=%v", identity.Id)
+		}
+		return m.Where(consts.AccountId, accountId), nil
+	}
+
+	// 不含 tenant_id 的表为平台共享数据（如租户主数据），唯一性保持全局
+	if !gstr.InArray(fields, consts.TenantId) {
+		return m, nil
+	}
+
 	// 不含 tenant_id 的表为平台共享数据（如租户主数据），唯一性保持全局
 	if !gstr.InArray(fields, consts.TenantId) {
 		return m, nil

@@ -1,8 +1,8 @@
 # 代码生成器：多账户数据归属域设计
 
 > 文档编号：`MT-08`
-> 状态：**设计方案，尚未实施**（2026-12-09 基于现有 hggen 实现与 C 方案目标架构评审）
-> 关联文档：[设计规范](01-design.md) · [全局账号+成员关系](04-global-account-membership.md) · [目标计划](05-goal-plan.md) · [收口审计](07-closure-audit.md)
+> 状态：**已实施**（2026-12-09 完成 P8-01～P8-05 全部任务，含 R4；执行记录见 [09-p8-goal-executable.md](09-p8-goal-executable.md)）
+> 关联文档：[设计规范](01-design.md) · [全局账号+成员关系](04-global-account-membership.md) · [目标计划](05-goal-plan.md) · [收口审计](07-closure-audit.md) · [P8 可执行 Goal](09-p8-goal-executable.md)
 > 定位：本文只定义「生成器如何理解数据归属」，不重复描述租户隔离运行时，运行时细节以 MT-01/MT-04 为准。
 
 ---
@@ -225,9 +225,9 @@ if in.options.Step.HiddenOwner && IsOwnerColumn(in.options.Step.DataScope, field
 
 因此生成器按 §10.2 的建议处理：
 
-1. **Preview**：当 `dataScope=platform|account` 且勾选 `genMenuPermissions` 时，输出「需登记」清单（**目录名**、权限前缀、页面名、按钮名），并给出可粘贴的 `PlatformOnlyModules` 条目；不阻断预览。
-2. **Build**：查登记表，任一缺失即**中止生成**并列出缺失项。
-3. 生成器**永不自动修改** `consts`。
+1. **Preview / Build**：当 `dataScope=platform|account` 且勾选 `genMenuPermissions` 时，检查登记表，任一缺失即**中止生成**并列出缺失项，同时给出**可直接粘贴的 `PlatformOnlyModules` 条目**（含 PermissionPrefix / MenuNames / Reason），用户补登记后重试即可。
+2. 生成器**永不自动修改** `consts`。
+3. **account 域额外提示**：账号级页面（我的设备、通知设置）语义上属于个人中心，默认不应出现在租户后台菜单树。生成时若 account 域勾选生成菜单，记录 Warning 提示用户确认这是有意为之——不阻断（平台侧管理页确有需要），但避免默认把自然人数据塞进后台菜单。
 
 > 这也意味着登记表不能只存前缀：目录节点只能靠 `name` 精确匹配，`IsPlatformOnlyMenuName` 是必需能力，不是可选项。
 
@@ -239,10 +239,10 @@ if in.options.Step.HiddenOwner && IsOwnerColumn(in.options.Step.DataScope, field
 
 | # | 能力 | 现状 | 目标 |
 |---|---|---|---|
-| R1 | 写入归属维护 | `hook.SaveTenant` 只处理 `tenant/merchant/user` | 新增账号归属填充逻辑：由 `contexts.GetAccountId(ctx)` 填充 `account_id`，拒绝客户端提交值；无身份时要求 `SystemScope`。**必须组合进 `hook.TenantHooks` 的 Insert/Update 分支，不得作为独立 `.Hook(hook.SaveAccount)` 挂载**（见 §5.2） |
-| R2 | 读取隔离 | `FilterTenant` 的 `ScopeModeAccount` 是占位（按平台放行 + Debug 日志，`handler/tenant.go:203`） | 新增 `handler.FilterAccount`（**ModelHandler，非 Hook**，与 `FilterTenant` 累积共存）：按 `contexts.GetAccountId(ctx)` 过滤；无身份按 `SystemScope` 收敛；账号缺失 fail-closed |
-| R3 | 共享表守卫 | `TenantTableGuard` 对「无 `tenant_id` 且未登记」表 fail-closed | 新增账号归属表登记机制（如 `hgorm.RegisterAccountOwnedTable`），登记后由 `FilterAccount` 负责隔离，而非放行 |
-| R4 | 唯一性边界 | `tenantUniqueScope` 仅处理 `tenant_id` | 账号域走 `account_id` 边界；表同时含 `tenant_id` 与 `account_id` 时以更细粒度（账号）为准并记录说明 |
+| R1 | 写入归属维护 | `hook.SaveTenant` 只处理 `tenant/merchant/user` | **已实施**：`hook.fillAccountOwnership`，由 `TenantHooks.Insert/Update` 按表登记分流调用（非独立 `.Hook`，见 §5.2） |
+| R2 | 读取隔离 | `FilterTenant` 的 `ScopeModeAccount` 是占位（按平台放行 + Debug 日志，`handler/tenant.go:203`） | **已实施**：`handler.FilterAccount`（ModelHandler，与 `FilterTenant` 在 `handler.Model` 中互斥择一） |
+| R3 | 共享表守卫 | `TenantTableGuard` 对「无 `tenant_id` 且未登记」表 fail-closed | **已实施**：`hgorm.RegisterAccountOwnedTable` + 守卫放行已登记账号表 |
+| R4 | 唯一性边界 | `tenantUniqueScope` 仅处理 `tenant_id` | **已实施**：`tenantUniqueScope` 对「含 `account_id` 且无 `tenant_id`」的表按 `account_id` 建边界，缺账号 ID 时 fail-closed |
 
 ### 5.1 account 域必须关闭 FilterAuth
 

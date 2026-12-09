@@ -52,6 +52,11 @@ type CurdStep struct {
 	HasRules              bool        // 表单验证规则
 	HasRulesValidator     bool        // 表单验证器
 	HasSearchForm         bool        // 列表搜索
+	SearchFieldCount      int         // 搜索项数量（决定是否生成展开/收起按钮）
+	// ShowAdvancedButton 是否生成搜索区「展开/收起」按钮。
+	// 仅当搜索项多到可能超出一行时才为 true；条件很少时该按钮点了
+	// 没有可见变化，容易被误认为失效，故不生成。
+	ShowAdvancedButton bool
 	HasDict               bool        // 字典
 	HasFuncDict           bool        // 注册方法字典
 	HasQueryMemberSummary bool        // 查询用户摘要
@@ -92,6 +97,34 @@ type CurdOptionsMenu struct {
 	Icon string `json:"icon"`
 	Pid  int    `json:"pid"`
 	Sort int    `json:"sort"`
+	// Layer 菜单层级：
+	//   1 或空 = 页面级（直接挂到 Pid 下，与官方 curdDemo 一致）
+	//   2       = 目录级（先建一层目录，页面挂目录下）
+	// 页面级是既有惯例，也是默认值；目录级仅在需要把多个模块归拢到独立分组时使用。
+	Layer int `json:"layer"`
+}
+
+// 菜单层级取值
+const (
+	// MenuLayerPage 页面级：单层，直接挂在上级菜单下（默认）
+	MenuLayerPage = 1
+	// MenuLayerDir 目录级：先建目录，页面挂在目录下
+	MenuLayerDir = 2
+)
+
+// resolveMenuLayer 解析菜单层级，默认页面级。
+//
+// 背景：前端路由按 `parent.path + '/' + item.path` 拼接，组件按 component
+// 字段（如 /mtGoods/index）从 views glob 解析。
+// 若同时建「目录 + 子页面」，子页面 path 为相对名 index，
+// 拼出的地址是 <父>/<目录>/index，而 component 仍是 /mtGoods/index，
+// 二者对不上，页面打开会 404。页面级（单层）可同时满足两者，
+// 且与官方 curdDemo 的既有菜单结构一致。
+func resolveMenuLayer(menu *CurdOptionsMenu) int {
+	if menu != nil && menu.Layer >= MenuLayerDir {
+		return MenuLayerDir
+	}
+	return MenuLayerPage
 }
 
 type OptionsTree struct {
@@ -119,10 +152,10 @@ type CurdOptions struct {
 	PresetStep    *PresetStep        `json:"presetStep"`
 	// DataScope 数据归属域声明：platform|tenant|account。
 	// 空值按表结构自动推断（见 initDataScope）。合法值见 DataScope 常量。
-	DataScope string `json:"dataScope"`
-	Step          *CurdStep          // 转换后的流程控制条件
-	DictOps       CurdOptionsDict    // 字典选项
-	dictMap       g.Map              // 字典选项 -> 字段映射关系
+	DataScope string          `json:"dataScope"`
+	Step      *CurdStep       // 转换后的流程控制条件
+	DictOps   CurdOptionsDict // 字典选项
+	dictMap   g.Map           // 字典选项 -> 字段映射关系
 }
 
 type FuncDict struct {
@@ -186,6 +219,13 @@ func (l *gCurd) initInput(ctx context.Context, in *CurdPreviewInput) (err error)
 	// 校验数据归属域与表结构/运行时能力是否自洽（fail-closed）。
 	// 放在字段与步骤初始化之后：推断依赖 masterFields，校验依赖 Step。
 	if err = validateDataScope(in.options.Step.DataScope, in.masterFields); err != nil {
+		return err
+	}
+
+	// 平台归属域 + 生成菜单时，要求本模块已登记到 PlatformOnlyModules。
+	// 未登记则拒绝生成：目录节点权限为空、name 不在登记表，会作为空目录
+	// 泄漏给租户角色（MT-08 §4.6 / §10.2）。
+	if err = validatePlatformMenuRegistry(ctx, in); err != nil {
 		return err
 	}
 
@@ -260,6 +300,11 @@ func initTableField(ctx context.Context, in *CurdPreviewInput) (err error) {
 		if in.masterFields, err = DoTableColumns(ctx, &sysin.GenCodesColumnListInp{Name: in.In.DbName, Table: in.In.TableName}, in.DaoConfig); err != nil {
 			return
 		}
+	} else {
+		// 命中已有配置（前端提交的 masterColumns）时不会重跑 setDefault，
+		// 因此这里补一次显示名兜底：旧配置里若已把技术列名存成 Dc，
+		// 重新生成仍会产出满屏 created_at 之类的标签。
+		normalizeEmptyColumnLabels(in.masterFields)
 	}
 
 	// 主键属性
@@ -917,7 +962,7 @@ func (l *gCurd) generateSqlContent(ctx context.Context, in *CurdPreviewInput) (e
 			"menuTable":     config.Prefix + "admin_menu",
 			"mainComponent": "LAYOUT",
 		}
-		genFile     = new(sysin.GenFile)
+		genFile      = new(sysin.GenFile)
 		templateName = "source.sql.template"
 	)
 
@@ -939,6 +984,14 @@ func (l *gCurd) generateSqlContent(ctx context.Context, in *CurdPreviewInput) (e
 	tplData["listLevel"] = tplData["dirLevel"].(int) + 1
 	tplData["btnLevel"] = tplData["dirLevel"].(int) + 2
 	tplData["sortLevel"] = tplData["dirLevel"].(int) + 3
+
+	// 菜单层级：页面级（默认，与官方 curdDemo 一致）或目录级。
+	// 详见 resolveMenuLayer 的说明。
+	layer := resolveMenuLayer(in.options.Menu)
+	tplData["menuLayer"] = layer
+	// varPath 菜单自身 path：统一用相对名，由前端与父级拼接。
+	tplData["varPath"] = gstr.LcFirst(in.In.VarName)
+	isDirLayer := layer == MenuLayerDir
 
 	pageRedirect := ""
 	if in.options.Menu.Pid > 0 {
@@ -962,7 +1015,11 @@ func (l *gCurd) generateSqlContent(ctx context.Context, in *CurdPreviewInput) (e
 		}
 		pageRedirect += menu.Path
 	}
-	pageRedirect += "/" + gstr.LcFirst(in.In.VarName) + "/index"
+	if isDirLayer {
+		pageRedirect += "/" + gstr.LcFirst(in.In.VarName) + "/index"
+	} else {
+		pageRedirect += "/" + gstr.LcFirst(in.In.VarName)
+	}
 	tplData["pageRedirect"] = pageRedirect
 
 	genFile.Path = file.MergeAbs(in.Config.Application.Crud.Templates[in.In.GenTemplate].SqlPath, convert.CamelCaseToUnderline(in.In.VarName)+"_menu.sql")

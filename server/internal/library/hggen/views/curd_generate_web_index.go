@@ -24,6 +24,16 @@ func (l *gCurd) webIndexTplData(ctx context.Context, in *CurdPreviewInput) (g.Ma
 		actionWidth       int64 = 72
 	)
 
+	// 搜索区默认收起（与框架默认一致），仅在有溢出时才生成「展开」按钮。
+	//
+	// 搜索项按表单栅格排布（大屏 4 列、默认 1 行），超过一行才需要展开：
+	//   - 有溢出：生成按钮，点「展开」看全部条件，保持收起时界面紧凑
+	//   - 无溢出：不生成按钮，避免出现点不动的「收起」
+	// 阈值 4 与模板 gridProps cols 的 xl/2xl 列数一致。
+	const oneRowCapacity = 4
+	in.options.Step.ShowAdvancedButton = in.options.Step.SearchFieldCount > oneRowCapacity
+	data["showAdvancedButton"] = in.options.Step.ShowAdvancedButton
+
 	// 添加
 	if in.options.Step.HasAdd {
 		importIcons = append(importIcons, "PlusOutlined")

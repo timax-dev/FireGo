@@ -13,6 +13,7 @@ import (
 	"github.com/gogf/gf/v2/text/gstr"
 	"hotgo/internal/consts"
 	"hotgo/internal/model/input/sysin"
+	"hotgo/utility/convert"
 )
 
 const (
@@ -37,7 +38,68 @@ func (l *gCurd) logicTplData(ctx context.Context, in *CurdPreviewInput) (data g.
 	data["switchUpdate"] = l.generateLogicSwitchUpdate(ctx, in)
 	data["statusUpdate"] = l.generateLogicStatusUpdate(ctx, in)
 	data["deletedUpdate"] = l.generateLogicDeletedUpdate(ctx, in)
+	data["platformGuard"] = l.generateLogicPlatformGuard(ctx, in)
+	data["modelHandlerOption"] = l.generateModelHandlerOption(ctx, in)
+	data["accountOwnedRegister"] = l.generateAccountOwnedRegister(ctx, in)
 	return
+}
+
+// generateAccountOwnedRegister 生成账号归属表的登记调用（MT-08 §5 R3）。
+//
+// 这是 account 域能真正跑起来的前提：hook.TenantTableGuard 对「不含 tenant_id
+// 且未登记为共享表」的表 fail-closed，未登记的账号表会被直接拒绝访问。
+// 登记放在 init() 中，进程启动即生效。
+//
+// 只对 account 域产出；其他域返回空串。
+func (l *gCurd) generateAccountOwnedRegister(ctx context.Context, in *CurdPreviewInput) string {
+	if in.options.Step.DataScope != DataScopeAccount {
+		return ""
+	}
+	table := in.In.TableName
+	if table == "" {
+		table = convert.CamelCaseToUnderline(in.In.VarName)
+	}
+	return fmt.Sprintf("\t// 账号归属表登记：TenantTableGuard 对无 tenant_id 的表 fail-closed，\n"+
+		"\t// 未登记会被拒绝访问；由 FilterAccount 按 account_id 隔离。\n"+
+		"\thgorm.RegisterAccountOwnedTable(\"%s\", \"%s（账号归属域）\")\n", table, in.In.TableComment)
+}
+
+// generateModelHandlerOption 生成 Model() 内的 option 合并语句（MT-08 §4.3 / §5.3）。
+//
+// account 域必须强制 FilterAuth=false（§5.1）：账号级数据跨租户跟随自然人，
+// 若按当前成员关系的角色 DataScope 过滤，同一账号在不同租户会看到不同数据集。
+//
+// 关键：不能用 append(option, &handler.Option{...})，因为 handler.Model 只读 opt[0]，
+// 调用方传了 option 时追加项会被静默忽略。必须用 handler.Override 合并副本。
+func (l *gCurd) generateModelHandlerOption(ctx context.Context, in *CurdPreviewInput) string {
+	if in.options.Step.DataScope != DataScopeAccount {
+		return ""
+	}
+	return "\t// 账号归属域：按 account_id 隔离；强制关闭 FilterAuth，避免\n" +
+		"\t// 当前成员关系的角色 DataScope 反向污染账号级数据（MT-08 §5.1）。\n" +
+		"\toption = handler.Override(option, func(o *handler.Option) {\n" +
+		"\t\to.AccountOwned = true\n" +
+		"\t\to.FilterAuth = false\n" +
+		"\t})\n"
+}
+
+// generateLogicPlatformGuard 生成平台归属域的守卫语句（MT-08 §4.3）。
+//
+// platform 域的数据由平台统一维护，租户身份读写会影响全部租户，
+// 因此在每个数据访问方法首行插入身份守卫。其他域返回空串（模板中为空则无副作用）。
+//
+// 语句必须出现在 s.Model(...) 之前，且用 `if err = ...; err != nil { return }`
+// 形式以复用各方法已有的命名返回值 err。
+func (l *gCurd) generateLogicPlatformGuard(ctx context.Context, in *CurdPreviewInput) string {
+	if in.options.Step.DataScope != DataScopePlatform {
+		return ""
+	}
+	action := in.In.TableComment
+	if action == "" {
+		action = in.In.VarName
+	}
+	return fmt.Sprintf("\t// 平台归属域：仅平台身份可读写（数据由平台统一维护）\n"+
+		"\tif err = hgorm.RequirePlatformIdentity(ctx, \"%s\"); err != nil {\n\t\treturn\n\t}\n", action)
 }
 
 func (l *gCurd) generateLogicDeletedUpdate(ctx context.Context, in *CurdPreviewInput) string {

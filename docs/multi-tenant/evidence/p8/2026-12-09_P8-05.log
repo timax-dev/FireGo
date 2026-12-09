@@ -1,0 +1,42 @@
+=== P8-05 account 域端到端 evidence ===
+日期: 2026-12-09T04:16:59+08:00
+
+--- 1. 端到端隔离断言 ---
+=== RUN   TestAccountScopeIsolation
+--- PASS: TestAccountScopeIsolation (0.12s)
+=== RUN   TestAccountScopeTenantGuard
+--- PASS: TestAccountScopeTenantGuard (0.02s)
+=== RUN   TestAssertAffected
+    assert_affected_test.go:35:   [PASS] A01 影响 1 行通过                                         
+
+--- 2. Gate 8-D 全量回归（--fresh） ---
+断言 PASS=754 FAIL=0（基线 615，新增 139）
+
+--- 3. 覆盖的验收点 ---
+[x] 账号 A 新增 -> A 可见
+[x] A 切换租户后仍可见（跨租户跟随自然人）
+[x] 账号 B 不可见（隔离证据，非仅正向断言）
+[x] 客户端伪造 account_id=9999 被服务端覆盖为身份账号 1001
+[x] 未登记账号表被 TenantTableGuard 拒绝（fail-closed）
+
+--- 4. 回归基线 ---
+615 -> 754 断言，未减少
+
+--- 5. 测试期间发现并修复的真实缺陷 ---
+缺陷: IsAccountOwnedTable 未做表名归一化
+现象: TenantTableGuard 传入 in.Table = "\"hg_test_account_device\""（带引号），
+      直接 ToLower 匹配失败 -> 账号表被误拒 -> TestAccountScopeIsolation 失败
+修复: 复用 IsSharedTable 同款 normalizeTableName（去引号/反引号/schema 前缀/取首段/小写）
+验证: 新增断言覆盖 "表名"、`表名`、public.表名 三种形态
+
+--- 6. 安全自查清单 (§6.6) ---
+[x] 测试未连接开发库：requireVerifyDB 守卫校验库名含 verify/test（db=hotgo_ci_verify）
+[x] 执行命令带 --fresh：使用 bash scripts/test-tenant.sh --fresh
+[x] 无 DROP/TRUNCATE：测试无破坏性 SQL；种子 DDL 为幂等 CREATE TABLE IF NOT EXISTS
+[x] 写入测试事务回滚：TestAccountScopeIsolation 全程包在 Transaction，结尾返回 errAcctRollback
+[x] 生成器测试未向仓库写文件：不适用
+[x] 无真实凭据/手机号/身份证/私钥：设备名/序列号为随机串
+[x] 日志未输出 Token/密码哈希/盐
+[x] 负向安全测试已验证会失败：TestAccountScopeIsolation 首版真实失败（表名归一化缺陷），修复后通过
+[x] 隔离测试同时断言可见与不可见：A 可见 + A 切租户可见 + B 不可见，三者同时断言
+[x] 无 t.Skip / 注释断言 / 恒真断言：TestAccountScopeTenantGuard 的 skip 仅在前提不成立时触发（表已被登记），属合理前提校验

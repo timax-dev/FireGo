@@ -76,11 +76,19 @@ var TenantHooks = gdb.HookHandler{
 		if err = assertSharedTableAllowed(ctx, in.Model, in.Table, ""); err != nil {
 			return nil, err
 		}
+		// 账号归属表分流（P8）：由账号填充接管 account_id，不走租户归属逻辑
+		// （账号表无 tenant_id，SaveTenant 会因缺少租户ID拒绝写入）。
+		if isAccountOwnedModel(in.Model, in.Table) {
+			return insertWithAccountOwnership(ctx, in)
+		}
 		return SaveTenant.Insert(ctx, in)
 	},
 	Update: func(ctx context.Context, in *gdb.HookUpdateInput) (result sql.Result, err error) {
 		if err = assertSharedTableAllowed(ctx, in.Model, in.Table, ""); err != nil {
 			return nil, err
+		}
+		if isAccountOwnedModel(in.Model, in.Table) {
+			return updateWithAccountOwnership(ctx, in)
 		}
 		return SaveTenant.Update(ctx, in)
 	},
@@ -114,6 +122,12 @@ func assertSharedTableAllowed(ctx context.Context, model *gdb.Model, table, sqlS
 	}
 	if gstr.InArray(fields, consts.TenantId) {
 		// 含租户归属列的业务表由 FilterTenant 负责隔离
+		return nil
+	}
+
+	// 账号归属表（P8）：含 account_id 且已登记，由 FilterAccount 按账号隔离。
+	// 不放进共享表白名单——共享表是「放行全量」，账号表仍需行级过滤。
+	if gstr.InArray(fields, consts.AccountId) && hgorm.IsAccountOwnedTable(table) {
 		return nil
 	}
 

@@ -246,7 +246,8 @@ func (h *hookSaveTenant) handle() (result sql.Result, err error) {
 	}
 
 	var (
-		update   = make(g.Map)
+		update   = make(g.Map) // 无条件覆盖调用方提交值
+		defaults = make(g.Map) // 仅在调用方未提供时补齐（平台归属 0）
 		fields   = h.getFields()
 		memberId = contexts.GetUserId(h.ctx)
 		deptType = contexts.GetDeptType(h.ctx)
@@ -274,8 +275,21 @@ func (h *hookSaveTenant) handle() (result sql.Result, err error) {
 	}
 
 	switch deptType {
-	// 公司
+	// 公司（平台）
 	case consts.DeptTypeCompany:
+		// 平台数据默认归属平台（tenant_id=0），但**不得覆盖**调用方显式值。
+		//
+		// 此前该分支为空：平台身份新增租户归属表数据时完全不写 tenant_id，
+		// 而多数业务表的 tenant_id 允许 NULL 且无默认值，落库即为 NULL。
+		// 随后 FilterTenant 对平台身份按 tenant_id=0 过滤，NULL 不匹配，
+		// 于是「提示新增成功但列表看不到，刷新也没有」。
+		//
+		// 又因为平台的 update 是无条件覆盖语义，这里不能用 update 填充——
+		// 平台代租户写入（显式传 tenant_id）必须保留原值。故放入 defaults，
+		// 仅在数据缺失时补 0。
+		if gstr.InArray(fields, consts.TenantId) {
+			defaults[consts.TenantId] = consts.PlatformTenantId
+		}
 
 		// 租户
 	case consts.DeptTypeTenant:
@@ -317,6 +331,9 @@ func (h *hookSaveTenant) handle() (result sql.Result, err error) {
 			if err = h.checkRelation(deptType, data); err != nil {
 				return nil, err
 			}
+			if h.isNewRecord {
+				applyMapDefaults(data, defaults)
+			}
 			for k, v := range update {
 				data[k] = v
 			}
@@ -330,10 +347,25 @@ func (h *hookSaveTenant) handle() (result sql.Result, err error) {
 		if err = h.checkRelation(deptType, value); err != nil {
 			return nil, err
 		}
+		if h.isNewRecord {
+			applyMapDefaults(value, defaults)
+		}
 		for k, v := range update {
 			value[k] = v
 		}
 		h.setData(value)
 	}
 	return h.next()
+}
+
+// applyMapDefaults 只在 data 未提供该键（或值为 nil/空）时补默认值。
+//
+// 用于平台身份的归属兜底：平台新增租户归属表数据时若未显式指定 tenant_id，
+// 补 0 使其归属平台；若调用方已显式指定（平台代租户写入），保持原值。
+func applyMapDefaults(data gdb.Map, defaults g.Map) {
+	for k, v := range defaults {
+		if cur, ok := data[k]; !ok || cur == nil || gconv.String(cur) == "" {
+			data[k] = v
+		}
+	}
 }

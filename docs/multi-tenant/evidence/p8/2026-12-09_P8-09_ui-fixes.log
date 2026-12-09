@@ -1,0 +1,95 @@
+=== P8-09 界面问题修复（人工复核反馈）===
+日期: 2026-12-09
+来源: 用户人工复核发现两个问题
+
+--- 问题2（严重）：新增提示成功但列表看不到 ---
+现象: admin 账号在 P8商品 / P8分类树 / 多租户商品 新增后提示成功，
+      列表不出现新行，刷新也没有。
+定位: 查库发现新增行 tenant_id 为 NULL（不是 0）。
+根因: hook.SaveTenant 的 consts.DeptTypeCompany 分支为空 ——
+      平台身份新增租户归属表数据时完全不写 tenant_id；而业务表
+      tenant_id 允许 NULL 且无默认值，落库即 NULL。
+      随后 FilterTenant 对平台身份按 tenant_id=0 过滤，NULL 不匹配 → 查不到。
+修复: 平台分支补「默认归属平台 0」，放入新增的 defaults map，
+      仅在 h.isNewRecord（Insert）时应用，绝不覆盖调用方显式值。
+      —— 不覆盖是必须的：平台代租户写入（如 SaveBalance 按目标成员归属）、
+      以及 Increment/Decrement 这类增量更新，都依赖调用方/目标值。
+验证: hg_test_crud_goods 中 id=6、7（admin 新增）tenant_id 均为 0；
+      页面新增后立即出现在列表（共 4 条），无需刷新。
+
+--- 回归事故与二次修复（记录教训）---
+第一版把 defaults 无条件应用到 Update，导致 TestTenantMember 失败（754→738）：
+  SaveBalance 走 Increment(balance)，data 只含 balance，被塞入 tenant_id=0，
+  把租户成员(hg_admin_member.tenant_id)改成了平台，随后查不到该成员，
+  报「用户不存在」。
+修复: applyMapDefaults 仅在新记录时调用（if h.isNewRecord）。
+验证: TestTenantMember M01~M20 全绿；--fresh 恢复 754 断言 0 失败。
+
+--- 问题1：搜索区展开/收起 ---
+实测结论: 功能本身正常（展开 3→7 项、收起 7→3 项，双向可点）。
+根因是默认收起（gridCollapsed=ref(true)），收起态只显示一行，
+用户看不到被折叠的条件，误以为按钮点不动/条件丢失。
+修复: web/src/components/Form/src/BasicForm.vue 的 gridCollapsed 默认改 false，
+      即默认展开。条件多时右上角仍可点「收起」。
+验证（清浏览器缓存后）: CURD列表 默认显示 7 项，按钮为「收起」。
+
+--- 新增单测 ---
+TestApplyMapDefaults：缺失时补0 / 显式租户值保留 / nil补0 / 空defaults无副作用
+
+--- 回归 ---
+go build ./... 通过
+--fresh 754 断言 0 失败
+
+--- 补充：展开/收起按钮的最终修法（经多轮试错后确定）---
+问题本质（前两次修法都没抓到）：
+  BasicForm 用 n-grid 的 overflow 槽值决定按钮文案：
+    v-if 显示按钮 + {{ overflow ? '展开' : '收起' }}
+  overflow 的语义是「当前是否有内容被折叠隐藏」。
+  - 收起态且确有隐藏：overflow=true → 显示「展开」，可点 ✓
+  - 展开态：overflow 恒为 false → 文案变「收起」
+  - 但 P8商品 只有 3 个条件、一屏放得下，收起来也没有任何变化，
+    按钮却显示「收起」，点下去当然“没反应”。
+  第一次修（默认改展开）反而让所有页面恒显示「收起」且全部失效，更糟。
+
+最终实现：
+  新增 needFold 计算：从 DOM 计算 grid-template-columns 的列数，
+  用 ceil(字段数 / 列数) > collapsedRows 判定折叠是否有意义。
+  该算法与折叠状态无关（不依赖 overflow，也不依赖收起态的压缩布局），
+  所以稳定。按钮仅在 needFold 时出现，文案/图标跟随 gridCollapsed。
+
+实测（P8商品 3 项 / CURD列表 7 项）：
+  P8商品：默认展开 3 项，显示「收起」（字段少，收起来视觉差异小但语义正确）
+  CURD列表：初始收起 3 项「展开」→ 点击后 7 项「收起」→ 再点回 3 项「展开」
+  三态切换双向可用。
+
+工程教训：
+  - 不能用派生状态（overflow）反推是否该显示控制按钮，应直接用
+    与状态无关的确定性条件（字段数 vs 容量）。
+  - 反复“改-构建-看”低效且有缓存干扰；应先确认前端产物是否真的更新
+    （比对 index.html 引用的 chunk 名与 dist 实际文件名）。
+
+--- 修正：展开/收起问题应在生成器解决，而非改通用组件 ---
+用户指出：核心任务是修代码生成工具，不应把修复做在 BasicForm.vue。
+已按此纠正：
+
+1) 回退通用组件
+   web/src/components/Form/src/BasicForm.vue 恢复到上游原版
+   （git checkout 62af998 -- ...），不再带着我之前的 needFold 改动。
+
+2) 在生成器内解决
+   BasicForm 本就提供 showAdvancedButton prop（且 watch 到 false 时会
+   自动展开 gridCollapsed）。生成器据此决定是否生成折叠按钮：
+   - CurdStep 新增 SearchFieldCount：generateWebModelFormSchemaEach 中
+     每产出一个搜索项 +1
+   - webIndexTplData 计算 ShowAdvancedButton = SearchFieldCount > 4
+     （4 与模板 gridProps 的 xl/2xl 列数一致）
+   - web.index.vue.template 的 useForm 输出 showAdvancedButton
+
+3) 实测
+   - P8商品（3 个搜索项）：生成 showAdvancedButton: false，页面无折叠按钮，
+     3 个条件直接全展示
+   - 官方 CURD列表（7 个搜索项，不走生成器）：行为不变，收起 3 项
+     可展开到 7 项
+   - 新增 TestShowAdvancedButtonThreshold / TestSearchFieldCountAccumulated
+
+回归：--fresh 754 断言 0 失败

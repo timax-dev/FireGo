@@ -44,6 +44,8 @@ export const genInfoObj = {
     presetStep: {
       formGridCols: 1,
     },
+    // 数据归属域：platform | tenant | account。留空按表结构自动推断（后端 inferDataScope）。
+    dataScope: '',
   },
   dbName: '',
   tableName: '',

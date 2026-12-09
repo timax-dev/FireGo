@@ -41,12 +41,16 @@ var defaultEditSwitch = map[string]bool{
 }
 
 var defaultListSwitch = map[string]bool{
+	// id 是自增主键，对使用者没有信息量，默认不在列表展示；
+	// 行标识由表格的 row-key 使用，不依赖该列可见。
+	"id":         false,
 	"level":      false,
 	"tree":       false,
 	"deleted_at": false,
 }
 
 var defaultExportSwitch = map[string]bool{
+	"id":         false,
 	"level":      false,
 	"tree":       false,
 	"deleted_at": false,
@@ -90,11 +94,11 @@ type Surface string
 
 const (
 	// L1 提交类：可被前端提交或误导查询，必须恒不出现。
-	SurfaceState      Surface = "state"       // model.ts 的 State 类
-	SurfaceRules      Surface = "rules"       // model.ts 的表单校验规则
-	SurfaceEditForm   Surface = "editForm"    // edit.vue 表单
-	SurfaceSearchForm Surface = "searchForm"  // model.ts 的 schemas 搜索项
-	SurfaceListInp    Surface = "listInp"     // 后端 ListInp 查询入参
+	SurfaceState      Surface = "state"      // model.ts 的 State 类
+	SurfaceRules      Surface = "rules"      // model.ts 的表单校验规则
+	SurfaceEditForm   Surface = "editForm"   // edit.vue 表单
+	SurfaceSearchForm Surface = "searchForm" // model.ts 的 schemas 搜索项
+	SurfaceListInp    Surface = "listInp"    // 后端 ListInp 查询入参
 
 	// L2 展示类：默认隐藏，可由平台身份显式开启。
 	SurfaceListColumns Surface = "listColumns" // 表格列
@@ -239,9 +243,63 @@ func setDefault(field *sysin.GenCodesColumnListModel) {
 		field.IsSort = df
 	}
 
+	// 列无数据库注释时，用内置中文名兜底，而不是把技术列名（如 created_at、
+	// user_id）直接当标签展示给最终用户。只在建表时漏写 COMMENT 的场景生效；
+	// 有注释的列一律以注释为准，不会被覆盖。
 	if field.Dc == "" {
-		field.Dc = field.Name
+		if label, ok := builtinColumnLabels[field.Name]; ok {
+			field.Dc = label
+		} else {
+			field.Dc = field.Name
+		}
 	}
+}
+
+// normalizeEmptyColumnLabels 为「Dc 仍是技术列名」的字段补中文显示名。
+//
+// 场景：前端把生成配置存进 hg_sys_gen_codes.master_columns 后，重新生成时
+// 直接复用该配置、不重跑 setDefault。旧配置里的 Dc 若等于列名（建表时漏写
+// COMMENT 导致），重新生成仍会产出英文标签。
+//
+// 只处理 Dc 为空或等于列名的字段：用户显式改过的显示名（如把 name 改成
+// 「商品名」）不受影响。
+func normalizeEmptyColumnLabels(fields []*sysin.GenCodesColumnListModel) {
+	for _, f := range fields {
+		if f == nil {
+			continue
+		}
+		if f.Dc != "" && f.Dc != f.Name {
+			continue // 已有人工设置的显示名，保留
+		}
+		if label, ok := builtinColumnLabels[f.Name]; ok {
+			f.Dc = label
+		}
+	}
+}
+
+// builtinColumnLabels 常见技术字段的内置中文名。
+//
+// 背景：生成器的 Dc（字段显示名）直接取数据库列注释，缺注释时回落为列名。
+// 而 id/created_at/status 这类约定字段几乎每张表都有，漏写 COMMENT 时
+// 后台列表与表单会出现满屏英文列名，对最终用户不可读。
+//
+// 只收录「语义唯一、无歧义」的约定字段；业务字段（如 name、price）语义
+// 因表而异，不做猜测，仍要求建表时写注释。
+var builtinColumnLabels = map[string]string{
+	"id":          "ID",
+	"created_at":  "创建时间",
+	"updated_at":  "更新时间",
+	"deleted_at":  "删除时间",
+	"created_by":  "创建者",
+	"updated_by":  "更新者",
+	"deleted_by":  "删除者",
+	"status":      "状态",
+	"sort":        "排序",
+	"remark":      "备注",
+	"tenant_id":   "租户ID",
+	"merchant_id": "商户ID",
+	"user_id":     "用户ID",
+	"account_id":  "账号ID",
 }
 
 // setDefaultEdit 设置默认编辑
@@ -368,26 +426,43 @@ func setDefaultExport(field *sysin.GenCodesColumnListModel) {
 
 // setDefaultQuery 设置默认查询
 func setDefaultQuery(field *sysin.GenCodesColumnListModel) {
+	// 默认不查询，再按下列规则放开。
+	//
+	// 设计取舍：主键 id 不进搜索区——自增 ID 对使用者没有检索价值，
+	// 出现在搜索栏既占位也容易误导；其余可检索字段默认全部放开，
+	// 让搜索区默认提供尽量多的查询条件。
 	field.IsQuery = false
 
+	// 主键（含 id）不参与查询
 	if IsIndexPK(field.Index) {
-		field.IsQuery = true
 		return
 	}
 
-	if gstr.HasSuffix(field.GoName, "Status") && IsNumberType(field.GoType) {
-		field.IsQuery = true
+	// 显式关掉的字段（树等级、关系树、软删时间等内部字段）不参与查询
+	if df, ok := defaultQuerySwitch[field.Name]; ok && !df {
 		return
 	}
 
-	if field.GoName == "CreatedAt" {
-		field.IsQuery = true
+	// 归属列（tenant_id/merchant_id/user_id/account_id）由服务端按上下文
+	// 维护，前端不展示也不提交，绝不能出现在搜索条件里。
+	// 若放开会生成 in.TenantId 之类的入参引用，而归属列又被前端隐藏，
+	// 结果就是 ListInp 里有字段、页面上没有输入框，甚至编译失败。
+	if IsOwnerColumn("", field.Name) {
 		return
 	}
 
-	if df, ok := defaultQuerySwitch[field.Name]; ok {
-		field.IsQuery = df
+	// 复杂类型不适合做等值/模糊查询
+	switch field.GoType {
+	case GoTypeJson, GoTypeIntSlice, GoTypeInt64Slice, GoTypeUint64Slice, GoTypeBytes:
+		return
 	}
+
+	// 长文本（富文本/大字段）不作为查询条件，避免生成无意义的模糊匹配
+	if field.Length >= 500 {
+		return
+	}
+
+	field.IsQuery = true
 }
 
 // setDefaultQueryWhere 设置默认查询条件

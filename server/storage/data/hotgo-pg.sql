@@ -151,6 +151,35 @@ COMMENT ON COLUMN hg_addon_hgexample_tenant_order.status IS '订单状态';
 COMMENT ON COLUMN hg_addon_hgexample_tenant_order.created_at IS '创建时间';
 COMMENT ON COLUMN hg_addon_hgexample_tenant_order.updated_at IS '修改时间';
 
+-- 创建 hg_test_account_device 表（P8：账号归属域演示）
+--
+-- 账号级数据跨租户跟随自然人：只有 account_id，没有 tenant_id。
+-- 该表必须通过 hgorm.RegisterAccountOwnedTable 登记，否则 TenantTableGuard
+-- 会以「无 tenant_id 且未登记共享表」为由拒绝租户身份访问。
+
+CREATE TABLE IF NOT EXISTS hg_test_account_device (
+    id BIGSERIAL PRIMARY KEY,
+    account_id BIGINT NOT NULL,
+    device_name VARCHAR(128),
+    device_sn VARCHAR(64),
+    remark VARCHAR(255),
+    status SMALLINT DEFAULT 1,
+    created_at timestamptz,
+    updated_at timestamptz
+);
+
+COMMENT ON TABLE hg_test_account_device IS '账号归属域演示_个人设备';
+COMMENT ON COLUMN hg_test_account_device.id IS '主键';
+COMMENT ON COLUMN hg_test_account_device.account_id IS '所属全局账号ID（跨租户，不随租户切换变化）';
+COMMENT ON COLUMN hg_test_account_device.device_name IS '设备名称';
+COMMENT ON COLUMN hg_test_account_device.device_sn IS '设备序列号';
+COMMENT ON COLUMN hg_test_account_device.remark IS '备注';
+COMMENT ON COLUMN hg_test_account_device.status IS '状态';
+COMMENT ON COLUMN hg_test_account_device.created_at IS '创建时间';
+COMMENT ON COLUMN hg_test_account_device.updated_at IS '修改时间';
+
+CREATE INDEX IF NOT EXISTS idx_test_account_device_account_id ON hg_test_account_device (account_id);
+
 -- hg_admin_cash
 
 CREATE TABLE IF NOT EXISTS hg_admin_cash (

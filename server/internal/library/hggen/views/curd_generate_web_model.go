@@ -319,6 +319,10 @@ func (l *gCurd) generateWebModelFormSchemaEach(buffer *bytes.Buffer, fields []*s
 			continue
 		}
 		in.options.Step.HasSearchForm = true
+		// 统计搜索项数量：用于决定是否生成「展开/收起」按钮。
+		// 只有搜索条件多到一屏放不下时，折叠才有意义；
+		// 条件很少却生成该按钮，用户点了没有任何变化，会以为按钮失效。
+		in.options.Step.SearchFieldCount++
 
 		// 查询用户摘要
 		if field.IsQuery && in.options.Step.HasQueryMemberSummary && IsMemberSummaryField(field.Name) {
