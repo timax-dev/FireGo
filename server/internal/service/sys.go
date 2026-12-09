@@ -380,24 +380,6 @@ type (
 		// Status 更新P8商品状态
 		Status(ctx context.Context, in *sysin.P8CrudGoodsStatusInp) (err error)
 	}
-	ISysP8CrudMulti interface {
-		// Model P8多条件ORM模型
-		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
-		// List 获取P8多条件列表
-		List(ctx context.Context, in *sysin.P8CrudMultiListInp) (list []*sysin.P8CrudMultiListModel, totalCount int, err error)
-		// Export 导出P8多条件
-		Export(ctx context.Context, in *sysin.P8CrudMultiListInp) (err error)
-		// Edit 修改/新增P8多条件
-		Edit(ctx context.Context, in *sysin.P8CrudMultiEditInp) (err error)
-		// Delete 删除P8多条件
-		Delete(ctx context.Context, in *sysin.P8CrudMultiDeleteInp) (err error)
-		// MaxSort 获取P8多条件最大排序
-		MaxSort(ctx context.Context, in *sysin.P8CrudMultiMaxSortInp) (res *sysin.P8CrudMultiMaxSortModel, err error)
-		// View 获取P8多条件指定信息
-		View(ctx context.Context, in *sysin.P8CrudMultiViewInp) (res *sysin.P8CrudMultiViewModel, err error)
-		// Status 更新P8多条件状态
-		Status(ctx context.Context, in *sysin.P8CrudMultiStatusInp) (err error)
-	}
 	ISysP8TreeDept interface {
 		// Model P8分类树ORM模型
 		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
@@ -637,7 +619,6 @@ var (
 	localSysNormalTreeDemo ISysNormalTreeDemo
 	localSysOptionTreeDemo ISysOptionTreeDemo
 	localSysP8CrudGoods    ISysP8CrudGoods
-	localSysP8CrudMulti    ISysP8CrudMulti
 	localSysP8TreeDept     ISysP8TreeDept
 	localSysPackage        ISysPackage
 	localSysProvinces      ISysProvinces
@@ -846,16 +827,7 @@ func RegisterSysP8CrudGoods(i ISysP8CrudGoods) {
 	localSysP8CrudGoods = i
 }
 
-func SysP8CrudMulti() ISysP8CrudMulti {
-	if localSysP8CrudMulti == nil {
-		panic("implement not found for interface ISysP8CrudMulti, forgot register?")
-	}
-	return localSysP8CrudMulti
-}
 
-func RegisterSysP8CrudMulti(i ISysP8CrudMulti) {
-	localSysP8CrudMulti = i
-}
 
 func SysP8TreeDept() ISysP8TreeDept {
 	if localSysP8TreeDept == nil {
