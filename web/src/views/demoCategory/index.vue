@@ -178,8 +178,7 @@
   const [register, {}] = useForm({
     gridProps: { cols: '1 s:1 m:2 l:3 xl:4 2xl:4' },
     labelWidth: 80,
-    // 搜索区初始展开（条件一次看全），同时保留「收起」按钮。
-    collapsed: false,
+    // 仅在搜索条件超过一行时生成「展开」按钮，避免出现点不动的「收起」。
     showAdvancedButton: true,
     schemas,
   });

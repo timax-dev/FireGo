@@ -24,17 +24,15 @@ func (l *gCurd) webIndexTplData(ctx context.Context, in *CurdPreviewInput) (g.Ma
 		actionWidth       int64 = 72
 	)
 
-	// 搜索区默认展开，但保留「收起」按钮。
+	// 搜索区默认收起（与框架默认一致），仅在有溢出时才生成「展开」按钮。
 	//
-	// 生成页会把所有可检索字段默认放进搜索区（见 setDefaultQuery），
-	// 条件较多时如果默认收起，使用者要先点「展开」才能看到全部条件。
-	// 因此固定：
-	//   collapsed=false          → 初始展开，条件一次看全
-	//   showAdvancedButton=true  → 保留「收起/展开」切换入口
-	// 两者配合即「默认展开且可折叠」。
-	in.options.Step.ShowAdvancedButton = true
-	data["showAdvancedButton"] = true
-	data["formCollapsed"] = false
+	// 搜索项按表单栅格排布（大屏 4 列、默认 1 行），超过一行才需要展开：
+	//   - 有溢出：生成按钮，点「展开」看全部条件，保持收起时界面紧凑
+	//   - 无溢出：不生成按钮，避免出现点不动的「收起」
+	// 阈值 4 与模板 gridProps cols 的 xl/2xl 列数一致。
+	const oneRowCapacity = 4
+	in.options.Step.ShowAdvancedButton = in.options.Step.SearchFieldCount > oneRowCapacity
+	data["showAdvancedButton"] = in.options.Step.ShowAdvancedButton
 
 	// 添加
 	if in.options.Step.HasAdd {
