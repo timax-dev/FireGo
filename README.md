@@ -23,7 +23,7 @@
 		    <img src="https://img.shields.io/badge/vite-%3E6.4.4-yellow" alt="vite">
 		</a>
 		<img src="https://img.shields.io/badge/license-MIT-success" alt="license">
-		<img src="https://img.shields.io/badge/version-v3.0.0-orange" alt="version">
+		<img src="https://img.shields.io/badge/version-v3.1.0-orange" alt="version">
 		<img src="https://img.shields.io/badge/multi--tenant-C%20architecture-purple" alt="multi-tenant">
 	</p>
 </div>
@@ -36,7 +36,7 @@ Naive UI + Vite + TypeScript），重点扩展**多租户能力**，并落地「
 C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营、审计与代管。
 
 > **品牌与发版**：FireGo 使用独立版本线，不沿用上游 2.x 编号。
-> 版本线：`v1.0.0` 品牌首版 → `v2.x` 二开阶段（沿用上游编号，已冻结）→ **`v3.0.0` 起品牌自主发版**。
+> 版本线：`v1.0.0` 品牌首版 → `v2.x` 二开阶段（沿用上游编号，已冻结）→ **`v3.0.0` 起品牌自主发版**（当前 `v3.1.0`）。
 > 上游基线版本见下表「二次开发基线」，两者是不同维度的编号。
 
 ## 二次开发基线
@@ -46,7 +46,7 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 | 上游项目 | [bufanyun/hotgo](https://github.com/bufanyun/hotgo)（HotGo v2.0 分支） |
 | 二次开发基线版本 | **HotGo v2.0 / `2.19.0`**，上游提交 `5f6aae1`（2026-11-21） |
 | 基线技术栈 | GoFrame v2、Vue 3、Naive UI、Vite、TypeScript、Casbin、JWT |
-| 当前平台版本 | **`v3.0.0`**（后端 `consts.VersionApp`、前端 `web/package.json`） |
+| 当前平台版本 | **`v3.1.0`**（后端 `consts.VersionApp`、前端 `web/package.json`） |
 | 变更记录 | [更新历史](docs/guide-zh-CN/start-update-log.md) |
 | 品牌 | FireGo / 火狗（展示名：FireGo管理系统） |
 
@@ -62,6 +62,7 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 | **全局账号 C 架构（P1–P5）** | `hg_admin_account` 账号表与事务双写、账号权威登录、Token 版本（`auth_version`/`session_version`）、登录选租户挑战、会话内切换、邀请与两阶段开通状态机、成员列表 Join 账号、成员软删/恢复、账号与成员凭据权限拆分 |
 | **收尾与门禁（P6–P7）** | 全量回归至 **673 断言**、前端构建、备份/迁移演练/监控告警/smoke/回滚演练脚本 |
 | **安全加固** | 移除登录页「演示角色登录」与演示页硬编码种子凭据、`system.isDemo` 缺省改为 `false`（fail-closed）、种子账号初始口令改为 `admin@123`（上线前须改强口令） |
+| **代码生成器（v3.1.0）** | 数据归属域三态（platform/tenant/account）、归属列七个输出面统一收敛、平台/账号域守卫与表登记、菜单页面级结构、id 隐藏与查询字段放开、新增/编辑统一抽屉 |
 
 > 升级过程与设计细节见 [多租户文档](docs/multi-tenant/README.md)：[设计规范](docs/multi-tenant/01-design.md) · [安装与部署](docs/multi-tenant/02-deployment.md) · [运维手册](docs/multi-tenant/03-operations.md) · [C 架构](docs/multi-tenant/04-global-account-membership.md) · [Goal 执行计划](docs/multi-tenant/05-goal-plan.md)。
 
@@ -79,6 +80,23 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 | 成员管理 | 成员列表 Join 账号、软删/恢复、账号与成员权限拆分 |
 | 集群一致性 | 集群强制 Redis 共享缓存；Pub/Sub 自动重连 + 全量兜底；迁移 checksum 不一致中止启动 |
 
+### 代码生成器能力（v3.1.0）
+
+内置 CRUD 与树表两套前端模板，均支持主模块与插件两种输出位置。生成结果遵循多租户归属规则：
+
+| 能力 | 说明 |
+|---|---|
+| 数据归属域 | `platform` / `tenant` / `account` 三态声明；按表结构自动推断，冲突时拒绝生成 |
+| 归属列收敛 | `tenant_id`/`merchant_id`/`user_id`/`account_id` 前端零出现（表单、搜索、列表、导出） |
+| 平台域守卫 | `platform` 域自动生成 `RequirePlatformIdentity`；`account` 域强制关闭 `FilterAuth` 并登记归属表 |
+| 字段默认 | 主键 `id` 不在列表/导出/搜索中出现；其余可检索字段默认全部作为查询条件 |
+| 搜索区 | 默认收起，仅当查询条件超出一行时才生成「展开」按钮，避免按钮点了无反应 |
+| 交互统一 | 新增/编辑与详情统一使用右侧抽屉，点击遮罩空白区即可关闭 |
+| 菜单结构 | 默认页面级单层菜单（与既有演示模块一致），可选目录级 |
+| 模板扩展 | 同一套 Go 拼装器 + 可替换的模板文件；新增风格只需复制 `resource/generate/default/curd` 并注册到 `hggen.application.crud.templates` |
+
+> 设计与决策细节见 [代码生成器数据归属域](docs/multi-tenant/08-codegen-data-scope.md) 与 [P8 可执行 Goal](docs/multi-tenant/09-p8-goal-executable.md)。
+
 ### 多租户回归与上线
 
 ```bash
@@ -89,7 +107,18 @@ bash scripts/test-tenant.sh --fresh
 bash scripts/backup-db.sh          # P7-01 数据库备份
 bash scripts/smoke-tenant.sh       # P7-04 真实 HTTP 冒烟
 bash scripts/rollback-drill.sh     # P7-05 回滚演练
+
+# 本地启动（默认后台常驻；含前端构建 + 资源打包 + 编译）
+bash scripts/start.sh                    # 全量构建并后台启动
+bash scripts/start.sh --no-web           # 只改了后端时跳过前端构建
+bash scripts/start.sh --fg               # 前台运行（仅调试，Ctrl+C 停止）
+bash scripts/start.sh --stop             # 停止
+bash scripts/start.sh --status           # 查看状态
+bash scripts/start.sh --install-service  # 生成 systemd unit（长期运行）
 ```
+
+> 生产环境建议用 systemd 托管：`scripts/hotgo.service` 已配置 `Restart=always`，
+> 进程异常退出会自动拉起，避免「服务挂了没人管」。
 
 ### 使用文档
 
