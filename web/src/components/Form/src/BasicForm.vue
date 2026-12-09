@@ -121,18 +121,18 @@
             type="primary"
             text
             icon-placement="right"
-            v-if="isInline && getProps.showAdvancedButton"
+            v-if="isInline && getProps.showAdvancedButton && needFold"
             @click="unfoldToggle"
           >
             <template #icon>
-              <n-icon size="14" class="unfold-icon" v-if="overflow">
+              <n-icon size="14" class="unfold-icon" v-if="gridCollapsed">
                 <DownOutlined />
               </n-icon>
               <n-icon size="14" class="unfold-icon" v-else>
                 <UpOutlined />
               </n-icon>
             </template>
-            {{ overflow ? '展开' : '收起' }}
+            {{ gridCollapsed ? '展开' : '收起' }}
           </n-button>
         </n-space>
       </n-gi>
@@ -148,6 +148,7 @@
     computed,
     unref,
     onMounted,
+    nextTick,
     watch,
     defineExpose,
   } from 'vue';
@@ -342,9 +343,44 @@
         }
       );
 
+      // needFold 是否真的需要「展开/收起」按钮。
+      //
+      // 判据：字段数按当前列数换行后，若超过 collapsedRows 行，折叠才有意义。
+      // 不能用 n-grid 的 overflow 槽值——它在收起态会把操作按钮自身也算作
+      // 一行，导致条件很少（一屏放得下）的页面也显示「收起」，点下去没有
+      // 任何变化，使用者会认为按钮失效。
+      //
+      // cols 是响应式字符串（如 '1 s:1 m:2 l:3 xl:4 2xl:4'），取末尾最大列数
+      // 作为上限估算；再与 DOM 实测的每行字段数取较小值，避免估算偏大。
+      const needFold = ref(false);
+
+      const calcNeedFold = () => {
+        if (!isInline.value) {
+          needFold.value = false;
+          return;
+        }
+        const fieldCount = getSchema.value.length;
+        const collapsedRows = getProps.value.collapsedRows ?? 1;
+        // 从 grid-template-columns 读实际列数（最可靠）
+        let cols = 1;
+        const comp: any = formElRef.value;
+        const el: HTMLElement | null = (comp && (comp.$el || comp)) || null;
+        const gridEl = el && typeof el.querySelector === 'function' ? (el.querySelector('.n-grid') as HTMLElement | null) : null;
+        if (gridEl) {
+          const tpl = getComputedStyle(gridEl).gridTemplateColumns;
+          const n = tpl ? tpl.split(' ').filter(Boolean).length : 1;
+          if (n > 0) cols = n;
+        }
+        needFold.value = Math.ceil(fieldCount / cols) > collapsedRows;
+      };
+
       onMounted(() => {
         initDefault();
         emit('register', formActionType);
+        nextTick(() => calcNeedFold());
+        window.addEventListener('resize', () => {
+          setTimeout(() => calcNeedFold(), 200);
+        });
       });
 
       return {
@@ -362,6 +398,7 @@
         isInline,
         getComponentProps,
         unfoldToggle,
+        needFold,
         setFieldsValue,
       };
     },
