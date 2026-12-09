@@ -178,7 +178,12 @@
       const propsRef = ref<Partial<FormProps>>({});
       const schemaRef = ref<Nullable<FormSchema[]>>(null);
       const formElRef = ref<Nullable<FormActionType>>(null);
-      const gridCollapsed = ref(true);
+      // 搜索区默认展开（false = 不折叠）。
+      //
+      // 原值为 true（默认收起成一行）。收起态下用户看不到被折叠的查询条件，
+      // 容易误以为「展开/收起按钮点不动」或条件丢失。默认展开更符合直觉；
+      // 条件较多时右上角仍可点「收起」恢复单行。
+      const gridCollapsed = ref(false);
       const loadingSub = ref(false);
       const isUpdateDefaultRef = ref(false);
       const { hasPermission } = usePermission();
