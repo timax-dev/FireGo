@@ -49,17 +49,17 @@ func (s *sSysMtGoods) List(ctx context.Context, in *sysin.MtGoodsListInp) (list 
 	// 字段过滤
 	mod = mod.Fields(sysin.MtGoodsListModel{})
 
-	// 查询id
+	// 查询ID
 	if in.Id > 0 {
 		mod = mod.Where(dao.TestMtGoods.Columns().Id, in.Id)
 	}
 
-	// 查询status
+	// 查询状态
 	if in.Status > 0 {
 		mod = mod.Where(dao.TestMtGoods.Columns().Status, in.Status)
 	}
 
-	// 查询created_at
+	// 查询创建时间
 	if len(in.CreatedAt) == 2 {
 		mod = mod.WhereBetween(dao.TestMtGoods.Columns().CreatedAt, in.CreatedAt[0], in.CreatedAt[1])
 	}

@@ -26,10 +26,10 @@ type MtGoodsUpdateFields struct {
 	UserId     int     `json:"userId"     dc:"用户ID"`
 	Name       string  `json:"name"       dc:"商品名"`
 	Price      float64 `json:"price"      dc:"价格"`
-	Remark     string  `json:"remark"     dc:"remark"`
-	Sort       int     `json:"sort"       dc:"sort"`
-	Status     int     `json:"status"     dc:"status"`
-	UpdatedBy  int     `json:"updatedBy"  dc:"updated_by"`
+	Remark     string  `json:"remark"     dc:"备注"`
+	Sort       int     `json:"sort"       dc:"排序"`
+	Status     int     `json:"status"     dc:"状态"`
+	UpdatedBy  int     `json:"updatedBy"  dc:"更新者"`
 }
 
 // MtGoodsInsertFields 新增多租户商品字段过滤
@@ -39,10 +39,10 @@ type MtGoodsInsertFields struct {
 	UserId     int     `json:"userId"     dc:"用户ID"`
 	Name       string  `json:"name"       dc:"商品名"`
 	Price      float64 `json:"price"      dc:"价格"`
-	Remark     string  `json:"remark"     dc:"remark"`
-	Sort       int     `json:"sort"       dc:"sort"`
-	Status     int     `json:"status"     dc:"status"`
-	CreatedBy  int     `json:"createdBy"  dc:"created_by"`
+	Remark     string  `json:"remark"     dc:"备注"`
+	Sort       int     `json:"sort"       dc:"排序"`
+	Status     int     `json:"status"     dc:"状态"`
+	CreatedBy  int     `json:"createdBy"  dc:"创建者"`
 }
 
 // MtGoodsEditInp 修改/新增多租户商品
@@ -66,7 +66,7 @@ type MtGoodsEditModel struct{}
 
 // MtGoodsDeleteInp 删除多租户商品
 type MtGoodsDeleteInp struct {
-	Id interface{} `json:"id" v:"required#id不能为空" dc:"id"`
+	Id interface{} `json:"id" v:"required#ID不能为空" dc:"ID"`
 }
 
 func (in *MtGoodsDeleteInp) Filter(ctx context.Context) (err error) {
@@ -77,7 +77,7 @@ type MtGoodsDeleteModel struct{}
 
 // MtGoodsViewInp 获取指定多租户商品信息
 type MtGoodsViewInp struct {
-	Id int `json:"id" v:"required#id不能为空" dc:"id"`
+	Id int `json:"id" v:"required#ID不能为空" dc:"ID"`
 }
 
 func (in *MtGoodsViewInp) Filter(ctx context.Context) (err error) {
@@ -86,17 +86,17 @@ func (in *MtGoodsViewInp) Filter(ctx context.Context) (err error) {
 
 type MtGoodsViewModel struct {
 	entity.TestMtGoods
-	CreatedBySumma *hook.MemberSumma `json:"createdBySumma" dc:"created_by摘要信息"`
-	UpdatedBySumma *hook.MemberSumma `json:"updatedBySumma" dc:"updated_by摘要信息"`
-	DeletedBySumma *hook.MemberSumma `json:"deletedBySumma" dc:"deleted_by摘要信息"`
+	CreatedBySumma *hook.MemberSumma `json:"createdBySumma" dc:"创建者摘要信息"`
+	UpdatedBySumma *hook.MemberSumma `json:"updatedBySumma" dc:"更新者摘要信息"`
+	DeletedBySumma *hook.MemberSumma `json:"deletedBySumma" dc:"删除者摘要信息"`
 }
 
 // MtGoodsListInp 获取多租户商品列表
 type MtGoodsListInp struct {
 	form.PageReq
-	Id        int           `json:"id"        dc:"id"`
-	Status    int           `json:"status"    dc:"status"`
-	CreatedAt []*gtime.Time `json:"createdAt" dc:"created_at"`
+	Id        int           `json:"id"        dc:"ID"`
+	Status    int           `json:"status"    dc:"状态"`
+	CreatedAt []*gtime.Time `json:"createdAt" dc:"创建时间"`
 }
 
 func (in *MtGoodsListInp) Filter(ctx context.Context) (err error) {
@@ -104,33 +104,33 @@ func (in *MtGoodsListInp) Filter(ctx context.Context) (err error) {
 }
 
 type MtGoodsListModel struct {
-	Id             int               `json:"id"             dc:"id"`
+	Id             int               `json:"id"             dc:"ID"`
 	Name           string            `json:"name"           dc:"商品名"`
-	Remark         string            `json:"remark"         dc:"remark"`
-	Sort           int               `json:"sort"           dc:"sort"`
-	Status         int               `json:"status"         dc:"status"`
-	CreatedBy      int               `json:"createdBy"      dc:"created_by"`
-	CreatedBySumma *hook.MemberSumma `json:"createdBySumma" dc:"created_by摘要信息"`
-	UpdatedBy      int               `json:"updatedBy"      dc:"updated_by"`
-	UpdatedBySumma *hook.MemberSumma `json:"updatedBySumma" dc:"updated_by摘要信息"`
-	DeletedBy      int               `json:"deletedBy"      dc:"deleted_by"`
-	DeletedBySumma *hook.MemberSumma `json:"deletedBySumma" dc:"deleted_by摘要信息"`
-	CreatedAt      *gtime.Time       `json:"createdAt"      dc:"created_at"`
-	UpdatedAt      *gtime.Time       `json:"updatedAt"      dc:"updated_at"`
+	Remark         string            `json:"remark"         dc:"备注"`
+	Sort           int               `json:"sort"           dc:"排序"`
+	Status         int               `json:"status"         dc:"状态"`
+	CreatedBy      int               `json:"createdBy"      dc:"创建者"`
+	CreatedBySumma *hook.MemberSumma `json:"createdBySumma" dc:"创建者摘要信息"`
+	UpdatedBy      int               `json:"updatedBy"      dc:"更新者"`
+	UpdatedBySumma *hook.MemberSumma `json:"updatedBySumma" dc:"更新者摘要信息"`
+	DeletedBy      int               `json:"deletedBy"      dc:"删除者"`
+	DeletedBySumma *hook.MemberSumma `json:"deletedBySumma" dc:"删除者摘要信息"`
+	CreatedAt      *gtime.Time       `json:"createdAt"      dc:"创建时间"`
+	UpdatedAt      *gtime.Time       `json:"updatedAt"      dc:"更新时间"`
 }
 
 // MtGoodsExportModel 导出多租户商品
 type MtGoodsExportModel struct {
-	Id        int         `json:"id"        dc:"id"`
+	Id        int         `json:"id"        dc:"ID"`
 	Name      string      `json:"name"      dc:"商品名"`
-	Remark    string      `json:"remark"    dc:"remark"`
-	Sort      int         `json:"sort"      dc:"sort"`
-	Status    int         `json:"status"    dc:"status"`
-	CreatedBy int         `json:"createdBy" dc:"created_by"`
-	UpdatedBy int         `json:"updatedBy" dc:"updated_by"`
-	DeletedBy int         `json:"deletedBy" dc:"deleted_by"`
-	CreatedAt *gtime.Time `json:"createdAt" dc:"created_at"`
-	UpdatedAt *gtime.Time `json:"updatedAt" dc:"updated_at"`
+	Remark    string      `json:"remark"    dc:"备注"`
+	Sort      int         `json:"sort"      dc:"排序"`
+	Status    int         `json:"status"    dc:"状态"`
+	CreatedBy int         `json:"createdBy" dc:"创建者"`
+	UpdatedBy int         `json:"updatedBy" dc:"更新者"`
+	DeletedBy int         `json:"deletedBy" dc:"删除者"`
+	CreatedAt *gtime.Time `json:"createdAt" dc:"创建时间"`
+	UpdatedAt *gtime.Time `json:"updatedAt" dc:"更新时间"`
 }
 
 // MtGoodsMaxSortInp 获取多租户商品最大排序
@@ -146,13 +146,13 @@ type MtGoodsMaxSortModel struct {
 
 // MtGoodsStatusInp 更新多租户商品状态
 type MtGoodsStatusInp struct {
-	Id     int `json:"id" v:"required#id不能为空" dc:"id"`
+	Id     int `json:"id" v:"required#ID不能为空" dc:"ID"`
 	Status int `json:"status" dc:"状态"`
 }
 
 func (in *MtGoodsStatusInp) Filter(ctx context.Context) (err error) {
 	if in.Id <= 0 {
-		err = gerror.New("id不能为空")
+		err = gerror.New("ID不能为空")
 		return
 	}
 

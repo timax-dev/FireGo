@@ -42,23 +42,23 @@
                 </n-form-item>
               </n-gi>
               <n-gi span="1">
-                <n-form-item label="remark" path="remark">
+                <n-form-item label="备注" path="remark">
                   <n-input
-                    placeholder="请输入remark"
+                    placeholder="请输入备注"
                     v-model:value="formValue.remark"
                     />
                 </n-form-item>
               </n-gi>
               <n-gi span="1">
-                <n-form-item label="sort" path="sort">
+                <n-form-item label="排序" path="sort">
                   <n-input-number
-                    placeholder="请输入sort"
+                    placeholder="请输入排序"
                     v-model:value="formValue.sort"
                     />
                 </n-form-item>
               </n-gi>
               <n-gi span="1">
-                <n-form-item label="status" path="status">
+                <n-form-item label="状态" path="status">
                   <n-select v-model:value="formValue.status" :options="dict.getOptionUnRef('sys_normal_disable')" />
                 </n-form-item>
               </n-gi>

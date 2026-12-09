@@ -362,6 +362,44 @@ type (
 		// TreeOption 获取选项树表关系树选项
 		TreeOption(ctx context.Context) (nodes []tree.Node, err error)
 	}
+	ISysP8CrudGoods interface {
+		// Model P8商品ORM模型
+		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
+		// List 获取P8商品列表
+		List(ctx context.Context, in *sysin.P8CrudGoodsListInp) (list []*sysin.P8CrudGoodsListModel, totalCount int, err error)
+		// Export 导出P8商品
+		Export(ctx context.Context, in *sysin.P8CrudGoodsListInp) (err error)
+		// Edit 修改/新增P8商品
+		Edit(ctx context.Context, in *sysin.P8CrudGoodsEditInp) (err error)
+		// Delete 删除P8商品
+		Delete(ctx context.Context, in *sysin.P8CrudGoodsDeleteInp) (err error)
+		// MaxSort 获取P8商品最大排序
+		MaxSort(ctx context.Context, in *sysin.P8CrudGoodsMaxSortInp) (res *sysin.P8CrudGoodsMaxSortModel, err error)
+		// View 获取P8商品指定信息
+		View(ctx context.Context, in *sysin.P8CrudGoodsViewInp) (res *sysin.P8CrudGoodsViewModel, err error)
+		// Status 更新P8商品状态
+		Status(ctx context.Context, in *sysin.P8CrudGoodsStatusInp) (err error)
+	}
+	ISysP8TreeDept interface {
+		// Model P8分类树ORM模型
+		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
+		// List 获取P8分类树列表
+		List(ctx context.Context, in *sysin.P8TreeDeptListInp) (list []*sysin.P8TreeDeptListModel, totalCount int, err error)
+		// Export 导出P8分类树
+		Export(ctx context.Context, in *sysin.P8TreeDeptListInp) (err error)
+		// Edit 修改/新增P8分类树
+		Edit(ctx context.Context, in *sysin.P8TreeDeptEditInp) (err error)
+		// Delete 删除P8分类树
+		Delete(ctx context.Context, in *sysin.P8TreeDeptDeleteInp) (err error)
+		// MaxSort 获取P8分类树最大排序
+		MaxSort(ctx context.Context, in *sysin.P8TreeDeptMaxSortInp) (res *sysin.P8TreeDeptMaxSortModel, err error)
+		// View 获取P8分类树指定信息
+		View(ctx context.Context, in *sysin.P8TreeDeptViewInp) (res *sysin.P8TreeDeptViewModel, err error)
+		// Status 更新P8分类树状态
+		Status(ctx context.Context, in *sysin.P8TreeDeptStatusInp) (err error)
+		// TreeOption 获取P8分类树关系树选项
+		TreeOption(ctx context.Context) (nodes []tree.Node, err error)
+	}
 	ISysPackage interface {
 		// Model 套餐ORM模型（平台级主数据，跳过租户过滤）
 		Model(ctx context.Context, option ...*handler.Option) *gdb.Model
@@ -580,6 +618,8 @@ var (
 	localSysMtGoods        ISysMtGoods
 	localSysNormalTreeDemo ISysNormalTreeDemo
 	localSysOptionTreeDemo ISysOptionTreeDemo
+	localSysP8CrudGoods    ISysP8CrudGoods
+	localSysP8TreeDept     ISysP8TreeDept
 	localSysPackage        ISysPackage
 	localSysProvinces      ISysProvinces
 	localSysServeLicense   ISysServeLicense
@@ -774,6 +814,28 @@ func SysOptionTreeDemo() ISysOptionTreeDemo {
 
 func RegisterSysOptionTreeDemo(i ISysOptionTreeDemo) {
 	localSysOptionTreeDemo = i
+}
+
+func SysP8CrudGoods() ISysP8CrudGoods {
+	if localSysP8CrudGoods == nil {
+		panic("implement not found for interface ISysP8CrudGoods, forgot register?")
+	}
+	return localSysP8CrudGoods
+}
+
+func RegisterSysP8CrudGoods(i ISysP8CrudGoods) {
+	localSysP8CrudGoods = i
+}
+
+func SysP8TreeDept() ISysP8TreeDept {
+	if localSysP8TreeDept == nil {
+		panic("implement not found for interface ISysP8TreeDept, forgot register?")
+	}
+	return localSysP8TreeDept
+}
+
+func RegisterSysP8TreeDept(i ISysP8TreeDept) {
+	localSysP8TreeDept = i
 }
 
 func SysPackage() ISysPackage {

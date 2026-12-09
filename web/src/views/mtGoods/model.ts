@@ -8,21 +8,21 @@ import { useDictStore } from '@/store/modules/dict';
 const dict = useDictStore();
 
 export class State {
-  public id = 0; // id
+  public id = 0; // ID
   public name = ''; // 商品名
   public price = 0; // 价格
-  public remark = ''; // remark
-  public sort = 0; // sort
-  public status = 1; // status
-  public createdBy = 0; // created_by
-  public createdBySumma?: null | MemberSumma = null; // created_by摘要信息
-  public updatedBy = 0; // updated_by
-  public updatedBySumma?: null | MemberSumma = null; // updated_by摘要信息
-  public deletedBy = 0; // deleted_by
-  public deletedBySumma?: null | MemberSumma = null; // deleted_by摘要信息
-  public createdAt = ''; // created_at
-  public updatedAt = ''; // updated_at
-  public deletedAt = ''; // deleted_at
+  public remark = ''; // 备注
+  public sort = 0; // 排序
+  public status = 1; // 状态
+  public createdBy = 0; // 创建者
+  public createdBySumma?: null | MemberSumma = null; // 创建者摘要信息
+  public updatedBy = 0; // 更新者
+  public updatedBySumma?: null | MemberSumma = null; // 更新者摘要信息
+  public deletedBy = 0; // 删除者
+  public deletedBySumma?: null | MemberSumma = null; // 删除者摘要信息
+  public createdAt = ''; // 创建时间
+  public updatedAt = ''; // 更新时间
+  public deletedAt = ''; // 删除时间
 
   constructor(state?: Partial<State>) {
     if (state) {
@@ -62,9 +62,9 @@ export const schemas = ref<FormSchema[]>([
   {
     field: 'id',
     component: 'NInputNumber',
-    label: 'id',
+    label: 'ID',
     componentProps: {
-      placeholder: '请输入id',
+      placeholder: '请输入ID',
       onUpdateValue: (e: any) => {
         console.log(e);
       },
@@ -73,10 +73,10 @@ export const schemas = ref<FormSchema[]>([
   {
     field: 'status',
     component: 'NSelect',
-    label: 'status',
+    label: '状态',
     defaultValue: null,
     componentProps: {
-      placeholder: '请选择status',
+      placeholder: '请选择状态',
       options: dict.getOption('sys_normal_disable'),
       onUpdateValue: (e: any) => {
         console.log(e);
@@ -86,7 +86,7 @@ export const schemas = ref<FormSchema[]>([
   {
     field: 'createdAt',
     component: 'NDatePicker',
-    label: 'created_at',
+    label: '创建时间',
     componentProps: {
       type: 'datetimerange',
       clearable: true,
@@ -101,7 +101,7 @@ export const schemas = ref<FormSchema[]>([
 // 表格列
 export const columns = [
   {
-    title: 'id',
+    title: 'ID',
     key: 'id',
     align: 'left',
     width: -1,
@@ -113,19 +113,19 @@ export const columns = [
     width: -1,
   },
   {
-    title: 'remark',
+    title: '备注',
     key: 'remark',
     align: 'left',
     width: -1,
   },
   {
-    title: 'sort',
+    title: '排序',
     key: 'sort',
     align: 'left',
     width: -1,
   },
   {
-    title: 'status',
+    title: '状态',
     key: 'status',
     align: 'left',
     width: -1,
@@ -134,7 +134,7 @@ export const columns = [
     },
   },
   {
-    title: 'created_by',
+    title: '创建者',
     key: 'createdBy',
     align: 'left',
     width: -1,
@@ -143,7 +143,7 @@ export const columns = [
     },
   },
   {
-    title: 'updated_by',
+    title: '更新者',
     key: 'updatedBy',
     align: 'left',
     width: -1,
@@ -152,7 +152,7 @@ export const columns = [
     },
   },
   {
-    title: 'deleted_by',
+    title: '删除者',
     key: 'deletedBy',
     align: 'left',
     width: -1,
@@ -161,13 +161,13 @@ export const columns = [
     },
   },
   {
-    title: 'created_at',
+    title: '创建时间',
     key: 'createdAt',
     align: 'left',
     width: -1,
   },
   {
-    title: 'updated_at',
+    title: '更新时间',
     key: 'updatedAt',
     align: 'left',
     width: -1,

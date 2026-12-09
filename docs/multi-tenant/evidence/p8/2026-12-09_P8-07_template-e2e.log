@@ -1,0 +1,45 @@
+=== P8-07 全模板端到端实测 ===
+日期: 2026-12-09
+方法: 真实 Build 生成 2 个前端模板 → 插数据 → 浏览器截图验证页面与多租户隔离
+
+--- 覆盖的模板 ---
+1. CRUD 列表（GenType=10）  → P8CrudGoods / hg_test_crud_goods
+2. 关系树表（GenType=11）   → P8TreeDept  / hg_test_tree_dept
+（addon 变体仅路径前缀不同，模板同源，未单独测）
+
+--- 实测发现并修复的 3 个真实缺陷 ---
+
+[缺陷1] 菜单层级：目录+子页面双层导致页面 404
+现象: 生成器默认建 type=1 目录 + type=2 子页面，子页面 path=index，
+      前端拼出 <父>/<目录>/index，而 component 是 /<目录>/index，二者不匹配。
+修复: 新增 menu.layer 选项，默认 1=页面级单层（与官方 curdDemo 一致），
+      2=目录级。页面级时把页面节点直接作为列表页，按钮挂其下。
+      同时提供 resolveMenuLayer 纯函数并加单测。
+验证: 修复后菜单为 2459|2093|p8CrudGoods|p8CrudGoods|/p8CrudGoods/index|2
+
+[缺陷2] 树表模板生成代码无法编译
+现象: ID()/PID() 硬编码 return t.Id（返回 int64），但当 id 列映射为 int 时编译失败：
+      cannot use t.Id (variable of type int) as int64 value in return statement
+修复: 改为 gconv.Int64(t.Id)，并在模板导入 gconv（仅 HasTreeTable 时）
+验证: go build ./... 通过；产物第185行 return gconv.Int64(t.Id)
+
+[缺陷3] 无注释列的显示名回落为技术列名（前次已修，本次复验）
+验证: P8商品/P8分类树 列头均为中文（ID/商品名/备注/排序/状态/创建者/创建时间…）
+
+--- 搜索区展开/收起实测 ---
+表 hg_sys_gen_curd_demo（搜索项较多，会溢出）
+收起态: 可见 3 项（ID/标题/描述），按钮显示「展开」，箭头朝下
+点「展开」后: 可见 7 项（+创建者/删除者/创建时间/关联分类），按钮变「收起」，箭头朝上
+结论: 展开/收起功能正常。生成页搜索项少时（3项不溢出）按钮显示「收起」且不折叠，
+      属 BasicForm 的 overflow 判定，与官方页一致，非缺陷。
+
+--- 多租户隔离（浏览器实景，非仅 API）---
+数据: 平台2条(tenant_id=0) / 租户8一条 / 租户37一条
+平台超管 admin:     P8商品 只见 2 条平台商品；P8分类树 只见 1 条平台根分类
+租户8 asong:        只见「租户8商品」1 条
+租户37 zzlog_a_boss: 只见「租户37商品」1 条
+零交叉。
+
+--- 回归 ---
+go build ./... 通过
+--fresh 全量 754 断言 0 失败

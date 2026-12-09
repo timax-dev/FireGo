@@ -18,17 +18,17 @@
             </n-descriptions-item>
             <n-descriptions-item>
               <template #label>
-                remark
+                备注
               </template>
               {{ formValue.remark }}
             </n-descriptions-item>
             <n-descriptions-item>
               <template #label>
-                sort
+                排序
               </template>
               {{ formValue.sort }}
             </n-descriptions-item>
-            <n-descriptions-item label="status">
+            <n-descriptions-item label="状态">
               <n-tag
             :type="dict.getType('sys_normal_disable', formValue.status)"
             size="small"

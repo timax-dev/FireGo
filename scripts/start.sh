@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# 单入口启动脚本
+#
+# 背景：此前本地同时存在两种启动方式，导致「大家测试维度不一样」：
+#   - 8000 端口：Go 后端 + 内嵌打包的前端（internal/packed/packed.go）
+#   - 8001 端口：vite 开发服务器（读 web/src 源码，热更新）
+# 两个入口看到的前端来源不同，页面表现可能不一致。
+#
+# 本脚本统一为**一个进程、一个端口**：
+#   1. 若 web/src 有改动 → 重新构建前端
+#   2. 把 web/dist 拷到 server/resource/public/admin
+#   3. 重新生成 gres 打包文件 server/internal/packed/packed.go
+#   4. 编译 Go 二进制并前台启动
+#
+# 用法：
+#   bash scripts/start.sh              # 完整构建后启动（推荐首次/前端有改动时）
+#   bash scripts/start.sh --no-web     # 跳过前端构建（只改了 Go 代码）
+#   bash scripts/start.sh --stop       # 停止已在运行的实例
+#   bash scripts/start.sh --status     # 查看运行状态
+#
+# 退出：Ctrl+C 即停止。
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SERVER="$ROOT/server"
+WEB="$ROOT/web"
+BIN="$SERVER/.temp/hotgo-dev"
+PORT="${PORT:-8000}"
+LOG="$SERVER/.temp/hotgo-run.log"
+
+BUILD_WEB=1
+ACTION=start
+
+for arg in "$@"; do
+  case "$arg" in
+    --no-web) BUILD_WEB=0 ;;
+    --stop)   ACTION=stop ;;
+    --status) ACTION=status ;;
+    -h|--help) sed -n '2,26p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    *) echo "未知参数: $arg" >&2; exit 2 ;;
+  esac
+done
+
+# 找出占用目标端口的 pid（只认本项目进程）
+port_pids() {
+  ss -ltnp 2>/dev/null | grep -F ":$PORT " | grep -oP 'pid=\K[0-9]+' | sort -u || true
+}
+
+case "$ACTION" in
+  status)
+    PIDS=$(port_pids)
+    if [[ -z "$PIDS" ]]; then
+      echo "未运行（端口 $PORT 空闲）"
+      exit 0
+    fi
+    echo "运行中：端口 $PORT pid=$PIDS"
+    ps -o pid,etime,cmd -p $PIDS --no-headers 2>/dev/null || true
+    exit 0
+    ;;
+  stop)
+    PIDS=$(port_pids)
+    if [[ -z "$PIDS" ]]; then
+      echo "未运行（端口 $PORT 空闲）"
+      exit 0
+    fi
+    # shellcheck disable=SC2086
+    kill $PIDS 2>/dev/null || true
+    for _ in $(seq 1 10); do
+      [[ -z "$(port_pids)" ]] && { echo "已停止 pid=$PIDS"; exit 0; }
+      sleep 1
+    done
+    echo "停止超时，请手工检查：pid=$PIDS" >&2
+    exit 1
+    ;;
+esac
+
+# ---------------- 启动前检查 ----------------
+
+command -v go >/dev/null || { echo "缺少 go" >&2; exit 2; }
+
+EXISTING=$(port_pids)
+if [[ -n "$EXISTING" ]]; then
+  echo "端口 $PORT 已被占用（pid=$EXISTING），请先执行：bash scripts/start.sh --stop" >&2
+  exit 2
+fi
+
+# ---------------- 前端构建 ----------------
+
+if [[ $BUILD_WEB -eq 1 ]]; then
+  command -v pnpm >/dev/null || { echo "缺少 pnpm（构建前端需要）" >&2; exit 2; }
+  [[ -d "$WEB/node_modules" ]] || { echo "web/node_modules 不存在，请先 cd web && pnpm install" >&2; exit 2; }
+
+  echo "==> [1/4] 构建前端"
+  ( cd "$WEB" && pnpm build >/dev/null )
+  echo "    前端构建完成"
+
+  echo "==> [2/4] 同步到 server/resource/public/admin"
+  rm -rf "$SERVER/resource/public/admin"
+  mkdir -p "$SERVER/resource/public/admin"
+  cp -rf "$WEB/dist/." "$SERVER/resource/public/admin/"
+
+  echo "==> [3/4] 重新生成 gres 打包文件"
+  # 用临时程序调用官方 gres.PackToGoFile，走与 gf build 相同的机制
+  TMPGEN="$SERVER/internal/tmpgenpack"
+  mkdir -p "$TMPGEN"
+  cat > "$TMPGEN/main.go" <<'GOEOF'
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/gogf/gf/v2/os/gres"
+)
+
+func main() {
+	if err := gres.PackToGoFile(os.Args[1], os.Args[2], "packed"); err != nil {
+		panic(err)
+	}
+	fmt.Println("packed ok")
+}
+GOEOF
+  ( cd "$SERVER" && go run ./internal/tmpgenpack resource/public internal/packed/packed.go >/dev/null )
+  rm -rf "$TMPGEN"
+  echo "    打包完成"
+else
+  echo "==> 跳过前端构建（--no-web）"
+fi
+
+# ---------------- 编译并启动 ----------------
+
+echo "==> [4/4] 编译并启动"
+( cd "$SERVER" && go build -o "$BIN" . )
+
+echo
+echo "启动中，端口 $PORT ..."
+echo "  地址：http://127.0.0.1:$PORT/admin/"
+echo "  日志：$LOG"
+echo "  停止：bash scripts/start.sh --stop"
+echo
+
+cd "$SERVER"
+exec "$BIN"
