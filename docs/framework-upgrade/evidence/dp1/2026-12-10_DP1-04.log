@@ -1,0 +1,40 @@
+# DP1-04 Evidence — 2026-12-10
+
+## 前置阅读与 TDD
+已阅读任务全部前置文件，并加载 firego-db-migration、firego-crud-codegen Skills。
+RED：新增 tenant_handoff_test.go 后，`go test -v ./internal/logic/sys/ -run TestTenantHandoffDP01ToDP08 -count=1` 在实现前失败，准确缺少 ISysTenant.Handoff、IAdminSite.HandoffLogin、Handoff 输入模型等。未在开发源码树执行通过编译后的写库测试。
+GREEN 仅在 scripts/test-tenant.sh --fresh 创建的 hotgo_ci_verify 与临时 server 副本运行；写库夹具有 verify/test 名称硬守卫，事务结束回滚，无 t.Skip。
+
+## 实现
+- /platform/tenant/handoff：RequirePlatformIdentity + 当前平台超管，校验目标状态/到期与模式，32 字节 crypto/rand、64 hex、30 秒缓存 TTL，稳定选择启用的目标租户管理员。
+- /tenant/site/handoffLogin：格式校验、命名锁、先取即删、复核目标租户/成员/角色/部门/账号，token.LoginHandoff 签独立代理 Token；super/readonly 均支持。
+- BindUserContext 保留 ImpersonatedBy/ImpersonatorName/ImpersonateMode。
+- AnalysisLog 由服务端覆盖三个 X-Impersonate* 审计字段，防止客户端伪造；ticket 加入递归 POST 参数脱敏，显式业务日志仅记录 tenant/member/mode。
+- 新增 p22_dual_plane_handoff_pgsql.sql 与 _mysql.sql；按钮 name=system_tenant_handoff、type=3、permissions=/tenant/handoff，pid/level/tree 正确；super 授权幂等；PG 语句同步追加 hotgo-pg.sql 末尾。
+
+## 测试调试记录
+修复了测试夹具 super 角色唯一键、20 字符用户名限制及事务上下文丢失；拒绝断言随后强化为精确原因。发现测试日志打印完整签发响应后，改为仅输出 tenant/mode/TTL，最终证据无 ticket 明文。
+
+## Gate DP1-A / 集成实测
+1. `cd server && go build -o /dev/null .`：PASS。
+2. `bash scripts/check-arch.sh`：ARCH-01～07 全 PASS，0 ERROR。
+3. `PG_CONTAINER=yusponge-postgres PGUSER=yudao bash scripts/test-tenant.sh --fresh`：
+   最终 **断言 PASS=897，FAIL=0，go test exit=0，全部通过**。
+   完整日志（执行期临时文件）：/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-reg-oLy85j
+   DP01 非平台拒签；DP02 非超管拒签；DP03a/03b/03c 停用/过期/非法模式拒签；DP04a/04b 正常签发兑换且目标身份与审计字段正确；DP05 防重放；DP06 过期拒绝；DP07a/07b/07c 不踢客户、身份重建保留代理字段、代理登出不影响客户；DP08 审计固化且伪造头被覆盖；DP08-MIG PG 连续两次执行按钮不重复、授权 grants=1/1、树归属正确。
+   纯单测 TestSanitizeLogHeaders、TestSanitizeLogPostData（含 ticket 脱敏）均 PASS。
+4. 新增 Handoff API 后复跑 `go test -v ./internal/router/... -count=1`：全部 PASS。
+
+## MySQL 8.0 真实幂等验证
+使用已有 mysql:8.0 镜像启动唯一一次性容器，导入 hotgo.sql 后连续两次执行 p22_dual_plane_handoff_mysql.sql，结束时自动删除容器。
+第一次：button=1、grants=1；第二次：button=1、tree_ok=1、grants=1。退出码 0。
+未连接或写入开发 MySQL 数据库。
+
+## §5.2 安全自查清单
+- [x] 未新增任何第三方 Go / npm 依赖（go.mod/go.sum/package.json 零变更）
+- [x] 未修改任何已发布迁移文件（p1～p21 零变更）与代码生成模板（server/resource/generate/default/** 零变更）
+- [x] internal/library/ 改动严格限定在本 Goal 授权的 2 处（git diff 仅 token/token.go 与 addons/addons.go）
+- [x] 一次性 Handoff 票据未在日志明文打印、具备 30s TTL 与防重放消费，且不踢掉真实客户单端登录态（含请求体 ticket 脱敏与代理续期/登出测试）
+- [x] 未修改本地私有 server/manifest/config/config.yaml
+- [x] 对应任务 TDD 单测与 Gate 门禁命令全部真实执行并 PASS，无 t.Skip
+- [x] bash scripts/check-arch.sh 返回 0 ERROR

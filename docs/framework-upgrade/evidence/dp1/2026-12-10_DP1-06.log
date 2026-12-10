@@ -1,0 +1,36 @@
+# DP1-06 Evidence — 2026-12-10
+
+## 前置阅读与 TDD
+已完整阅读 doctor.go、doctor_test.go、inspect.go、AGENTS.md、firego-new-module 与 firego-crud-codegen Skills。
+新增 TestArch08DualPlaneBoundary 正反例及 8 规则关联断言。
+RED：`go test -v ./utility/aikit/... -count=1` 在实现前编译失败：ArchRuleDualPlaneBoundary 未定义。
+修复一次测试替换误伤（0o755→0o855）并恢复；业务测试断言未被弱化。
+
+## 实现
+- ArchRuleDualPlaneBoundary=ARCH-08，RunDoctor 检查链与 doctorRules 第 8 条，inspect HardRules 增加 HARD-08，CLI 描述更新为 8 条。
+- AST 只检查 Platform/Tenant 函数实际 Bind 与注册调用：Tenant 禁 sys.Tenant/Package/Addons/AiCode/GenCodes/Cron/CronGroup/Blacklist/ServeLicense/admin.Monitor/admin.Menu；Platform 禁业务控制器与通用 genrouter.LoginRequiredRouter/Register/RegisterTenant。
+- 非 platform 插件读取 main.go Scope 后扫描 router，禁止 /platform 字面量及 consts.AppPlatform；Bind 检测不依赖 group 变量名。
+- 合法平台白名单 Package/AiCode 与 TenantWorkspace 不误报；注释中的名称不产生误报。
+- AGENTS.md 新增双面开发铁律、ARCH-08 与 PlaneRouterPrefix 规则，当前 240 行（≤260）。
+- 两个 Skills 同步 Scope 分流、真实租户开发与验证要求，以及 RegisterPlane 示例；未改代码生成模板。
+
+## Gate DP1-A 实跑结果
+1. `cd server && go test -v ./utility/aikit/... -count=1`
+   全部 PASS：ARCH-01～08 正反例、TestDoctorReportShape、TestDoctorRealRepoBaseline、TestDoctorCLIJSON、Inspect/Gen/迁移测试。
+2. `bash scripts/check-arch.sh`
+   `架构体检：8 条规则，0 个 ERROR`；ARCH-01～08 全 PASS，最终全绿。
+3. `cd server && go build -o /dev/null .`
+   PASS，退出码 0。
+4. `wc -l AGENTS.md`
+   240，满足 ≤260。
+5. `git diff --check`
+   PASS，无输出。
+
+## §5.2 安全自查清单
+- [x] 未新增任何第三方 Go / npm 依赖（go.mod/go.sum/package.json 零变更）
+- [x] 未修改任何已发布迁移文件（p1～p21 零变更）与代码生成模板（server/resource/generate/default/** 零变更）
+- [x] internal/library/ 改动严格限定在本 Goal 授权的 2 处（本任务无 internal/library 改动）
+- [x] 一次性 Handoff 票据未在日志明文打印、具备 30s TTL 与防重放消费，且不踢掉真实客户单端登录态（DP1-04 fresh 897/0 已验收；本任务未引入票据日志）
+- [x] 未修改本地私有 server/manifest/config/config.yaml
+- [x] 对应任务 TDD 单测与 Gate 门禁命令全部真实执行并 PASS，无 t.Skip
+- [x] bash scripts/check-arch.sh 返回 0 ERROR（8/8）

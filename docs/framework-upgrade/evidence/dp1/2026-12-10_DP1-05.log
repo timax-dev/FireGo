@@ -1,0 +1,34 @@
+# DP1-05 Evidence — 2026-12-10
+
+## 前置阅读与 TDD
+已阅读 Storage、mutation-types、UserStore、Axios、router/index、router-guards、登录页、租户列表、实际 API 文件 src/api/system/tenant.ts、布局与 .env.development。文档中的 web/src/api/tenant/index.ts 原先不存在，已按任务路径新增 Handoff API 封装；既有租户 CRUD 仍留在 system/tenant.ts。
+新增 web/tests/plane.test.ts，使用项目已有 esno 和 Node 内存 Storage，无新增依赖。
+RED：`pnpm exec esno tests/plane.test.ts` 在 plane.ts 不存在时以 ERR_MODULE_NOT_FOUND 失败。
+GREEN：同一命令输出 `PASS plane storage: platform/tenant/handoff-A/handoff-B/legacy isolated`。
+
+## 实现覆盖
+- utils/plane.ts：platform/tenant/legacy 识别，query 丢失时按 tab 记忆，handoff=1 标记；PLATFORM__、TENANT__ localStorage 与 TENANT_HANDOFF__ sessionStorage；legacy 复用原 storage；动态 API 前缀；开发/生产 Handoff URL 与 ticket 编码。
+- Axios：每次请求动态选择前缀，清理会话使用 planeStorage；代理模式不注入 X-Tenant-Id，导出也不附加旧代管参数；legacy 前缀仍由 globSetting.urlPrefix 传入。
+- UserStore：Token/UserInfo/配置/视图均切换 planeStorage；恢复代理元数据；新增 HandoffLogin；普通登录清理旧代理元数据；只读登出失败也清理本标签页会话。
+- 新增 /handoff 页面及 HandoffRoute，路由守卫在动态路由与旧 Token 处理前直接放行；成功兑换、加载用户信息后进入工作台，失败使用 n-result 与关闭按钮。
+- 租户列表“进入租户（新窗口）”受 /tenant/handoff 权限控制，Naive UI 弹窗选择 super/readonly，window.open(...,'_blank','noopener')，原平台窗口不变。
+- 复用 TenantImpersonateBar 展示操作者/租户/模式，退出清理 session 并关闭窗口；旧代管警示与 X-Tenant-Id 逻辑保留。
+- 登录页显示平台控制面/租户业务工作台，仅开发环境提供切换；未改业务页面 UI 风格。
+- .env.development 已增加 /platform 和 /tenant 到 127.0.0.1:8000 的代理。
+- 新代码无内联 style、无裸 axios、无其他 UI 库；顺带将本次触及的登录容器动态内联样式改为 scoped class。
+
+## Gate DP1-B 实跑结果
+1. `cd web && pnpm exec esno tests/plane.test.ts`：PASS。
+   覆盖平台/普通租户/Handoff A/Handoff B/legacy 五套隔离，session 持久标记、URL query 丢失、URL ticket 编码及开发/生产路径。
+2. `cd web && pnpm build`：PASS；Vite 6575 modules transformed，built in 8.18s，postBuild app.config.js 成功。
+   非阻断警告：index.html 的 app.config.js 非 module 提示、Node module.register 弃用提示；无构建错误。
+3. `bash scripts/check-arch.sh`：ARCH-01～07 全 PASS，0 ERROR（含 ARCH-06）。
+
+## §5.2 安全自查清单
+- [x] 未新增任何第三方 Go / npm 依赖（go.mod/go.sum/package.json/pnpm-lock.yaml 零变更）
+- [x] 未修改任何已发布迁移文件（p1～p21 零变更）与代码生成模板（server/resource/generate/default/** 零变更）
+- [x] internal/library/ 改动严格限定在本 Goal 授权的 2 处（本任务无 internal/library 改动）
+- [x] 一次性 Handoff 票据未在日志明文打印、具备 30s TTL 与防重放消费，且不踢掉真实客户单端登录态（前端仅传递编码后的 ticket，不写 localStorage；后端 DP1-04 已验收）
+- [x] 未修改本地私有 server/manifest/config/config.yaml
+- [x] 对应任务 TDD 单测与 Gate 门禁命令全部真实执行并 PASS，无 t.Skip
+- [x] bash scripts/check-arch.sh 返回 0 ERROR

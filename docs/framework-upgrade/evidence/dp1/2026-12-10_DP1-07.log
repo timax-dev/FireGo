@@ -1,0 +1,46 @@
+# DP1-07 Evidence — 2026-12-10
+
+## 前置阅读与回归清单
+已阅读 scripts/test-tenant.sh、docs/framework-upgrade/README.md、Goal §2 DoD 与 §6 进度表。
+scripts/test-tenant.sh 的 PKGS 已加入 ./internal/library/token/ 与 ./internal/router/，最终输出明确出现两包 ok；logic/sys 的 DP01～DP08 继续执行。
+
+## Gate DP1-C 实跑结果
+以下命令以 && 串联，最终进程退出码 0：
+1. `bash scripts/check-arch.sh`
+   架构体检 8 条规则、0 ERROR；ARCH-01～08 全 PASS。
+2. `bash scripts/test-tenant.sh --fresh`
+   使用独立 hotgo_ci_verify 与服务端临时副本；最终 **断言 PASS=897、FAIL=0、go test exit=0，全部通过**。
+   输出包含 hotgo/internal/library/token 与 hotgo/internal/router；logic/sys、logic/middleware、logic/admin、utility/aikit 等全部 ok。
+   完整测试日志（执行期临时文件）：/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-reg-LGAXrq
+3. `cd server && go build -o /dev/null .`
+   PASS；串联命令继续执行，未产生错误输出。
+4. `cd web && pnpm build`
+   PASS；6575 modules transformed，built in 8.61s，app.config.js 生成成功。
+   非阻断警告仅为既存 app.config.js 非 module 与 Node module.register 弃用提示。
+5. `git diff --check`
+   PASS，无输出。
+
+首次 Gate C 调用因从 server 子目录引用 scripts/check-arch.sh 而在任何测试开始前退出；改为绝对路径后完整重跑，以上均为最终结果。
+
+## 红线核查
+- p1～p21 零修改；迁移目录 git 状态仅新增 p22_dual_plane_handoff_{pgsql,mysql}.sql。
+- server/resource/generate/default/** 零修改。
+- go.mod/go.sum/web/package.json/web/pnpm-lock.yaml 零修改，未新增 Go/npm 依赖。
+- internal/library/ 仅 token/token.go 与 addons/addons.go 两处授权变更。
+- server/manifest/config/config.yaml 零修改。
+- 新增双面/Handoff/ARCH-08 测试均无 t.Skip；所有写库集成测试使用 verify/test 守卫及 fresh 副本。
+- DP1-04 已实测 PG/MySQL p22 双次幂等；一次性 MySQL 容器已删除。
+- 未执行 git commit 或 git push，工作树保留供复验。
+
+## 文档归档
+DP1-01～DP1-07 各有独立 evidence 日志，均附 §5.2 安全清单。
+本 Goal 头部状态、§2 DoD、§6 进度表及 docs/framework-upgrade/README.md 同步更新为 DONE。
+
+## §5.2 安全自查清单
+- [x] 未新增任何第三方 Go / npm 依赖（go.mod/go.sum/package.json 零变更）
+- [x] 未修改任何已发布迁移文件（p1～p21 零变更）与代码生成模板（server/resource/generate/default/** 零变更）
+- [x] internal/library/ 改动严格限定在本 Goal 授权的 2 处（token/token.go 与 addons/addons.go）
+- [x] 一次性 Handoff 票据未在日志明文打印、具备 30s TTL 与防重放消费，且不踢掉真实客户单端登录态
+- [x] 未修改本地私有 server/manifest/config/config.yaml
+- [x] 对应任务测试与 Gate 门禁命令全部真实执行并 PASS，无 t.Skip
+- [x] bash scripts/check-arch.sh 返回 0 ERROR（8/8）

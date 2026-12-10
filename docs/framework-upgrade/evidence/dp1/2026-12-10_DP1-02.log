@@ -1,0 +1,33 @@
+# DP1-02 Evidence — 2026-12-10
+
+## 前置阅读
+已阅读 admin_auth.go、middleware/init.go、service/middleware.go 及 logic/admin/site.go。
+确认 BindUserContext → resolveTenant → checkTenantUsable 在每次身份绑定校验租户存在、启用、未到期，TenantAuth 复用该链路，不新增裸 DB 查询。
+
+## TDD
+- RED：`go test -v ./internal/logic/middleware/ -run 'TestPlatformAuth|TestTenantAuth|TestDualPlane' -count=1`
+  实现前编译失败：validatePlatformPlaneUser、validateTenantPlaneRequest、isDualPlanePublicPath 未定义，原因准确。
+- GREEN：修正测试对 GoFrame gerror.Code(nil)=-1 的误用，允许用例明确断言 err=nil，拒绝用例断言精确错误码；未放宽任何拒绝断言。
+
+## 实现与覆盖
+- 新增 dual_plane_auth.go 与 service.PlatformAuth/TenantAuth。
+- PlatformAuth 强制 App=admin、tenant_id=0、company，平台与租户身份严格隔离。
+- TenantAuth 强制 tenant_id>0，阻断 PlatformOnlyPermission，readonly 拦截 POST/PUT/PATCH/DELETE，super 继续正常角色鉴权。
+- 公共登录/验证码等路径兼容双面，handoffLogin 仅租户面免登录；既有 AdminAuth 未改。
+
+## Gate DP1-A 实跑结果
+1. `cd server && go test -v ./internal/logic/middleware/ -run 'TestPlatformAuth|TestTenantAuth|TestDualPlane' -count=1`
+   PASS：3 个测试函数、18 个身份/请求策略子用例及公共路径断言全绿，无 DB/外网、无 t.Skip。
+2. `bash scripts/check-arch.sh`
+   PASS：ARCH-01～07 全 PASS，0 ERROR。
+3. `cd server && go build -o /dev/null .`
+   PASS：退出码 0。
+
+## §5.2 安全自查清单
+- [x] 未新增任何第三方 Go / npm 依赖（go.mod/go.sum/package.json 零变更）
+- [x] 未修改任何已发布迁移文件（p1～p21 零变更）与代码生成模板（server/resource/generate/default/** 零变更）
+- [x] internal/library/ 改动严格限定在本 Goal 授权的 2 处（本任务无 internal/library 改动）
+- [x] 一次性 Handoff 票据未在日志明文打印、具备 30s TTL 与防重放消费，且不踢掉真实客户单端登录态（签发/消费属 DP1-04；本任务未打印票据，DP1-01 已验证客户单端会话不受影响）
+- [x] 未修改本地私有 server/manifest/config/config.yaml
+- [x] 对应任务 TDD 单测与 Gate 门禁命令全部真实执行并 PASS，无 t.Skip
+- [x] bash scripts/check-arch.sh 返回 0 ERROR

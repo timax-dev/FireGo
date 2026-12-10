@@ -1,0 +1,35 @@
+# DP1-01 Evidence — 2026-12-10
+
+## 前置阅读
+已完整阅读任务列出的 app.go、tenant.go、context.go、token.go、simple.go 的 RouterPrefix、config.example.yaml。
+确认 simple.RouterPrefix 对 AppPlatform/AppTenant 默认回退分别为 /platform、/tenant，无需修改。
+未读取或修改私有 server/manifest/config/config.yaml。
+
+## TDD
+- RED：`cd server && go test -v ./internal/library/token/... -run TestLoginHandoff -count=1`
+  实现前失败，准确原因：Identity.ImpersonatedBy/ImpersonatorName/ImpersonateMode、HandoffModeSuper、token.LoginHandoff 未定义。
+- 编写 handoff_token_test.go，纯内存缓存、无 DB/外网，覆盖客户登录 → 代理签发 → 双方 Token 均有效 → 代理自动续期不改绑定键 → 代理登出 → 客户 Token 仍有效；另覆盖拒绝无平台操作者签发。
+- 测试夹具调试中修正 GoFrame 时间戳单位与异步共享指针比较，最终实际断言续期次数增加且客户绑定键不变，没有降低隔离断言。
+
+## 最小实现
+- AppPlatform/AppTenant、super/readonly、30 秒 TTL 及票据缓存前缀已增加。
+- Identity 三个可选 omitempty 代理审计字段已增加。
+- token.LoginHandoff 调用 issue(SessionActive,false)，代理认证和续期跳过 bindKey；普通 Login/Logout 签名及单端互踢逻辑未改。
+- config.example.yaml 增加 platform/tenant 前缀及 admin.legacyCompat: true 示例。
+
+## Gate DP1-A 实跑结果
+1. `cd server && go test -v ./internal/library/token/... ./internal/consts/... -count=1`
+   PASS：TestLoginHandoffKeepsCustomerSingleLogin、TestLoginHandoffRequiresImpersonator；consts 既有 6 项测试 PASS；两包均 ok，无 t.Skip。
+2. `bash scripts/check-arch.sh`
+   PASS：架构体检 7 条规则，0 ERROR；ARCH-01～07 全 PASS。
+3. `cd server && go build -o /dev/null .`
+   PASS：退出码 0，无错误输出。
+
+## §5.2 安全自查清单
+- [x] 未新增任何第三方 Go / npm 依赖（go.mod/go.sum/package.json 零变更）
+- [x] 未修改任何已发布迁移文件（p1～p21 零变更）与代码生成模板（server/resource/generate/default/** 零变更）
+- [x] internal/library/ 改动严格限定在本 Goal 授权的 2 处（本任务仅 token/token.go；addons 辅助函数留待 DP1-03）
+- [x] 一次性 Handoff 票据未在日志明文打印、具备 30s TTL 与防重放消费，且不踢掉真实客户单端登录态（常量已定义；票据签发/防重放由 DP1-04 实施，本任务已验证代理签发、续期、登出不顶掉客户）
+- [x] 未修改本地私有 server/manifest/config/config.yaml
+- [x] 对应任务 TDD 单测与 Gate 门禁命令全部真实执行并 PASS，无 t.Skip
+- [x] bash scripts/check-arch.sh 返回 0 ERROR

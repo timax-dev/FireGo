@@ -1,0 +1,37 @@
+# DP1-03 Evidence — 2026-12-10
+
+## 前置阅读
+已阅读 admin.go、genrouter/init.go 及全部 genrouter/*.go、addons/module.go 与实际前缀函数 addons/addons.go、home base site/redirect、api/home/base/site.go。
+
+## TDD
+- RED：`go test -v ./internal/router/... -count=1`
+  实现前编译失败：Platform、Tenant、addons.PlaneRouterPrefix 未定义。
+- 新增真实独立 ghttp.Server 测试，启动随机本地回环端口展开 GoFrame 延迟路由；无 DB/外网、无 t.Skip。
+- 调试发现平台先于租户注册及同一 Server 连续未认证请求会让路由探针产生误导性 404。通过最小控制器探针、单面/双面及正反顺序对照定位，固定租户先于平台注册；旧入口每个探针使用独立 Server。最终以路由表 + 真实 ServeHTTP 302 断言验收，没有删除隔离断言。
+
+## 实现
+- 新增 internal/router/dual_plane.go，双面控制器物理隔离。
+- 平台 genrouter 白名单仅 sys.Package/sys.AiCode，其他生成控制器全部进入租户面；原 Register 签名不变。
+- 新增 TenantWorkspace 仅暴露 /tenant/info，租户管理 List/Edit/Delete 等只在平台面。
+- admin.legacyCompat 同时控制旧主路由与生成路由；旧 AdminAuth 未改。
+- addons.PlaneRouterPrefix：platform→/platform，tenant/account→/tenant；原 RouterPrefix 签名不变。
+- hgexample 按 Scope 选择 PlatformAuth/TenantAuth，并在旧入口关闭时停止旧插件 API。
+- /ops→/admin/?plane=platform#/login，/app→/admin/?plane=tenant#/login，/ 仍跳转 /admin/。
+
+## Gate DP1-A 实跑结果
+1. `cd server && go test -v ./internal/router/... -count=1`
+   PASS：TestDualPlaneRouterBoundaries；TestDualPlaneLegacyCompatibility/legacy=true 与 false；TestAddonPlaneRouterPrefix；TestDualPlaneAddonRouteScope；TestDualPlaneEntryRedirects。
+   断言含 /platform/tenant/list 存在，/tenant/tenant/list、/tenant/package/list、/tenant/aiCode/inspect 不存在，/tenant/member/list 与 /tenant/crudDemo/list 存在，/platform/curdDemo/list 不存在；真实 hgexample tenantOrder 仅 /tenant 存在。
+2. `bash scripts/check-arch.sh`
+   PASS：ARCH-01～07，0 ERROR。
+3. `cd server && go build -o /dev/null .`
+   PASS：退出码 0。
+
+## §5.2 安全自查清单
+- [x] 未新增任何第三方 Go / npm 依赖（go.mod/go.sum/package.json 零变更）
+- [x] 未修改任何已发布迁移文件（p1～p21 零变更）与代码生成模板（server/resource/generate/default/** 零变更）
+- [x] internal/library/ 改动严格限定在本 Goal 授权的 2 处（本任务仅 addons/addons.go 增加 PlaneRouterPrefix）
+- [x] 一次性 Handoff 票据未在日志明文打印、具备 30s TTL 与防重放消费，且不踢掉真实客户单端登录态（票据闭环属 DP1-04；本任务未记录票据，既有代理 Token 单端隔离测试保持 PASS）
+- [x] 未修改本地私有 server/manifest/config/config.yaml
+- [x] 对应任务 TDD 单测与 Gate 门禁命令全部真实执行并 PASS，无 t.Skip
+- [x] bash scripts/check-arch.sh 返回 0 ERROR
