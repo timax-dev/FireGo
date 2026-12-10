@@ -1,8 +1,22 @@
 import { defineStore } from 'pinia';
 import { RouteLocationNormalized } from 'vue-router';
 
-// 不需要出现在标签页中的路由
-const whiteList = ['Redirect', 'login'];
+/**
+ * 是否是短暂中转/系统路由，不应该出现在多标签页中。
+ * 刷新会先跳到 /redirect/:path，此时实际 name 是 RedirectSon；
+ * 登录页和错误页同样不应固化为标签。
+ */
+export function isTransientTabsRoute(route: any): boolean {
+  const name = typeof route?.name === 'string' ? route.name : '';
+  const path = typeof route?.path === 'string' ? route.path : '';
+  return (
+    name.startsWith('Redirect') ||
+    name.toLowerCase() === 'login' ||
+    name.startsWith('ErrorPage') ||
+    path === '/redirect' ||
+    path.startsWith('/redirect/')
+  );
+}
 
 export type RouteItem = Partial<RouteLocationNormalized> & {
   fullPath: string;
@@ -33,12 +47,12 @@ export const useTabsViewStore = defineStore({
   getters: {},
   actions: {
     initTabs(routes) {
-      // 初始化标签页
-      this.tabsList = routes;
+      // 初始化标签页，过滤历史遗留的中转路由标签
+      this.tabsList = routes.filter((item) => !isTransientTabsRoute(item));
     },
     addTabs(route): boolean {
-      // 添加标签页
-      if (whiteList.includes(route.name)) return false;
+      // 添加标签页；刷新中转、登录、错误页不进入标签栏
+      if (isTransientTabsRoute(route)) return false;
       const isExists = this.tabsList.some((item) => item.fullPath == route.fullPath);
       if (!isExists) {
         this.tabsList.push(route);

@@ -91,7 +91,7 @@
   import { useRoute, useRouter } from 'vue-router';
   import { storage } from '@/utils/Storage';
   import { TABS_ROUTES } from '@/store/mutation-types';
-  import { useTabsViewStore } from '@/store/modules/tabsView';
+  import { useTabsViewStore, isTransientTabsRoute } from '@/store/modules/tabsView';
   import { useAsyncRouteStore } from '@/store/modules/asyncRoute';
   import { RouteItem } from '@/store/modules/tabsView';
   import { useProjectSetting } from '@/hooks/setting/useProjectSetting';
@@ -321,16 +321,12 @@
 
       // 标签页列表
       const tabsList: any = computed(() => tabsViewStore.tabsList);
-      const whiteList: string[] = [
-        PageEnum.BASE_LOGIN_NAME,
-        PageEnum.REDIRECT_NAME,
-        PageEnum.ERROR_PAGE_NAME,
-      ];
 
       watch(
         () => route.fullPath,
         (to) => {
-          if (whiteList.includes(route.name as string)) return;
+          // 刷新中转（/redirect/...）以及登录/错误页不应成为可关闭标签。
+          if (isTransientTabsRoute(route)) return;
           state.activeKey = to;
           tabsViewStore.addTabs(getSimpleRoute(route));
           updateNavScroll(true);

@@ -218,6 +218,32 @@ func (s *sAdminMenu) getChildrenList(menu *adminin.MenuRouteSummary, treeMap map
 	return
 }
 
+// productHiddenMenuNames 生产环境自动隐藏的开发/示例菜单标识（按子项 name 精准隐藏，
+// 使运维监控与开发工具合并在「系统运维」下时，生产仍保留运维能力且自动收起开发工具）。
+var productHiddenMenuNames = []string{
+	"Develops",
+	"doc",
+	"develop_code",
+	"develop_code_deploy",
+	"develop_ai_code",
+	"apidocs",
+	"generateDemo",
+}
+
+func filterProductMenus(allMenus []*adminin.MenuRouteSummary, isProduct bool) []*adminin.MenuRouteSummary {
+	if !isProduct {
+		return allMenus
+	}
+
+	menus := make([]*adminin.MenuRouteSummary, 0, len(allMenus))
+	for _, menu := range allMenus {
+		if !validate.InSlice(productHiddenMenuNames, menu.Name) {
+			menus = append(menus, menu)
+		}
+	}
+	return menus
+}
+
 // GetMenuList 获取菜单列表
 func (s *sAdminMenu) GetMenuList(ctx context.Context, memberId int64) (res *role.DynamicRes, err error) {
 	var (
@@ -249,17 +275,8 @@ func (s *sAdminMenu) GetMenuList(ctx context.Context, memberId int64) (res *role
 		return
 	}
 
-	// 生产环境下隐藏一些菜单
-	if gmode.IsProduct() {
-		newMenus := make([]*adminin.MenuRouteSummary, 0)
-		devMenus := []string{"Develops", "doc"} // 如果你还有其他需要在生产环境隐藏的菜单，将菜单别名加入即可
-		for _, menu := range allMenus {
-			if !validate.InSlice(devMenus, menu.Name) {
-				newMenus = append(newMenus, menu)
-			}
-		}
-		allMenus = newMenus
-	}
+	// 生产环境按菜单标识精准隐藏开发/示例子项，保留同级的运维能力。
+	allMenus = filterProductMenus(allMenus, gmode.IsProduct())
 
 	for _, v := range allMenus {
 		treeMap[gconv.String(v.Pid)] = append(treeMap[gconv.String(v.Pid)], v)

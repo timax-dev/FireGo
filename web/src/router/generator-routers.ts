@@ -29,7 +29,7 @@ export const routerGenerator = (routerMap, parent?): any[] => {
       meta: {
         ...item.meta,
         label: item.meta.title,
-        icon: constantRouterIcon[item.meta.icon] || null,
+        icon: constantRouterIcon[item.meta.icon] || constantRouterIcon['AppstoreOutlined'] || null,
         permissions: item.meta.permissions || null,
         // 多租户：平台专属页面标记，供路由守卫兜底拦截（真正的越权拦截在后端）
         platformOnly: PLATFORM_ONLY_MENU_NAMES.includes(item.name),

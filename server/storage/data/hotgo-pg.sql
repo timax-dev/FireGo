@@ -745,6 +745,7 @@ COMMENT ON COLUMN hg_pay_refund.updated_at IS '更新时间';
 
 CREATE TABLE IF NOT EXISTS hg_sys_addons_config (
     id BIGSERIAL PRIMARY KEY,
+    tenant_id BIGINT NOT NULL DEFAULT 0,
     addon_name VARCHAR(128) NOT NULL,
     "group" VARCHAR(128) NOT NULL,
     name VARCHAR(100) DEFAULT '',
@@ -762,6 +763,7 @@ CREATE TABLE IF NOT EXISTS hg_sys_addons_config (
 
 COMMENT ON TABLE hg_sys_addons_config IS '系统_插件配置';
 COMMENT ON COLUMN hg_sys_addons_config.id IS '配置ID';
+COMMENT ON COLUMN hg_sys_addons_config.tenant_id IS '租户ID，0为平台默认配置';
 COMMENT ON COLUMN hg_sys_addons_config.addon_name IS '插件名称';
 COMMENT ON COLUMN hg_sys_addons_config.group IS '分组';
 COMMENT ON COLUMN hg_sys_addons_config.name IS '参数名称';
@@ -1774,7 +1776,7 @@ INSERT INTO hg_admin_menu (
        2, 1, '/swagger', 2, 2, 2, 1000,
        '', 1, '2024-04-16 12:44:58', '2022-09-18 21:34:09'),
 
-      (2100, 2120, 2, 'tr_2120 ', '使用文档', '/about', '/about', '', 1, '',
+      (2100, 2120, 2, 'tr_2120 ', '使用文档', 'https://github.com/bufanyun/hotgo/tree/v2.0/docs/guide-zh-CN', 'about', '', 1, '/about/index',
        '', '', 'LAYOUT', 0, '',
        2, 2, '', 2, 2, 2, 1100,
        '', 1, '2024-04-16 12:45:11', '2022-09-18 21:35:17'),
@@ -2909,8 +2911,8 @@ INSERT INTO hg_admin_role_menu (role_id, menu_id) VALUES
 -- 转存表中的数据 `hg_sys_addons_config`
 --
 
-INSERT INTO hg_sys_addons_config (id, addon_name, "group", name, type, key, value, default_value, sort, tip, is_default, status, created_at, updated_at) VALUES
-    (1, 'hgexample', 'basic', '测试参数', 'string', 'basicTest', 'HotGo', 'HotGo', 10, '测试参数，可以按需添加配置自定义参数', 0, 1, '2023-02-14 10:56:01', '2024-07-21 21:54:49');
+INSERT INTO hg_sys_addons_config (id, tenant_id, addon_name, "group", name, type, key, value, default_value, sort, tip, is_default, status, created_at, updated_at) VALUES
+    (1, 0, 'hgexample', 'basic', '测试参数', 'string', 'basicTest', 'HotGo', 'HotGo', 10, '测试参数，可以按需添加配置自定义参数', 0, 1, '2023-02-14 10:56:01', '2024-07-21 21:54:49');
 
 -- --------------------------------------------------------
 
@@ -7006,7 +7008,7 @@ CREATE INDEX ON hg_pay_log (member_id);
 CREATE INDEX ON hg_pay_refund (order_sn);
 
 -- hg_sys_addons_config
-CREATE UNIQUE INDEX ON hg_sys_addons_config (addon_name, key);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sys_addons_config_tenant_addon_group_key ON hg_sys_addons_config (tenant_id, addon_name, "group", key);
 CREATE INDEX ON hg_sys_addons_config (addon_name);
 CREATE INDEX ON hg_sys_addons_config (addon_name, "group");
 
@@ -8103,3 +8105,334 @@ SELECT r.id, m.id FROM hg_admin_role r, hg_admin_menu m
 WHERE r.key = 'super' AND r.tenant_id = 0
   AND m.permissions IN ('/package/menuIds', '/package/updateMenuIds')
   AND NOT EXISTS (SELECT 1 FROM hg_admin_role_menu rm WHERE rm.role_id = r.id AND rm.menu_id = m.id);
+
+-- >>> BEGIN M1 MODULE CENTER SEGMENT
+
+-- ---------- p16_addons_config_tenant_pgsql.sql ----------
+-- =============================================================
+-- p16：模块配置多租户隔离（PostgreSQL）
+-- tenant_id=0 为平台默认；tenant_id>0 为对应租户覆盖。
+-- 可重复执行：加列、旧唯一索引清理与复合唯一索引均有存在性守卫。
+-- =============================================================
+
+ALTER TABLE hg_sys_addons_config
+    ADD COLUMN IF NOT EXISTS tenant_id BIGINT NOT NULL DEFAULT 0;
+
+COMMENT ON COLUMN hg_sys_addons_config.tenant_id IS '租户ID，0为平台默认配置';
+
+-- 历史种子中的无租户唯一索引由 PostgreSQL 自动命名；另一名为早期升级环境兼容。
+DROP INDEX IF EXISTS hg_sys_addons_config_addon_name_key_idx;
+DROP INDEX IF EXISTS uk_sys_addons_config_addon_key;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sys_addons_config_tenant_addon_group_key
+    ON hg_sys_addons_config (tenant_id, addon_name, "group", key);
+
+-- ---------- p17_module_center_menu_pgsql.sql ----------
+-- =============================================================
+-- p17：系统设置 → 模块中心与套餐闭环权限（PostgreSQL）
+-- 可重复执行：菜单、按钮、super 授权均使用 NOT EXISTS 守卫。
+-- 旧插件菜单仅停用，不删除，保留历史授权与审计数据。
+-- =============================================================
+
+INSERT INTO hg_admin_menu (pid, level, tree, title, name, path, component, type, permissions, sort, status, created_at, updated_at)
+SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', '模块中心', 'system_module', 'module', '/system/module/index', 2, '', 52, 1, now(), now()
+FROM hg_admin_menu p
+WHERE p.name = 'System'
+  AND NOT EXISTS (SELECT 1 FROM hg_admin_menu x WHERE x.name = 'system_module');
+
+INSERT INTO hg_admin_menu (pid, level, tree, title, name, permissions, type, sort, status, created_at, updated_at)
+SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', v.title, v.nm, v.perm, 3, v.srt, 1, now(), now()
+FROM hg_admin_menu p
+CROSS JOIN (VALUES
+  ('模块列表', 'system_module_list', '/addons/list', 1),
+  ('模块启停', 'system_module_status', '/addons/status', 2)
+) AS v(title, nm, perm, srt)
+WHERE p.name = 'system_module'
+  AND NOT EXISTS (SELECT 1 FROM hg_admin_menu b WHERE b.permissions = v.perm);
+
+INSERT INTO hg_admin_menu (pid, level, tree, title, name, permissions, type, sort, status, created_at, updated_at)
+SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', v.title, v.nm, v.perm, 3, v.srt, 1, now(), now()
+FROM hg_admin_menu p
+CROSS JOIN (VALUES
+  ('套餐模块分组', 'package_module_groups', '/package/moduleGroups', 9),
+  ('同步套餐至存量租户', 'package_sync_to_tenants', '/package/syncToTenants', 10)
+) AS v(title, nm, perm, srt)
+WHERE p.name = '/package'
+  AND NOT EXISTS (SELECT 1 FROM hg_admin_menu b WHERE b.permissions = v.perm);
+
+INSERT INTO hg_admin_role_menu (role_id, menu_id)
+SELECT r.id, m.id FROM hg_admin_role r, hg_admin_menu m
+WHERE r.key = 'super' AND r.tenant_id = 0
+  AND (m.name = 'system_module' OR m.permissions IN ('/addons/list', '/addons/status', '/package/moduleGroups', '/package/syncToTenants'))
+  AND NOT EXISTS (SELECT 1 FROM hg_admin_role_menu rm WHERE rm.role_id = r.id AND rm.menu_id = m.id);
+
+UPDATE hg_admin_menu SET status = 2, updated_at = now()
+WHERE name IN ('addons', 'develop_addons');
+
+-- >>> END M1 MODULE CENTER SEGMENT
+
+-- ---------- p18_ai_code_menu_pgsql.sql ----------
+-- =============================================================
+-- p18：开发工具 → AI 代码工作台菜单与按钮权限（PostgreSQL）
+-- 可重复执行：页面、按钮、super 授权均使用 NOT EXISTS 守卫。
+-- 页面挂载在 Develops（开发工具）下；该目录在生产环境由 gmode.IsProduct() 自动隐藏。
+-- =============================================================
+
+INSERT INTO hg_admin_menu (pid, level, tree, title, name, path, component, type, permissions, sort, status, created_at, updated_at)
+SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', 'AI 代码', 'develop_ai_code', 'aiCode', '/develop/aiCode/index', 2, '', 15, 1, now(), now()
+FROM hg_admin_menu p
+WHERE p.name = 'Develops'
+  AND NOT EXISTS (SELECT 1 FROM hg_admin_menu x WHERE x.name = 'develop_ai_code');
+
+INSERT INTO hg_admin_menu (pid, level, tree, title, name, permissions, type, sort, status, created_at, updated_at)
+SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', v.title, v.nm, v.perm, 3, v.srt, 1, now(), now()
+FROM hg_admin_menu p
+CROSS JOIN (VALUES
+  ('AI 框架自省', 'develop_ai_code_inspect', '/aiCode/inspect', 1),
+  ('AI 架构体检', 'develop_ai_code_doctor', '/aiCode/doctor', 2)
+) AS v(title, nm, perm, srt)
+WHERE p.name = 'develop_ai_code'
+  AND NOT EXISTS (SELECT 1 FROM hg_admin_menu b WHERE b.permissions = v.perm);
+
+INSERT INTO hg_admin_role_menu (role_id, menu_id)
+SELECT r.id, m.id FROM hg_admin_role r, hg_admin_menu m
+WHERE r.key = 'super' AND r.tenant_id = 0
+  AND (m.name = 'develop_ai_code' OR m.permissions IN ('/aiCode/inspect', '/aiCode/doctor'))
+  AND NOT EXISTS (SELECT 1 FROM hg_admin_role_menu rm WHERE rm.role_id = r.id AND rm.menu_id = m.id);
+
+-- ---------- p19_menu_ia_reorg_pgsql.sql ----------
+-- =============================================================
+-- p19：后台菜单信息架构收敛与「关于」安全清除（PostgreSQL）
+-- 目标：4 个可见一级目录；about/about_index 物理删除；asset 独立隐藏；
+--       generateDemo 归入系统运维；全表递归重算 tree/level。
+-- 可重复执行：按 name 定位并覆盖目标状态，关联清理与 super 授权均幂等。
+-- =============================================================
+
+-- Step A：安全物理删除「关于」及其角色/套餐授权。
+DELETE FROM hg_admin_role_menu
+WHERE menu_id IN (SELECT id FROM hg_admin_menu WHERE name IN ('about', 'about_index'));
+
+DELETE FROM hg_sys_package_menu
+WHERE menu_id IN (SELECT id FROM hg_admin_menu WHERE name IN ('about', 'about_index'));
+
+DELETE FROM hg_admin_menu WHERE name IN ('about', 'about_index');
+
+-- Step B：4 个保留可见顶级目录。
+UPDATE hg_admin_menu
+SET pid = 0, sort = 10, status = 1, updated_at = now()
+WHERE name = 'Dashboard';
+
+UPDATE hg_admin_menu
+SET pid = 0, title = '组织权限', sort = 20, status = 1, updated_at = now()
+WHERE name = 'Org';
+
+UPDATE hg_admin_menu
+SET pid = 0, title = '系统设置', sort = 30, status = 1, updated_at = now()
+WHERE name = 'System';
+
+UPDATE hg_admin_menu
+SET pid = 0, title = '系统运维', redirect = '/monitor/online', sort = 40, status = 1, updated_at = now()
+WHERE name = 'Monitors';
+
+-- Step C：资金管理升级为独立一级菜单，默认停用隐藏。
+UPDATE hg_admin_menu
+SET pid = 0,
+    level = 1,
+    tree = '',
+    component = 'LAYOUT',
+    path = '/asset',
+    redirect = '/asset/creditsLogIndex',
+    icon = 'WalletOutlined',
+    sort = 90,
+    status = 2,
+    updated_at = now()
+WHERE name = 'asset';
+
+-- Step D：组织权限。
+UPDATE hg_admin_menu AS m
+SET pid = p.id, sort = v.sort, status = 1, updated_at = now()
+FROM hg_admin_menu AS p
+JOIN (VALUES
+    ('system_tenant', 10),
+    ('/package', 20),
+    ('system_module', 30),
+    ('user', 40),
+    ('org_dept', 50),
+    ('org_post', 60),
+    ('permission_role', 70),
+    ('permission_menu', 80)
+) AS v(name, sort) ON TRUE
+WHERE m.name = v.name AND p.name = 'Org';
+
+-- Step D：系统设置。
+UPDATE hg_admin_menu AS m
+SET pid = p.id, sort = v.sort, status = 1, updated_at = now()
+FROM hg_admin_menu AS p
+JOIN (VALUES
+    ('system_config', 10),
+    ('system_dict', 20),
+    ('apply_notice', 30),
+    ('apply_attachment', 40),
+    ('apply_provinces', 50),
+    ('Logs', 60),
+    ('home', 999)
+) AS v(name, sort) ON TRUE
+WHERE m.name = v.name AND p.name = 'System';
+
+UPDATE hg_admin_menu
+SET redirect = '/system/log/log', updated_at = now()
+WHERE name = 'Logs';
+
+UPDATE hg_admin_menu
+SET hidden = 1, status = 1, updated_at = now()
+WHERE name = 'home';
+
+-- Step D：系统运维；开发子项由 menu.go 在生产环境按 name 精准过滤。
+UPDATE hg_admin_menu AS m
+SET pid = p.id, sort = v.sort, status = 1, updated_at = now()
+FROM hg_admin_menu AS p
+JOIN (VALUES
+    ('monitor_online', 10),
+    ('monitor_serve_monitor', 20),
+    ('monitor_netconn', 30),
+    ('system_cron', 40),
+    ('system_blacklist', 50),
+    ('develop_code', 60),
+    ('develop_code_deploy', 65),
+    ('develop_ai_code', 70),
+    ('apidocs', 80),
+    ('generateDemo', 90)
+) AS v(name, sort) ON TRUE
+WHERE m.name = v.name AND p.name = 'Monitors';
+
+UPDATE hg_admin_menu
+SET hidden = 1, updated_at = now()
+WHERE name = 'develop_code_deploy';
+
+-- Step E：全表递归重算 level/tree（含停用目录、按钮与 asset 子树）。
+WITH RECURSIVE menu_tree AS (
+    SELECT id, pid, 1 AS level, ''::text AS tree
+    FROM hg_admin_menu
+    WHERE pid = 0
+
+    UNION ALL
+
+    SELECT c.id, c.pid, p.level + 1, p.tree || 'tr_' || p.id || ' '
+    FROM hg_admin_menu AS c
+    JOIN menu_tree AS p ON c.pid = p.id
+)
+UPDATE hg_admin_menu AS m
+SET level = mt.level, tree = mt.tree
+FROM menu_tree AS mt
+WHERE mt.id = m.id;
+
+-- Step F：旧空壳顶级目录仅停用，不删除。
+UPDATE hg_admin_menu
+SET status = 2, updated_at = now()
+WHERE name IN ('Permission', 'Applys', 'Develops', 'doc');
+
+-- Step G：平台 super 角色始终关联 4 个保留顶级目录。
+INSERT INTO hg_admin_role_menu (role_id, menu_id)
+SELECT r.id, m.id
+FROM hg_admin_role AS r, hg_admin_menu AS m
+WHERE r.key = 'super'
+  AND r.tenant_id = 0
+  AND m.name IN ('Dashboard', 'Org', 'System', 'Monitors')
+  AND NOT EXISTS (
+      SELECT 1 FROM hg_admin_role_menu AS rm
+      WHERE rm.role_id = r.id AND rm.menu_id = m.id
+  );
+
+-- ---------- p20_menu_ia_root_layout_pgsql.sql ----------
+-- =============================================================
+-- p20：修复菜单 IA 升级后顶级目录组件与默认跳转（PostgreSQL）
+-- 背景：历史嵌套迁移会把 Org/Monitors 的 component 改为 ParentLayout；
+--       p19 将其恢复为顶级目录后必须同步恢复 LAYOUT，否则页面失去整站布局。
+-- 幂等：按 name 覆盖目标值，可重复执行。
+-- =============================================================
+
+UPDATE hg_admin_menu
+SET component = 'LAYOUT', sort = 10, status = 1, updated_at = now()
+WHERE name = 'Dashboard' AND pid = 0;
+
+UPDATE hg_admin_menu
+SET component = 'LAYOUT', redirect = '/org/user', sort = 20, status = 1, updated_at = now()
+WHERE name = 'Org' AND pid = 0;
+
+UPDATE hg_admin_menu
+SET component = 'LAYOUT', sort = 30, status = 1, updated_at = now()
+WHERE name = 'System' AND pid = 0;
+
+UPDATE hg_admin_menu
+SET component = 'LAYOUT', redirect = '/monitor/online', sort = 40, status = 1, updated_at = now()
+WHERE name = 'Monitors' AND pid = 0;
+
+-- ---------- p21_menu_icons_pgsql.sql ----------
+-- =============================================================
+-- p21：补齐后台导航菜单 icon（PostgreSQL）
+-- 范围：type=1 目录 + type=2 菜单（type=3 按钮不参与侧边栏渲染）
+-- 幂等：只填充空 icon；未登记的新菜单统一使用 AppstoreOutlined 兜底。
+-- =============================================================
+
+UPDATE hg_admin_menu
+SET icon = CASE name
+    WHEN 'system_config' THEN 'SettingOutlined'
+    WHEN 'monitor_online' THEN 'TeamOutlined'
+    WHEN 'hgexample' THEN 'AppstoreOutlined'
+    WHEN 'creditsLogIndex' THEN 'AccountBookOutlined'
+    WHEN 'system_tenant' THEN 'TeamOutlined'
+    WHEN 'dashboard_console' THEN 'DashboardOutlined'
+    WHEN 'system_dict' THEN 'BookOutlined'
+    WHEN 'monitor_serve_monitor' THEN 'DashboardOutlined'
+    WHEN 'asset_recharge' THEN 'WalletOutlined'
+    WHEN '/package' THEN 'GiftOutlined'
+    WHEN 'apply_notice' THEN 'NotificationOutlined'
+    WHEN 'asset_cash' THEN 'MoneyCollectOutlined'
+    WHEN 'monitor_netconn' THEN 'ApiOutlined'
+    WHEN 'system_module' THEN 'AppstoreAddOutlined'
+    WHEN 'dashboard_workplace' THEN 'DesktopOutlined'
+    WHEN 'user' THEN 'UserOutlined'
+    WHEN 'system_cron' THEN 'ClockCircleOutlined'
+    WHEN 'apply_attachment' THEN 'PaperClipOutlined'
+    WHEN 'org_dept' THEN 'ApartmentOutlined'
+    WHEN 'system_blacklist' THEN 'StopOutlined'
+    WHEN 'apply_provinces' THEN 'EnvironmentOutlined'
+    WHEN 'org_post' THEN 'IdcardOutlined'
+    WHEN 'Logs' THEN 'FileTextOutlined'
+    WHEN 'develop_code' THEN 'CodeOutlined'
+    WHEN 'develop_code_deploy' THEN 'SettingOutlined'
+    WHEN 'permission_role' THEN 'SafetyCertificateOutlined'
+    WHEN 'develop_ai_code' THEN 'RobotOutlined'
+    WHEN 'permission_menu' THEN 'MenuOutlined'
+    WHEN 'apidocs' THEN 'ApiOutlined'
+    WHEN 'generateDemo' THEN 'ExperimentOutlined'
+    WHEN 'hgexample_portal' THEN 'HomeOutlined'
+    WHEN 'hgexample_config' THEN 'SettingOutlined'
+    WHEN 'home_account' THEN 'UserOutlined'
+    WHEN 'log' THEN 'FileSearchOutlined'
+    WHEN 'hgexample_table_index' THEN 'TableOutlined'
+    WHEN 'curdDemo' THEN 'TableOutlined'
+    WHEN 'table_view' THEN 'EyeOutlined'
+    WHEN 'log_view' THEN 'EyeOutlined'
+    WHEN '/addons/hgexample/table/tree' THEN 'ApartmentOutlined'
+    WHEN 'login_log' THEN 'LoginOutlined'
+    WHEN 'home_message' THEN 'MessageOutlined'
+    WHEN 'develop_addons' THEN 'AppstoreAddOutlined'
+    WHEN 'monitor_serve_log' THEN 'BugOutlined'
+    WHEN 'sms_log' THEN 'MessageOutlined'
+    WHEN 'normalTreeDemo' THEN 'ApartmentOutlined'
+    WHEN 'tenantOrder' THEN 'TeamOutlined'
+    WHEN 'optionTreeDemo' THEN 'BranchesOutlined'
+    WHEN 'hgexample_comp' THEN 'BuildOutlined'
+    WHEN 'testCategory' THEN 'TagsOutlined'
+    WHEN 'https://github.com/bufanyun/hotgo/tree/v2.0/docs/guide-zh-CN' THEN 'ReadOutlined'
+    ELSE icon
+END,
+updated_at = now()
+WHERE type IN (1, 2)
+  AND coalesce(icon, '') = '';
+
+UPDATE hg_admin_menu
+SET icon = 'AppstoreOutlined', updated_at = now()
+WHERE type IN (1, 2)
+  AND coalesce(icon, '') = '';

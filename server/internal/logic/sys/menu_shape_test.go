@@ -43,7 +43,6 @@ import (
 //
 // 只登记确属有意分组的节点；登记即意味着「这层聚合在 UI 上是有意义的」。
 var menuShapeAllowedSingleChild = map[string]string{
-	"关于":   "单页应用，目录+页面用于承载 keep_alive 与面包屑",
 	"插件应用": "跨插件聚合入口，各插件页面并列其下",
 }
 
@@ -78,6 +77,17 @@ func TestMenuShapeInvariants(t *testing.T) {
 	for _, m := range menus {
 		byId[m.Id] = m
 		children[m.Pid] = append(children[m.Pid], m)
+	}
+	// UPG-IA1 保留的旧空壳目录仅供审计，不再进入动态路由；可见形状断言排除停用子树。
+	var effectivelyEnabled func(m *entity.AdminMenu) bool
+	effectivelyEnabled = func(m *entity.AdminMenu) bool {
+		if m == nil || m.Status != consts.StatusEnabled {
+			return false
+		}
+		if m.Pid == 0 {
+			return true
+		}
+		return effectivelyEnabled(byId[m.Pid])
 	}
 	// 页面级子节点：type 1(目录)/2(菜单)，按钮 type=3 不算
 	pageChildren := func(id int64) []*entity.AdminMenu {
@@ -117,10 +127,10 @@ func TestMenuShapeInvariants(t *testing.T) {
 	}
 	check("M02 菜单(type=2)不含页面级子节点", len(m02) == 0, fmt.Sprintf("违规 %d 个 %v", len(m02), m02))
 
-	// ---------------- M03 目录不得只有一个页面子节点 ----------------
+	// ---------------- M03 可见目录不得只有一个页面子节点 ----------------
 	var m03 []string
 	for _, m := range menus {
-		if m.Type != 1 {
+		if m.Type != 1 || !effectivelyEnabled(m) {
 			continue
 		}
 		kids := pageChildren(m.Id)
@@ -132,7 +142,7 @@ func TestMenuShapeInvariants(t *testing.T) {
 		}
 		m03 = append(m03, fmt.Sprintf("id=%d %s → 唯一子页 %s", m.Id, m.Title, kids[0].Title))
 	}
-	check("M03 目录不得只有一个页面子节点(多余嵌套)", len(m03) == 0, fmt.Sprintf("违规 %d 个 %v", len(m03), m03))
+	check("M03 可见目录不得只有一个页面子节点(多余嵌套)", len(m03) == 0, fmt.Sprintf("违规 %d 个 %v", len(m03), m03))
 
 	// ---------------- M04 标题无生成器拼写错误 ----------------
 	var m04 []string
@@ -143,6 +153,19 @@ func TestMenuShapeInvariants(t *testing.T) {
 	}
 	check("M04 菜单标题无 CUDR 拼写残留", len(m04) == 0, fmt.Sprintf("违规 %d 个 %v", len(m04), m04))
 
-	_ = consts.StatusEnabled
+	// ---------------- M05 可见非根目录不得使用整站 LAYOUT 组件 ----------------
+	// 二级及以下的可见目录若仍用 component='LAYOUT'，会在 System 的 Layout 内再渲染一层
+	// 整站布局（侧边栏/头部/内容区），表现为页面套娃或打不开；应使用 ParentLayout 透传。
+	var m05 []string
+	for _, m := range menus {
+		if m.Type != 1 || m.Pid == 0 || !effectivelyEnabled(m) {
+			continue
+		}
+		if m.Component == "LAYOUT" {
+			m05 = append(m05, fmt.Sprintf("id=%d %s", m.Id, m.Title))
+		}
+	}
+	check("M05 可见非根目录不得使用整站 LAYOUT 组件", len(m05) == 0, fmt.Sprintf("违规 %d 个 %v", len(m05), m05))
+
 	t.Logf("菜单结构不变量：PASS=%d FAIL=%d", pass, fail)
 }
