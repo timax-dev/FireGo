@@ -36,7 +36,7 @@ func (s *sHook) accessLog(r *ghttp.Request) {
 		// ...
 	})
 
-	simple.SafeGo(ctx, func(ctx context.Context) {
+	simple.SafeGoDetached(ctx, func(ctx context.Context) {
 		if err := service.SysLog().AutoLog(ctx); err != nil {
 			g.Log().Infof(ctx, "hook accessLog err:%+v", err)
 		}

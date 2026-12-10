@@ -38,7 +38,7 @@ func (c *cMonitor) UserOffline(ctx context.Context, req *monitor.UserOfflineReq)
 		return
 	}
 
-	simple.SafeGo(ctx, func(ctx context.Context) {
+	simple.SafeGoDetached(ctx, func(ctx context.Context) {
 		websocket.SendSuccess(client, "kick")
 		websocket.Close(client)
 	})

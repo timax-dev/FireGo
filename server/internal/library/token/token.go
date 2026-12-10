@@ -255,7 +255,7 @@ func ParseLoginUser(r *ghttp.Request) (user *model.Identity, err error) {
 		}
 	}
 
-	simple.SafeGo(ctx, func(ctx context.Context) {
+	simple.SafeGoDetached(ctx, func(ctx context.Context) {
 		refreshToken()
 	})
 

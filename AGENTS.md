@@ -6,12 +6,16 @@
 
 ---
 
-## 0. 运行基线
+## 0. 运行基线与黄金样板定位
 
 - 后端 Go（module `hotgo`）+ GoFrame v2；前端 Vue 3 + Vite + TypeScript + Naive UI + Pinia
 - PostgreSQL 为验收库（`bash scripts/test-tenant.sh --fresh`），MySQL 迁移脚本同步维护
 - 本地开发：`bash scripts/dev.sh`（前后端双热更新）；打包：`bash scripts/start.sh`
 - **禁止新增第三方 Go / npm 依赖**（需框架级设计与 Goal 授权）
+- FireGo 是**AI 时代黄金样板仓**：薄底座，不做重型 SDK/事件总线/多仓热插拔。只守 3 条结果护栏：
+  ① 数据与迁移命名空间边界；② 多租户、登录前去指纹、日志脱敏、CORS 与 Context 取消；③ 本规范 + Skills + 自动门禁。
+- 外部仓库采用 **Absorb & Adapt**：将其视作可执行需求说明书，由 AI 吸收领域模型/算法并按本规范原生重写，
+  不机械搬入依赖与重型适配层；跨项目底座升级采用**原子 commit + AI 定向合入 + 门禁验真**。
 
 ## 1. 技术栈
 
@@ -114,8 +118,8 @@ func init() { LoginRequiredRouter = append(LoginRequiredRouter, sys.XxxModule) }
 
 ## 5. 插件（Addon）核心规范
 
-- 定位：独立、临时、工具型功能优先插件化；插件间**完全隔离**，**禁止 import 另一个插件的包**
-  （`ARCH-02`），跨插件协作只能经主模块 service。
+- 定位：按业务域聚合目录、便于整块删除与菜单售卖，不追求跨项目零耦合热插拔；插件间**完全隔离**，
+  **禁止 import 另一个插件的包**（`ARCH-02`），跨插件协作只能经主模块 service。
 - 入口 `main.go` 注册 `addons.Skeleton`，**必须显式声明合法 `Scope`**（`platform`/`tenant`/`account`，
   `ARCH-05`）与 `MenuRoot`（对应 `hg_admin_menu.name`，供套餐按模块授权）。
 - 路由前缀一律 `addons.RouterPrefix(ctx, consts.AppAdmin, global.GetSkeleton().Name)` 生成，
@@ -170,8 +174,10 @@ Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用
   更新后主动失效。
 - **日志**：必须传 `ctx`；Info 记关键流程、Warning 记已降级异常、Panic 仅启动致命缺失；
   **禁止**裸打印调试信息。
-- **迁移**：双端 `p<N>_*_{pgsql,mysql}.sql` 成对（`ARCH-07`），**严禁修改已发布迁移**，
-  统一追加到 `hotgo-pg.sql` 末尾；细节见 `.agents/skills/firego-db-migration/SKILL.md`。
+- **迁移与业务数据边界**：底座 `p<N>_*_{pgsql,mysql}.sql` 与业务 `biz_<domain>_<NNN>_*_{pgsql,mysql}.sql`
+  均须双端成对（`ARCH-07`）；`p<N>` 按数值序先执行，`biz_*` 自动排在其后且不与底座撞号。
+  业务表用 `hg_<domain>_*`；**严禁修改已发布迁移**，种子统一追加 `hotgo-pg.sql` 末尾；
+  细节见 `.agents/skills/firego-db-migration/SKILL.md`。
 - **基础库**：**禁止未经框架级设计与 Goal 授权修改 `internal/library/`**；获授权的最小扩展
   必须保持向后兼容并补齐回归测试。
 

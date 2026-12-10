@@ -269,14 +269,19 @@ queue.Push(consts.QueueMyTopic, data)
 queue.SendDelayMsg(consts.QueueMyTopic, data, 10) // redis: 秒；rocketmq: 延迟级别
 ```
 
-## 10. 集成外部 GitHub 仓库 SOP
+## 10. 集成外部 GitHub 仓库：Absorb & Adapt
+
+把外部仓库当作**可执行需求说明书**，由 AI 吸收核心领域模型、算法与交互意图，再按 FireGo 规范重写为原生干净代码；
+不机械搬运路由/ORM，不引入冗余依赖、重型适配层或插件 SDK。
 
 1. `inspect --json` 读取模块/迁移/字典基线，确认命名与归属域。
-2. 阅读外部仓库，把可复用的纯逻辑（算法、SDK 封装、数据结构）落到插件内部包，**不要**把外部工程的路由/ORM 直接搬入。
-3. `gen addon` 生成骨架 → 实现 `router/api.go`（前台接口）或 `router/admin.go`。
-4. 需要持久化时新建表（见 `firego-db-migration`）并 `gen crud --addon <name>`。
-5. 外部依赖尽量收敛在 `logic/`；**禁止新增第三方 Go/npm 依赖**（需设计文档与 Goal 授权）。
-6. 平台型能力（对外集成控制台等）发布前在 `consts.PlatformOnlyModules` 登记。
+2. `gen addon` 生成骨架 → 在 `api/controller/service/logic/model/router` 分层实现，而不是复制外部工程结构。
+3. 持久化表命名 `hg_<domain>_*`，迁移命名 `biz_<domain>_<NNN>_*_{pgsql,mysql}.sql`，见 `firego-db-migration`；
+   业务 `biz_*` 自动排在全部底座 `p<N>` 后，禁止占用底座编号。
+4. 外部依赖尽量消除；**禁止新增第三方 Go/npm 依赖**（需设计文档与 Goal 授权）。
+5. 平台型能力发布前在 `consts.PlatformOnlyModules` 登记。
+6. 跨项目同步底座升级：采用**原子 commit + `docs/framework-upgrade/` 变更说明 + AI 定向合入 + 门禁验真**，
+   不依赖机械零冲突 merge、独立多仓 SDK 或事件总线。
 7. 门禁：`go run main.go doctor --json` → `bash scripts/check-arch.sh` → `bash scripts/test-tenant.sh --fresh`。
 
 ## 11. 新增插件检查清单

@@ -62,6 +62,11 @@ server:
   maxHeaderBytes: "100KB"                     # 请求头大小限制，请求头包括客户端提交的Cookie数据，默认设置为100KB
   clientMaxBodySize: "200MB"                  # 客户端提交的Body大小限制，同时也影响文件上传大小，默认设置为200MB
   serverAgent: "HG HTTP Server"               # 服务端Agent信息。默认为"HG HTTP Server"；product 模式下代码强制置空（避免响应头暴露框架指纹）
+  cors:
+    # 跨域 Origin 白名单（完整 scheme://host[:port]，配置与请求末尾 / 会被忽略，不支持 * 通配）。
+    # 非生产模式空白名单默认放行以兼容本地 8001 -> 8000；生产模式空白名单 fail-closed，不反射任意 Origin。
+    # 生产示例：allowedOrigins: [ "https://admin.example.com" ]
+    allowedOrigins: []
   # PProf配置
   pprofEnabled: false                         # 是否开启PProf性能调试特性。默认为false；product 模式下代码强制关闭（协程栈会泄露依赖模块与精确版本号）
   pprofPattern: "/pprof"                      # 开启PProf时有效，表示PProf特性的页面访问路径，对当前Server绑定的所有域名有效。

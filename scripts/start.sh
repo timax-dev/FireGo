@@ -179,7 +179,7 @@ func main() {
 	fmt.Println("packed ok")
 }
 GOEOF
-  ( cd "$SERVER" && go run ./internal/tmpgenpack resource/public internal/packed/packed.go >/dev/null )
+  ( cd "$SERVER" && go run ./internal/tmpgenpack resource/public,resource/template internal/packed/packed.go >/dev/null )
   rm -rf "$TMPGEN"
   echo "    打包完成"
 else

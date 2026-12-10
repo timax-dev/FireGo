@@ -81,7 +81,7 @@ func (s *sHook) lastAdminActive(r *ghttp.Request) {
 	}
 
 	if allow(member.Id) {
-		simple.SafeGo(ctx, func(ctx context.Context) {
+		simple.SafeGoDetached(ctx, func(ctx context.Context) {
 			// 仅更新「当前登录者本人」的最后活跃时间，member.Id 来自上下文身份，
 			// 不接受客户端传入，故不涉及跨租户；这里保持直连避免每请求多一次钩子开销。
 			_, err := dao.AdminMember.Ctx(ctx).

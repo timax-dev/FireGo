@@ -19,7 +19,7 @@ type send struct{}
 
 // SendToTag 发送标签消息
 func (c *send) SendToTag(ctx context.Context, req *base.SendToTagReq) (res *base.SendToTagRes, err error) {
-	simple.SafeGo(ctx, func(ctx context.Context) {
+	simple.SafeGoDetached(ctx, func(ctx context.Context) {
 		websocket.SendToTag(req.Tag, &websocket.WResponse{
 			Event: req.Response.Event,
 			Data:  req.Response,

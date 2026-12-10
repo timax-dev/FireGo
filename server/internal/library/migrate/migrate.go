@@ -18,7 +18,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -176,7 +178,33 @@ func Dialect(ctx context.Context) (string, error) {
 	}
 }
 
-// scan 收集指定方言的脚本，按文件名升序（p1_ -> p2_ -> p3_ -> p4_）。
+var coreMigrationNameRe = regexp.MustCompile(`^p([0-9]+)_`)
+
+func compareMigrationName(a, b string) bool {
+	aNumber, aCore := migrationNumber(a)
+	bNumber, bCore := migrationNumber(b)
+	if aCore != bCore {
+		return aCore
+	}
+	if aCore && aNumber != bNumber {
+		return aNumber < bNumber
+	}
+	return a < b
+}
+
+func migrationNumber(name string) (int64, bool) {
+	match := coreMigrationNameRe.FindStringSubmatch(name)
+	if len(match) != 2 {
+		return 0, false
+	}
+	number, err := strconv.ParseInt(match[1], 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return number, true
+}
+
+// scan 收集指定方言的脚本：底座 p<N> 按数值序优先，业务 biz_* 在后按文件名执行。
 func scan(dir, dialect string) ([]file, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -200,7 +228,7 @@ func scan(dir, dialect string) ([]file, error) {
 			checksum: gmd5.MustEncryptString(string(content)),
 		})
 	}
-	sort.Slice(files, func(i, j int) bool { return files[i].name < files[j].name })
+	sort.Slice(files, func(i, j int) bool { return compareMigrationName(files[i].name, files[j].name) })
 	return files, nil
 }
 

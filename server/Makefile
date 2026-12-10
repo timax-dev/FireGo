@@ -1,7 +1,7 @@
 ROOT_DIR    = $(shell pwd)
 NAMESPACE   = "default"
-DEPLOY_NAME = "template-single"
-DOCKER_NAME = "template-single"
+DEPLOY_NAME = "firego"
+DOCKER_NAME = "firego"
 ADMIN_RESOURCE_PATH = "/resource/public/admin/"
 
 # 一键编译。编译web前端，并将编译后的包移动到服务端对应静态资源路径下，最后编译服务端
@@ -55,9 +55,6 @@ clear:
 lint:
 	golangci-lint run
 
-.PHONY: killmain
-killmain:
-	@kill -9 $(ps -ef|grep main|grep -v grep|awk '{print $2}')
 
 # Install/Update to the latest CLI tool.
 .PHONY: cli
@@ -87,13 +84,6 @@ dao: cli.install
 service: cli.install
 	@gf gen service
 
-# Build image, deploy image and yaml to current kubectl environment and make port forward to local machine.
-.PHONY: start
-start:
-	@set -e; \
-	make image; \
-	make deploy; \
-	make port;
 
 # Build docker image and commit to the repository.
 # example: make image tag=v0.0.1

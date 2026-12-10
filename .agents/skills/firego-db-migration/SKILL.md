@@ -1,6 +1,6 @@
 ---
 name: firego-db-migration
-description: FireGo PostgreSQL + MySQL 双端幂等迁移与种子同步规范（p<N> 编号、禁改已发布迁移、建表字段约定、类型映射、共享表登记与 test-tenant --fresh 验证）
+description: FireGo PostgreSQL + MySQL 双端幂等迁移与种子同步规范（底座 p<N>、业务 biz_<domain>_<NNN> 分轨、禁改已发布迁移、建表字段与 test-tenant --fresh 验证）
 ---
 
 # FireGo 双端迁移与建表约定
@@ -17,7 +17,15 @@ description: FireGo PostgreSQL + MySQL 双端幂等迁移与种子同步规范�
 - 合并到种子：同步追加到 `server/storage/data/hotgo-pg.sql` 末尾（保持与迁移文件一致）
 - 迁移在服务启动时按方言自动执行，已应用记录于 `hg_sys_migration`（文件名 + checksum）
 
-## 2. 取下一个编号
+## 1.1 底座与业务项目命名空间分轨
+
+- **底座升级**：只用 `p<N>_<topic>_{pgsql,mysql}.sql`，按 `N` 数值序执行；已发布脚本绝不编辑。
+- **业务项目**：业务表使用 `hg_<domain>_*`，迁移使用 `biz_<domain>_<NNN>_<topic>_{pgsql,mysql}.sql`。
+  `biz_*` 自动排在全部 `p<N>` 后按文件名执行，独立编号不与底座升级撞车。
+- 两类脚本去除 `_pgsql.sql` / `_mysql.sql` 后的基名必须一致且成对，`ARCH-07` 同时守卫。
+- 业务迁移仍需幂等并同步追加至 `hotgo-pg.sql` 末尾；不得为了“接入底座”把业务脚本改编号为 `p<N>`。
+
+## 2. 取下一个底座编号
 
 ```bash
 cd server && go run main.go inspect --json | jq '.migrations'

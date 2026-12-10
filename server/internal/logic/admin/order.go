@@ -198,7 +198,7 @@ func (s *sAdminOrder) PayNotify(ctx context.Context, in *payin.NotifyCallFuncInp
 		Data:  in.Pay,
 	}
 
-	simple.SafeGo(ctx, func(ctx context.Context) {
+	simple.SafeGoDetached(ctx, func(ctx context.Context) {
 		websocket.SendToUser(in.Pay.MemberId, response)
 	})
 	return

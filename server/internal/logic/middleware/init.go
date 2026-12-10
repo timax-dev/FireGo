@@ -6,6 +6,7 @@
 package middleware
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"github.com/gogf/gf/v2/encoding/gjson"
@@ -16,6 +17,7 @@ import (
 	"github.com/gogf/gf/v2/net/gtrace"
 	"github.com/gogf/gf/v2/os/gctx"
 	"github.com/gogf/gf/v2/text/gstr"
+	"github.com/gogf/gf/v2/util/gmode"
 	"go.opentelemetry.io/otel/attribute"
 	"hotgo/internal/consts"
 	"hotgo/internal/library/addons"
@@ -26,6 +28,7 @@ import (
 	"hotgo/internal/service"
 	"hotgo/utility/simple"
 	"hotgo/utility/validate"
+	"io"
 	"net/http"
 	"strings"
 )
@@ -60,22 +63,10 @@ func (s *sMiddleware) Ctx(r *ghttp.Request) {
 	// 国际化
 	r.SetCtx(gi18n.WithLanguage(r.Context(), simple.GetHeaderLocale(r.Context())))
 
-	// 链路追踪
-	if g.Cfg().MustGet(r.Context(), "jaeger.switch").Bool() {
-		ctx, span := gtrace.NewSpan(r.Context(), "middleware.ctx")
-		span.SetAttributes(attribute.KeyValue{
-			Key:   "traceID",
-			Value: attribute.StringValue(gctx.CtxId(ctx)),
-		})
-		span.End()
-		r.SetCtx(ctx)
-	}
-
 	data := make(g.Map)
-	if _, ok := s.NotRecordRequest[r.URL.Path]; ok {
-		data["request.body"] = gjson.New(nil)
-	} else {
-		data["request.body"] = gjson.New(r.GetBodyString())
+	data["request.body"] = gjson.New(nil)
+	if shouldCaptureRequestBody(r.Method, r.URL.Path, r.ContentLength, s.NotRecordRequest) {
+		data["request.body"] = readCaptureRequestBody(r)
 	}
 
 	contexts.Init(r, &model.Context{
@@ -87,8 +78,38 @@ func (s *sMiddleware) Ctx(r *ghttp.Request) {
 		r.Cookie.SetSessionId(gctx.CtxId(r.Context()))
 	}
 
-	r.SetCtx(r.GetNeverDoneCtx())
+	// 主请求保留取消信号；仅需要脱离生命周期的异步任务显式使用 SafeGoDetached。
 	r.Middleware.Next()
+}
+
+const maxCaptureBodyBytes = 64 * 1024
+
+func shouldCaptureRequestBody(method, path string, contentLength int64, notRecord map[string]any) bool {
+	switch strings.ToUpper(method) {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	}
+	if _, ok := notRecord[path]; ok {
+		return false
+	}
+	return contentLength != 0 && contentLength <= maxCaptureBodyBytes
+}
+
+func readCaptureRequestBody(r *ghttp.Request) *gjson.Json {
+	if r == nil || r.Request == nil || r.Request.Body == nil {
+		return gjson.New(nil)
+	}
+	original := r.Request.Body
+	body, err := io.ReadAll(io.LimitReader(original, maxCaptureBodyBytes+1))
+	// 无论是否采集都恢复请求体，避免访问日志破坏正常业务参数解析。
+	r.Request.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(body), original), original}
+	if err != nil || len(body) == 0 || len(body) > maxCaptureBodyBytes {
+		return gjson.New(nil)
+	}
+	return gjson.New(body)
 }
 
 func getModule(path string) (module string) {
@@ -107,7 +128,15 @@ func getModule(path string) (module string) {
 
 // CORS allows Cross-origin resource sharing.
 func (s *sMiddleware) CORS(r *ghttp.Request) {
-	r.Response.CORSDefault()
+	opts, allow := resolveCORSOptions(
+		gmode.IsProduct(),
+		g.Cfg().MustGet(r.Context(), "server.cors.allowedOrigins").Strings(),
+		r.Header.Get("Origin"),
+	)
+	if allow {
+		opts.AllowHeaders = mergeCORSAllowHeaders(opts.AllowHeaders, r.Header.Get("Access-Control-Request-Headers"))
+		r.Response.CORS(opts)
+	}
 	r.Middleware.Next()
 }
 

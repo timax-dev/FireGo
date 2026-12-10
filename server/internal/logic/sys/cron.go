@@ -100,7 +100,7 @@ func (s *sSysCron) Edit(ctx context.Context, in *sysin.CronEditInp) (err error) 
 		if err = hgorm.AssertAffected(n, "定时任务不存在或已被删除"); err != nil {
 			return
 		}
-		simple.SafeGo(ctx, func(ctx context.Context) {
+		simple.SafeGoDetached(ctx, func(ctx context.Context) {
 			_ = cron.RefreshStatus(&in.SysCron)
 		})
 		return
@@ -113,7 +113,7 @@ func (s *sSysCron) Edit(ctx context.Context, in *sysin.CronEditInp) (err error) 
 	}
 
 	if in.SysCron.Status == consts.StatusEnabled {
-		simple.SafeGo(ctx, func(ctx context.Context) {
+		simple.SafeGoDetached(ctx, func(ctx context.Context) {
 			_ = cron.Start(&in.SysCron)
 		})
 	}
@@ -159,7 +159,7 @@ func (s *sSysCron) Status(ctx context.Context, in *sysin.CronStatusInp) (err err
 	}
 
 	models.Status = in.Status
-	simple.SafeGo(ctx, func(ctx context.Context) {
+	simple.SafeGoDetached(ctx, func(ctx context.Context) {
 		_ = cron.RefreshStatus(models)
 	})
 	return

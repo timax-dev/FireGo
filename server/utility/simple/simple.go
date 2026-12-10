@@ -12,6 +12,7 @@ import (
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/os/gctx"
 	"github.com/gogf/gf/v2/os/gfile"
 	"github.com/gogf/gf/v2/os/glog"
 	"hotgo/internal/consts"
@@ -118,6 +119,11 @@ func SafeGo(ctx context.Context, f func(ctx context.Context), lv ...int) {
 		}
 		Logf(level, ctx, "SafeGo exec failed:%+v", err)
 	})
+}
+
+// SafeGoDetached 为异步任务保留上下文值，但不继承 HTTP 请求的取消与超时信号。
+func SafeGoDetached(ctx context.Context, f func(ctx context.Context), lv ...int) {
+	SafeGo(gctx.NeverDone(ctx), f, lv...)
 }
 
 func Logf(level int, ctx context.Context, format string, v ...interface{}) {

@@ -137,7 +137,7 @@ func (s *sAdminNotice) Edit(ctx context.Context, in *adminin.NoticeEditInp) (err
 		Event: "notice",
 		Data:  in,
 	}
-	simple.SafeGo(ctx, func(ctx context.Context) {
+	simple.SafeGoDetached(ctx, func(ctx context.Context) {
 		// 隔离要求（实测曾泄漏）：公告/通知必须按「发布者租户」投递。
 		// 原实现用 SendToAll 广播给全部在线连接，导致租户 A 发的公告
 		// 连标题带内容直接推给了租户 B 的所有用户。

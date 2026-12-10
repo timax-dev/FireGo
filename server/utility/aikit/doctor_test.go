@@ -406,6 +406,35 @@ func TestArch07MigrationPair(t *testing.T) {
 	}
 }
 
+func TestArch07BusinessMigrationPair(t *testing.T) {
+	repo := newTempRepo(t)
+	migrateDir := filepath.Join(repo, "server", MigrationDir)
+	writeFile(t, filepath.Join(migrateDir, "p1_base_pgsql.sql"), "-- base\n")
+	writeFile(t, filepath.Join(migrateDir, "p1_base_mysql.sql"), "-- base\n")
+	writeFile(t, filepath.Join(migrateDir, "biz_crm_001_init_pgsql.sql"), "-- crm\n")
+	writeFile(t, filepath.Join(migrateDir, "biz_crm_001_init_mysql.sql"), "-- crm\n")
+	writeFile(t, filepath.Join(migrateDir, "biz_kb_001_init_pgsql.sql"), "-- kb\n")
+	writeFile(t, filepath.Join(migrateDir, "biz_crm_002_only_mysql.sql"), "-- missing pgsql\n")
+
+	report := mustRunDoctor(t, repo)
+	issues := issuesOf(report, ArchRuleMigrationPair)
+	if len(issues) != 2 {
+		t.Fatalf("biz_* 应同时发现缺 pgsql/mysql，实际 %d: %+v", len(issues), issues)
+	}
+	for _, issue := range issues {
+		if !strings.Contains(issue.Message, "biz_") || !strings.Contains(issue.FixHint, "biz_") {
+			t.Errorf("biz_* 问题与修复提示应包含业务命名: %+v", issue)
+		}
+	}
+
+	writeFile(t, filepath.Join(migrateDir, "biz_kb_001_init_mysql.sql"), "-- kb\n")
+	writeFile(t, filepath.Join(migrateDir, "biz_crm_002_only_pgsql.sql"), "-- pair\n")
+	report = mustRunDoctor(t, repo)
+	if got := issuesOf(report, ArchRuleMigrationPair); len(got) != 0 {
+		t.Fatalf("biz_* 双端补齐后应通过，仍有: %+v", got)
+	}
+}
+
 // TestDoctorReportShape 校验报告结构与全绿判定。
 func TestDoctorReportShape(t *testing.T) {
 	repo := newTempRepo(t)

@@ -59,7 +59,7 @@ var doctorRules = []doctorRule{
 	{ArchRuleModuleEnabledGuard, "模块运行期熔断", "插件 crons/queues 的 Execute/Handle 必须调用 IsModuleEnabled/RequireModuleEnabled"},
 	{ArchRuleAddonScopeDeclared, "归属域显式声明", "插件 main.go 注册 Skeleton 必须显式声明合法 Scope"},
 	{ArchRuleFrontendConvention, "前端 HTTP/UI 规范", "web/src/views 与 web/src/api 禁止裸 axios/element-plus/ant-design-vue"},
-	{ArchRuleMigrationPair, "双端迁移成对", "storage/data/migrate 下 p<N> 的 pgsql 与 mysql 脚本必须成对存在"},
+	{ArchRuleMigrationPair, "双端迁移成对", "storage/data/migrate 下 p<N> 与 biz_* 的 pgsql 与 mysql 脚本必须按基名成对存在"},
 }
 
 // RunDoctor 执行 7 条确定性架构规则。
@@ -639,6 +639,20 @@ func scanForbiddenImports(path string) ([]DoctorIssue, error) {
 	return issues, nil
 }
 
+var businessMigrationPairRe = regexp.MustCompile(`^(biz_[a-z][a-z0-9]*_\d{3}_.+)_(pgsql|mysql)\.sql$`)
+
+func migrationPairName(name string) (base, dialect string, ok bool) {
+	if _, dialect, ok := parseMigrationName(name); ok {
+		base = strings.TrimSuffix(strings.TrimSuffix(name, ".sql"), "_"+dialect)
+		return base, dialect, true
+	}
+	match := businessMigrationPairRe.FindStringSubmatch(name)
+	if len(match) != 3 {
+		return "", "", false
+	}
+	return match[1], match[2], true
+}
+
 // ARCH-07：双端迁移脚本必须成对存在。
 func checkMigrationPair(serverRoot, _ string) ([]DoctorIssue, error) {
 	var issues []DoctorIssue
@@ -656,41 +670,41 @@ func checkMigrationPair(serverRoot, _ string) ([]DoctorIssue, error) {
 		pgsql string
 		mysql string
 	}
-	pairs := make(map[int]*pair)
+	pairs := make(map[string]*pair)
 	for _, entry := range entries {
 		if entry.IsDir() || strings.HasSuffix(entry.Name(), ".disabled") {
 			continue
 		}
-		number, dialect, ok := parseMigrationName(entry.Name())
+		base, dialect, ok := migrationPairName(entry.Name())
 		if !ok {
 			continue
 		}
-		if pairs[number] == nil {
-			pairs[number] = &pair{}
+		if pairs[base] == nil {
+			pairs[base] = &pair{}
 		}
 		if dialect == "pgsql" {
-			pairs[number].pgsql = entry.Name()
+			pairs[base].pgsql = entry.Name()
 		} else {
-			pairs[number].mysql = entry.Name()
+			pairs[base].mysql = entry.Name()
 		}
 	}
 
-	numbers := make([]int, 0, len(pairs))
-	for n := range pairs {
-		numbers = append(numbers, n)
+	bases := make([]string, 0, len(pairs))
+	for base := range pairs {
+		bases = append(bases, base)
 	}
-	sort.Ints(numbers)
+	sort.Strings(bases)
 
-	for _, n := range numbers {
-		p := pairs[n]
+	for _, base := range bases {
+		p := pairs[base]
 		if p.pgsql == "" {
 			issues = append(issues, DoctorIssue{
 				RuleID:   ArchRuleMigrationPair,
 				Severity: SeverityError,
 				File:     relFile(repoBase, filepath.Join(dir, p.mysql)),
 				Line:     1,
-				Message:  fmt.Sprintf("迁移 p%d 缺少 pgsql 脚本（仅有 %s）", n, p.mysql),
-				FixHint:  "补充同名 p<N>_*_pgsql.sql；PostgreSQL 为验收库必须维护",
+				Message:  fmt.Sprintf("迁移 %s 缺少 pgsql 脚本（仅有 %s）", base, p.mysql),
+				FixHint:  "补充同名 p<N> 或 biz_<domain>_<NNN>_*_pgsql.sql；PostgreSQL 为验收库必须维护",
 			})
 		}
 		if p.mysql == "" {
@@ -699,8 +713,8 @@ func checkMigrationPair(serverRoot, _ string) ([]DoctorIssue, error) {
 				Severity: SeverityError,
 				File:     relFile(repoBase, filepath.Join(dir, p.pgsql)),
 				Line:     1,
-				Message:  fmt.Sprintf("迁移 p%d 缺少 mysql 脚本（仅有 %s）", n, p.pgsql),
-				FixHint:  "补充同名 p<N>_*_mysql.sql，保持 MySQL 迁移同步维护",
+				Message:  fmt.Sprintf("迁移 %s 缺少 mysql 脚本（仅有 %s）", base, p.pgsql),
+				FixHint:  "补充同名 p<N> 或 biz_<domain>_<NNN>_*_mysql.sql，保持 MySQL 迁移同步维护",
 			})
 		}
 	}

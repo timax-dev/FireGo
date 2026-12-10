@@ -24,6 +24,8 @@ import (
 	"hotgo/utility/excel"
 	"hotgo/utility/simple"
 	"hotgo/utility/validate"
+	"net/http"
+	"strings"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/encoding/gjson"
@@ -158,6 +160,65 @@ func (s *sSysLog) AutoLog(ctx context.Context) error {
 	})
 }
 
+var sensitiveLogHeaders = map[string]struct{}{
+	"authorization":       {},
+	"proxy-authorization": {},
+	"cookie":              {},
+	"set-cookie":          {},
+	"x-token":             {},
+	"x-api-key":           {},
+}
+
+func sanitizeLogHeaders(headers http.Header) *gjson.Json {
+	copied := headers.Clone()
+	for key := range copied {
+		if _, ok := sensitiveLogHeaders[strings.ToLower(key)]; ok {
+			copied[key] = []string{"******"}
+		}
+	}
+	return gjson.New(copied)
+}
+
+var sensitiveLogFields = []string{"password", "passwd", "pass", "secret", "token", "privatekey", "private_key"}
+
+func sanitizeLogPostData(postData *gjson.Json) *gjson.Json {
+	if postData == nil || postData.IsNil() || len(postData.Map()) == 0 {
+		return gjson.New(consts.NilJsonToString)
+	}
+	return gjson.New(sanitizeLogValue(postData.Interface()))
+}
+
+func sanitizeLogValue(value any) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		result := make(map[string]any, len(typed))
+		for key, item := range typed {
+			lowerKey := strings.ToLower(key)
+			sensitive := false
+			for _, word := range sensitiveLogFields {
+				if strings.Contains(lowerKey, word) {
+					sensitive = true
+					break
+				}
+			}
+			if sensitive {
+				result[key] = "******"
+			} else {
+				result[key] = sanitizeLogValue(item)
+			}
+		}
+		return result
+	case []any:
+		result := make([]any, len(typed))
+		for i, item := range typed {
+			result[i] = sanitizeLogValue(item)
+		}
+		return result
+	default:
+		return value
+	}
+}
+
 // AnalysisLog 解析日志数据
 func (s *sSysLog) AnalysisLog(ctx context.Context) entity.SysLog {
 	var (
@@ -196,14 +257,12 @@ func (s *sSysLog) AnalysisLog(ctx context.Context) entity.SysLog {
 		timestamp = gtime.Timestamp()
 	}
 
-	// 请求头
-	if reqHeadersBytes, _ := gjson.New(request.Header).MarshalJSON(); len(reqHeadersBytes) > 0 {
-		headerData = gjson.New(reqHeadersBytes)
-	}
+	// 请求头使用无副作用副本，避免活跃令牌与 Cookie 落库。
+	headerData = sanitizeLogHeaders(request.Header)
 
 	// post参数
 	if body, ok := mctx.Data["request.body"].(*gjson.Json); ok {
-		postData = body
+		postData = gjson.New(body.Interface())
 	}
 
 	// post表单
@@ -214,16 +273,7 @@ func (s *sSysLog) AnalysisLog(ctx context.Context) entity.SysLog {
 		}
 	}
 
-	if postData.IsNil() || len(postData.Map()) == 0 {
-		postData = gjson.New(consts.NilJsonToString)
-	} else {
-		// 隐藏明文显示的密码
-		for k := range postData.Map() {
-			if gstr.ContainsI(k, "password") {
-				postData.MustSet(k, "******")
-			}
-		}
-	}
+	postData = sanitizeLogPostData(postData)
 
 	// 当前登录用户
 	if user != nil {
