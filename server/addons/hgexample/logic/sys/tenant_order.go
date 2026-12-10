@@ -54,20 +54,7 @@ func (s *sSysTenantOrder) List(ctx context.Context, in *sysin.TenantOrderListInp
 		mod = mod.Where(dao.AddonHgexampleTenantOrder.Columns().Id, in.Id)
 	}
 
-	// 查询租户ID
-	if in.TenantId > 0 {
-		mod = mod.Where(dao.AddonHgexampleTenantOrder.Columns().TenantId, in.TenantId)
-	}
-
-	// 查询商户ID
-	if in.MerchantId > 0 {
-		mod = mod.Where(dao.AddonHgexampleTenantOrder.Columns().MerchantId, in.MerchantId)
-	}
-
-	// 查询用户ID
-	if in.UserId > 0 {
-		mod = mod.Where(dao.AddonHgexampleTenantOrder.Columns().UserId, in.UserId)
-	}
+	// 归属隔离由 handler.Model 自动保障，不接受客户端指定租户、商户或用户过滤条件。
 
 	// 查询关联订单号
 	if in.OrderSn != "" {

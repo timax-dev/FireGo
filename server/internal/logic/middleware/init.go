@@ -130,32 +130,35 @@ func (s *sMiddleware) DemoLimit(r *ghttp.Request) {
 	r.Middleware.Next()
 }
 
-// Addon 插件中间件
+// Addon 模块中间件：识别编译注册模块并执行运行期熔断。
 func (s *sMiddleware) Addon(r *ghttp.Request) {
 	var ctx = r.Context()
-
-	if contexts.Get(ctx).Module == "" {
-		g.Log().Warning(ctx, "application module is not initialized.")
+	customCtx := contexts.Get(ctx)
+	if customCtx == nil || customCtx.Module == "" {
+		response.JsonExit(r, gcode.CodeSecurityReason.Code(), "应用模块未初始化")
 		return
 	}
 
 	// 替换掉应用模块前缀
-	path := gstr.Replace(r.URL.Path, "/"+contexts.Get(ctx).Module+"/", "", 1)
+	path := gstr.Replace(r.URL.Path, "/"+customCtx.Module+"/", "", 1)
 	ss := gstr.Explode("/", path)
-	if len(ss) == 0 {
-		g.Log().Warning(ctx, "addon was not recognized.")
+	if len(ss) == 0 || ss[0] == "" {
+		response.JsonExit(r, gcode.CodeSecurityReason.Code(), "模块未识别")
 		return
 	}
 
-	module := addons.GetModule(ss[0])
-	if module == nil {
-		g.Log().Warningf(ctx, "addon module = nil, name:%v", ss[0])
+	module, ok := addons.TryGetModule(ss[0])
+	if !ok || module == nil {
+		response.JsonExit(r, gcode.CodeSecurityReason.Code(), "模块「"+ss[0]+"」未注册")
 		return
 	}
-
 	sk := module.GetSkeleton()
 	if sk == nil {
-		g.Log().Warningf(ctx, "addon skeleton = nil, name:%v", ss[0])
+		response.JsonExit(r, gcode.CodeSecurityReason.Code(), "模块「"+ss[0]+"」骨架未初始化")
+		return
+	}
+	if err := addons.RequireModuleEnabled(ctx, sk.Name); err != nil {
+		response.JsonExit(r, gcode.CodeNotSupported.Code(), err.Error())
 		return
 	}
 

@@ -92,7 +92,7 @@ func TestFreshInstallPg(t *testing.T) {
 
 	cols := countOf(t, ctx, "SELECT count(DISTINCT table_name) FROM information_schema.columns "+
 		"WHERE column_name='tenant_id' AND table_schema='public'")
-	report(t, "F04", "仅种子即含 29 张租户归属表", cols == 29, "表数="+itoa(cols))
+	report(t, "F04", "仅种子即含 30 张租户归属表", cols == 30, "表数="+itoa(cols))
 
 	report(t, "F05", "租户管理菜单与开通/续期按钮齐全",
 		countOf(t, ctx, "SELECT count(*) FROM hg_admin_menu WHERE name='system_tenant'") == 1 &&

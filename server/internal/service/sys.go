@@ -20,11 +20,19 @@ import (
 )
 
 type (
+	ISysAiCode interface {
+		// Inspect 框架实时自省（纯只读，平台专属）
+		Inspect(ctx context.Context) (res *sysin.AiCodeInspectModel, err error)
+		// Doctor 架构体检（纯只读，平台专属）
+		Doctor(ctx context.Context) (res *sysin.AiCodeDoctorModel, err error)
+	}
 	ISysAddons interface {
 		// List 获取列表
 		List(ctx context.Context, in *sysin.AddonsListInp) (list []*sysin.AddonsListModel, totalCount int, err error)
 		// Build 提交生成
 		Build(ctx context.Context, in *sysin.AddonsBuildInp) (err error)
+		// Status 更新模块运行状态
+		Status(ctx context.Context, in *sysin.AddonsStatusInp) (err error)
 		// Install 安装模块
 		Install(ctx context.Context, in *sysin.AddonsInstallInp) (err error)
 		// Upgrade 更新模块
@@ -375,6 +383,10 @@ type (
 		//     若允许存进套餐，会让管理员误以为已授权（实际被静默过滤）。这里直接拒绝并指名。
 		//   - 全量覆盖语义：先删后插，避免「取消勾选」不生效。
 		UpdateMenuIds(ctx context.Context, in *sysin.PackageMenuUpdateInp) (err error)
+		// ModuleGroups 获取非平台域模块菜单分组
+		ModuleGroups(ctx context.Context) (list []*sysin.PackageModuleGroup, err error)
+		// SyncToTenants 安全增量同步套餐菜单至存量租户根角色
+		SyncToTenants(ctx context.Context, in *sysin.PackageSyncTenantsInp) (res *sysin.PackageSyncTenantsModel, err error)
 	}
 	ISysProvinces interface {
 		// Tree 关系树选项列表
@@ -415,6 +427,8 @@ type (
 		Status(ctx context.Context, in *sysin.ServeLicenseStatusInp) (err error)
 		// AssignRouter 分配服务许可证路由
 		AssignRouter(ctx context.Context, in *sysin.ServeLicenseAssignRouterInp) (err error)
+		// GetByAppId 按应用ID与分组获取服务许可证（供监控等内部模块复用）
+		GetByAppId(ctx context.Context, appId, group string) (res *entity.SysServeLicense, err error)
 	}
 	ISysServeLog interface {
 		// Model 服务日志Orm模型
@@ -545,6 +559,7 @@ type (
 )
 
 var (
+	localSysAiCode         ISysAiCode
 	localSysAddons         ISysAddons
 	localSysAddonsConfig   ISysAddonsConfig
 	localSysAttachment     ISysAttachment
@@ -569,6 +584,17 @@ var (
 	localSysTenant         ISysTenant
 	localSysTestCategory   ISysTestCategory
 )
+
+func SysAiCode() ISysAiCode {
+	if localSysAiCode == nil {
+		panic("implement not found for interface ISysAiCode, forgot register?")
+	}
+	return localSysAiCode
+}
+
+func RegisterSysAiCode(i ISysAiCode) {
+	localSysAiCode = i
+}
 
 func SysAddons() ISysAddons {
 	if localSysAddons == nil {
@@ -657,10 +683,6 @@ func SysCurdDemo() ISysCurdDemo {
 func RegisterSysCurdDemo(i ISysCurdDemo) {
 	localSysCurdDemo = i
 }
-
-
-
-
 
 func SysDictData() ISysDictData {
 	if localSysDictData == nil {

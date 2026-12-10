@@ -7,18 +7,24 @@ package sys
 
 import (
 	"context"
-	"hotgo/internal/consts"
-	"hotgo/internal/dao"
-	"hotgo/internal/model/entity"
-	"hotgo/internal/model/input/sysin"
-	"hotgo/internal/service"
-	"hotgo/utility/simple"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gtime"
 	"github.com/gogf/gf/v2/text/gstr"
+
+	"hotgo/internal/consts"
+	"hotgo/internal/dao"
+	"hotgo/internal/global"
+	"hotgo/internal/library/addons"
+	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/hgorm"
+	"hotgo/internal/library/hgorm/handler"
+	"hotgo/internal/model/entity"
+	"hotgo/internal/model/input/sysin"
+	"hotgo/internal/service"
+	"hotgo/utility/simple"
 )
 
 var AddonsMaskDemoField []string
@@ -33,47 +39,90 @@ func init() {
 	service.RegisterSysAddonsConfig(NewSysAddonsConfig())
 }
 
-// GetConfigByGroup 获取指定分组的配置
+func (s *sSysAddonsConfig) validateGroup(addonName, group string) error {
+	if addonName == "" {
+		return gerror.New("模块名称不能为空")
+	}
+	if group == "" {
+		return gerror.New("分组不能为空")
+	}
+	return nil
+}
+
+// requireModuleConfigScope 未注册与平台域模块均按平台专属配置处理，默认拒绝租户访问。
+func (s *sSysAddonsConfig) requireModuleConfigScope(ctx context.Context, addonName string) (string, error) {
+	module, ok := addons.TryGetModule(addonName)
+	if !ok || module.GetSkeleton().Scope == consts.ModuleScopePlatform {
+		if err := hgorm.RequirePlatformIdentity(ctx, "模块配置"); err != nil {
+			return "", err
+		}
+		return consts.ModuleScopePlatform, nil
+	}
+	return module.GetSkeleton().Scope, nil
+}
+
+func (s *sSysAddonsConfig) effectiveTenantId(ctx context.Context) (int64, error) {
+	if contexts.GetUser(ctx) == nil {
+		return 0, gerror.New("当前身份缺少租户信息，无法访问模块配置")
+	}
+	if contexts.IsCompanyDept(ctx) {
+		return contexts.GetViewTenantId(ctx), nil
+	}
+	tenantId := contexts.GetTenantId(ctx)
+	if tenantId <= 0 {
+		return 0, gerror.New("当前身份缺少租户信息，无法访问模块配置")
+	}
+	return tenantId, nil
+}
+
+func (s *sSysAddonsConfig) configModel(ctx context.Context) *gdb.Model {
+	return handler.Model(dao.SysAddonsConfig.Ctx(ctx), &handler.Option{FilterAuth: false, SkipFilterTenant: true})
+}
+
+// GetConfigByGroup 返回平台默认与当前有效租户覆盖合并后的配置。
 func (s *sSysAddonsConfig) GetConfigByGroup(ctx context.Context, in *sysin.GetAddonsConfigInp) (res *sysin.GetAddonsConfigModel, err error) {
-	if in.AddonName == "" {
-		err = gerror.New("插件名称不能为空")
-		return
+	if err = s.validateGroup(in.AddonName, in.Group); err != nil {
+		return nil, err
 	}
-
-	if in.Group == "" {
-		err = gerror.New("分组不能为空")
-		return
+	if _, err = s.requireModuleConfigScope(ctx, in.AddonName); err != nil {
+		return nil, err
 	}
-
-	var (
-		mod    = dao.SysAddonsConfig.Ctx(ctx)
-		models []*entity.SysAddonsConfig
-		cols   = dao.SysAddonsConfig.Columns()
-	)
-
-	if err = mod.Fields(cols.Key, cols.Value, cols.Type).
-		Where(cols.AddonName, in.AddonName).
-		Where(cols.Group, in.Group).
-		Scan(&models); err != nil {
+	tenantId, err := s.effectiveTenantId(ctx)
+	if err != nil {
 		return nil, err
 	}
 
-	if len(models) > 0 {
-		res = new(sysin.GetAddonsConfigModel)
-		res.List = make(g.Map, len(models))
-		for _, v := range models {
-			val, err := s.ConversionType(ctx, v)
-			if err != nil {
-				return nil, err
-			}
-			res.List[v.Key] = val
-			if simple.IsDemo(ctx) && gstr.InArray(AddonsMaskDemoField, v.Key) {
-				res.List[v.Key] = consts.DemoTips
-				res.List[v.Key] = consts.DemoTips
-			}
+	cols := dao.SysAddonsConfig.Columns()
+	query := s.configModel(ctx).Where(cols.AddonName, in.AddonName).Where(cols.Group, in.Group)
+	if tenantId == 0 {
+		query = query.Where(cols.TenantId, 0)
+	} else {
+		query = query.WhereIn(cols.TenantId, []int64{0, tenantId}).OrderAsc(cols.TenantId)
+	}
+	var models []*entity.SysAddonsConfig
+	if err = query.Scan(&models); err != nil {
+		return nil, gerror.Wrap(err, "读取模块配置失败")
+	}
+
+	merged := make(map[string]*entity.SysAddonsConfig, len(models))
+	for _, row := range models {
+		if previous, ok := merged[row.Key]; !ok || previous.TenantId == 0 {
+			merged[row.Key] = row
 		}
 	}
-	return
+	res = new(sysin.GetAddonsConfigModel)
+	res.List = make(g.Map, len(merged))
+	for key, row := range merged {
+		value, conversionErr := s.ConversionType(ctx, row)
+		if conversionErr != nil {
+			return nil, conversionErr
+		}
+		res.List[key] = value
+		if simple.IsDemo(ctx) && gstr.InArray(AddonsMaskDemoField, key) {
+			res.List[key] = consts.DemoTips
+		}
+	}
+	return res, nil
 }
 
 // ConversionType 转换类型
@@ -85,60 +134,97 @@ func (s *sSysAddonsConfig) ConversionType(ctx context.Context, models *entity.Sy
 	return consts.ConvType(models.Value, models.Type), nil
 }
 
-// UpdateConfigByGroup 更新指定分组的配置
+// UpdateConfigByGroup 平台写默认行；租户仅从默认模板克隆并更新自己的覆盖行。
 func (s *sSysAddonsConfig) UpdateConfigByGroup(ctx context.Context, in *sysin.UpdateAddonsConfigInp) (err error) {
-	if in.AddonName == "" {
-		err = gerror.New("插件名称不能为空")
-		return
+	if err = s.validateGroup(in.AddonName, in.Group); err != nil {
+		return err
+	}
+	if contexts.IsImpersonating(ctx) || contexts.GetViewTenantId(ctx) > 0 {
+		return gerror.New("只读代管状态下不能修改模块配置")
+	}
+	if _, err = s.requireModuleConfigScope(ctx, in.AddonName); err != nil {
+		return err
+	}
+	targetTenantId, err := s.effectiveTenantId(ctx)
+	if err != nil {
+		return err
+	}
+	// 平台非代管写操作永远落 tenant_id=0；effectiveTenantId 在非平台缺失时已 fail-closed。
+	if contexts.IsCompanyDept(ctx) {
+		targetTenantId = 0
 	}
 
-	if in.Group == "" {
-		err = gerror.New("分组不能为空")
-		return
+	cols := dao.SysAddonsConfig.Columns()
+	var defaultRows []*entity.SysAddonsConfig
+	if err = s.configModel(ctx).
+		Where(cols.AddonName, in.AddonName).Where(cols.Group, in.Group).Where(cols.TenantId, 0).
+		Scan(&defaultRows); err != nil {
+		return gerror.Wrap(err, "读取平台默认模块配置失败")
+	}
+	defaults := make(map[string]*entity.SysAddonsConfig, len(defaultRows))
+	for _, row := range defaultRows {
+		defaults[row.Key] = row
+	}
+	for key := range in.List {
+		if defaults[key] == nil {
+			return gerror.Newf("配置项[%s]在平台默认配置中不存在，无法写入", key)
+		}
 	}
 
-	var (
-		mod    = dao.SysAddonsConfig.Ctx(ctx)
-		models []*entity.SysAddonsConfig
-	)
-
-	if err = mod.
-		Where("addon_name", in.AddonName).
-		Where("group", in.Group).
-		Scan(&models); err != nil {
-		return
-	}
-
-	err = dao.SysAddonsConfig.Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
-		for k, v := range in.List {
-			row := s.getConfigByKey(k, models)
-			// 新增
-			if row == nil {
-				return gerror.Newf("暂不支持从前台添加变量，请先在数据库表[%v]中配置变量：%v", dao.SysAddonsConfig.Table(), k)
+	err = dao.SysAddonsConfig.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		owned := make(map[string]*entity.SysAddonsConfig)
+		if targetTenantId > 0 {
+			var ownedRows []*entity.SysAddonsConfig
+			if queryErr := s.configModel(ctx).
+				Where(cols.AddonName, in.AddonName).Where(cols.Group, in.Group).Where(cols.TenantId, targetTenantId).
+				Scan(&ownedRows); queryErr != nil {
+				return gerror.Wrap(queryErr, "读取租户模块配置覆盖失败")
 			}
-
-			// 更新
-			// row.Id 来自上文查出的配置行，行应存在；0 行属并发删除，错误已 wrap 返回。
-			if _, err = dao.SysAddonsConfig.Ctx(ctx).Where("id", row.Id).Data(g.Map{"value": v, "updated_at": gtime.Now()}).Update(); err != nil {
-				err = gerror.Wrap(err, consts.ErrorORM)
-				return
+			for _, row := range ownedRows {
+				owned[row.Key] = row
 			}
 		}
 
-		return
-	})
-	return
-}
+		for key, value := range in.List {
+			template := defaults[key]
+			row := template
+			if targetTenantId > 0 && owned[key] != nil {
+				row = owned[key]
+			}
+			if targetTenantId == 0 || owned[key] != nil {
+				result, updateErr := s.configModel(ctx).Where(cols.Id, row.Id).Where(cols.TenantId, targetTenantId).
+					Data(g.Map{cols.Value: value, cols.UpdatedAt: gtime.Now()}).Update()
+				if updateErr != nil {
+					return gerror.Wrap(updateErr, consts.ErrorORM)
+				}
+				if affectedErr := hgorm.AssertAffected(result, "模块配置不存在或已被删除"); affectedErr != nil {
+					return affectedErr
+				}
+				continue
+			}
 
-func (s *sSysAddonsConfig) getConfigByKey(key string, models []*entity.SysAddonsConfig) *entity.SysAddonsConfig {
-	if len(models) == 0 {
+			if _, insertErr := s.configModel(ctx).Data(g.Map{
+				cols.TenantId:     targetTenantId,
+				cols.AddonName:    template.AddonName,
+				cols.Group:        template.Group,
+				cols.Name:         template.Name,
+				cols.Type:         template.Type,
+				cols.Key:          template.Key,
+				cols.Value:        value,
+				cols.DefaultValue: template.DefaultValue,
+				cols.Sort:         template.Sort,
+				cols.Tip:          template.Tip,
+				cols.IsDefault:    template.IsDefault,
+				cols.Status:       template.Status,
+			}).Insert(); insertErr != nil {
+				return gerror.Wrap(insertErr, "创建租户模块配置覆盖失败")
+			}
+		}
 		return nil
+	})
+	if err != nil {
+		return err
 	}
-
-	for _, v := range models {
-		if key == v.Key {
-			return v
-		}
-	}
+	global.PublishClusterSync(ctx, consts.ClusterSyncSysconfig, nil)
 	return nil
 }

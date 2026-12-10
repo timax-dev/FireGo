@@ -60,9 +60,10 @@ var PlatformOnlyModules = []PlatformOnlyModule{
 	{PermissionPrefix: "/cronGroup/", Reason: "定时任务分组平台级调度元数据"},
 	{PermissionPrefix: "/blacklist/", Reason: "IP/访问黑名单平台级安全配置"},
 	{PermissionPrefix: "/genCodes/", Reason: "代码生成配置平台开发工具数据"},
-	{PermissionPrefix: "/addons/", Reason: "插件安装状态平台级"},
+	{PermissionPrefix: "/addons/", MenuNames: []string{"system_module", "develop_addons"}, Reason: "模块运行状态平台级"},
 	{PermissionPrefix: "/serveLicense/", Reason: "服务许可证平台级"},
-	{PermissionPrefix: "/package/", Reason: "套餐档案平台级主数据"},
+	{PermissionPrefix: "/package/", MenuNames: []string{"/package"}, Reason: "套餐档案平台级主数据"},
+	{PermissionPrefix: "/aiCode/", MenuNames: []string{"develop_ai_code"}, Reason: "AI 代码工作台暴露框架元数据与架构体检，仅限平台开发使用"},
 }
 
 // PlatformOnlyPermissionPrefixes 平台专属权限前缀（租户角色不得获得）。

@@ -113,3 +113,28 @@ func (c *cPackage) UpdateMenuIds(ctx context.Context, req *packageapi.UpdateMenu
 	res = new(packageapi.UpdateMenuIdsRes)
 	return
 }
+
+// ModuleGroups 获取套餐模块菜单分组
+func (c *cPackage) ModuleGroups(ctx context.Context, req *packageapi.ModuleGroupsReq) (res *packageapi.ModuleGroupsRes, err error) {
+	list, err := service.SysPackage().ModuleGroups(ctx)
+	if err != nil {
+		return
+	}
+	if list == nil {
+		list = []*sysin.PackageModuleGroup{}
+	}
+	res = new(packageapi.ModuleGroupsRes)
+	res.List = list
+	return
+}
+
+// SyncToTenants 同步套餐菜单至存量租户
+func (c *cPackage) SyncToTenants(ctx context.Context, req *packageapi.SyncToTenantsReq) (res *packageapi.SyncToTenantsRes, err error) {
+	data, err := service.SysPackage().SyncToTenants(ctx, &req.PackageSyncTenantsInp)
+	if err != nil {
+		return
+	}
+	res = new(packageapi.SyncToTenantsRes)
+	res.PackageSyncTenantsModel = data
+	return
+}

@@ -17,6 +17,7 @@ import (
 	"hotgo/internal/dao"
 	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
+	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/form"
 	"hotgo/internal/model/input/sysin"
 	"hotgo/internal/service"
@@ -214,4 +215,19 @@ func (s *sSysServeLicense) AssignRouter(ctx context.Context, in *sysin.ServeLice
 		return
 	}
 	return hgorm.AssertAffected(n, "服务许可证不存在或已被删除")
+}
+
+// GetByAppId 按应用ID与分组获取服务许可证。
+//
+// 供监控等仅需只读查询的内部模块复用，避免 controller 直接操作 dao（ARCH-03）。
+func (s *sSysServeLicense) GetByAppId(ctx context.Context, appId, group string) (res *entity.SysServeLicense, err error) {
+	cols := dao.SysServeLicense.Columns()
+	err = s.Model(ctx).
+		Where(cols.Appid, appId).
+		Where(cols.Group, group).
+		Scan(&res)
+	if err != nil {
+		err = gerror.Wrap(err, "获取服务许可证失败")
+	}
+	return
 }

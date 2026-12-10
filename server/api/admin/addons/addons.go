@@ -31,6 +31,15 @@ type BuildReq struct {
 type BuildRes struct {
 }
 
+// StatusReq 更新模块运行状态
+type StatusReq struct {
+	g.Meta `path:"/addons/status" method:"post" tags:"模块中心" summary:"更新模块运行状态"`
+	sysin.AddonsStatusInp
+}
+
+type StatusRes struct {
+}
+
 // InstallReq 安装模块
 type InstallReq struct {
 	g.Meta `path:"/addons/install" method:"post" tags:"插件管理" summary:"安装模块"`

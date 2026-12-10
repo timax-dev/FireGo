@@ -82,13 +82,10 @@ type TenantOrderViewModel struct {
 // TenantOrderListInp 获取多租户功能演示列表
 type TenantOrderListInp struct {
 	form.PageReq
-	Id         int64         `json:"id"         dc:"主键"`
-	TenantId   int64         `json:"tenantId"   dc:"租户ID"`
-	MerchantId int64         `json:"merchantId" dc:"商户ID"`
-	UserId     int64         `json:"userId"     dc:"用户ID"`
-	OrderSn    string        `json:"orderSn"    dc:"关联订单号"`
-	Status     int           `json:"status"     dc:"支付状态"`
-	CreatedAt  []*gtime.Time `json:"createdAt"  dc:"创建时间"`
+	Id        int64         `json:"id"         dc:"主键"`
+	OrderSn   string        `json:"orderSn"    dc:"关联订单号"`
+	Status    int           `json:"status"     dc:"支付状态"`
+	CreatedAt []*gtime.Time `json:"createdAt"  dc:"创建时间"`
 }
 
 func (in *TenantOrderListInp) Filter(ctx context.Context) (err error) {
@@ -111,9 +108,6 @@ type TenantOrderListModel struct {
 // TenantOrderExportModel 导出多租户功能演示
 type TenantOrderExportModel struct {
 	Id          int64       `json:"id"          dc:"主键"`
-	TenantId    int64       `json:"tenantId"    dc:"租户ID"`
-	MerchantId  int64       `json:"merchantId"  dc:"商户ID"`
-	UserId      int64       `json:"userId"      dc:"用户ID"`
 	ProductName string      `json:"productName" dc:"购买产品"`
 	OrderSn     string      `json:"orderSn"     dc:"关联订单号"`
 	Money       float64     `json:"money"       dc:"充值金额"`

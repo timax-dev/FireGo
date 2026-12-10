@@ -1,0 +1,496 @@
+package aikit
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// newTempRepo 构造最小仓库骨架（server/ 与 web/src/{views,api}）。
+func newTempRepo(t *testing.T) string {
+	t.Helper()
+	repo := t.TempDir()
+	for _, dir := range []string{
+		filepath.Join(repo, "server"),
+		filepath.Join(repo, "web", "src", "views"),
+		filepath.Join(repo, "web", "src", "api"),
+	} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatalf("创建临时仓库目录失败: %v", err)
+		}
+	}
+	return repo
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("创建目录失败 %s: %v", path, err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("写入文件失败 %s: %v", path, err)
+	}
+}
+
+// issuesOf 过滤指定规则的问题。
+func issuesOf(report *DoctorReport, ruleID string) []DoctorIssue {
+	var out []DoctorIssue
+	for _, issue := range report.Issues {
+		if issue.RuleID == ruleID {
+			out = append(out, issue)
+		}
+	}
+	return out
+}
+
+func mustRunDoctor(t *testing.T, repo string) *DoctorReport {
+	t.Helper()
+	report, err := RunDoctor(repo)
+	if err != nil {
+		t.Fatalf("RunDoctor 失败: %v", err)
+	}
+	if report.RuleCount != 7 {
+		t.Fatalf("ruleCount 期望 7，实际 %d", report.RuleCount)
+	}
+	return report
+}
+
+// 先红后绿：每条规则构造违规夹具 → 精确命中（ruleId/file/line）→ 修复后变绿。
+
+func TestArch01InternalImportAddons(t *testing.T) {
+	repo := newTempRepo(t)
+	file := filepath.Join(repo, "server", "internal", "foo", "foo.go")
+	writeFile(t, file, `package foo
+
+import "hotgo/addons/hgexample"
+
+var _ = hgexample.Module{}
+`)
+
+	report := mustRunDoctor(t, repo)
+	issues := issuesOf(report, ArchRuleInternalImportAddons)
+	if len(issues) != 1 {
+		t.Fatalf("ARCH-01 期望 1 条，实际 %d: %+v", len(issues), issues)
+	}
+	issue := issues[0]
+	if issue.File != "server/internal/foo/foo.go" || issue.Line != 3 {
+		t.Fatalf("ARCH-01 定位错误: file=%s line=%d", issue.File, issue.Line)
+	}
+	if issue.Severity != SeverityError || issue.FixHint == "" {
+		t.Fatalf("ARCH-01 严重级别/修复提示缺失: %+v", issue)
+	}
+
+	writeFile(t, file, `package foo
+
+import "hotgo/internal/library/addons"
+
+var _ = addons.Skeleton{}
+`)
+	report = mustRunDoctor(t, repo)
+	if got := issuesOf(report, ArchRuleInternalImportAddons); len(got) != 0 {
+		t.Fatalf("修复后 ARCH-01 应变绿，仍有 %d 条", len(got))
+	}
+}
+
+func TestArch02AddonIsolation(t *testing.T) {
+	repo := newTempRepo(t)
+	writeFile(t, filepath.Join(repo, "server", "addons", "bbb", "main.go"), `package bbb
+
+func main() {}
+`)
+	bad := filepath.Join(repo, "server", "addons", "aaa", "logic", "logic.go")
+	writeFile(t, bad, `package logic
+
+import "hotgo/addons/bbb/logic"
+
+var _ = logic.Foo
+`)
+	// 同包内自引用与其他目录引用均不算违规
+	writeFile(t, filepath.Join(repo, "server", "addons", "aaa", "router", "admin.go"), `package router
+
+import (
+	"hotgo/addons/aaa/logic"
+	"hotgo/addons/modules"
+)
+
+var (
+	_ = logic.Foo
+	_ = modules.Hello
+)
+`)
+
+	report := mustRunDoctor(t, repo)
+	issues := issuesOf(report, ArchRuleAddonIsolation)
+	if len(issues) != 1 {
+		t.Fatalf("ARCH-02 期望 1 条，实际 %d: %+v", len(issues), issues)
+	}
+	if issues[0].File != "server/addons/aaa/logic/logic.go" || issues[0].Line != 3 {
+		t.Fatalf("ARCH-02 定位错误: %+v", issues[0])
+	}
+
+	writeFile(t, bad, `package logic
+
+import "hotgo/addons/aaa/global"
+
+var _ = global.GetSkeleton
+`)
+	report = mustRunDoctor(t, repo)
+	if got := issuesOf(report, ArchRuleAddonIsolation); len(got) != 0 {
+		t.Fatalf("修复后 ARCH-02 应变绿，仍有 %d 条", len(got))
+	}
+}
+
+func TestArch03ThinController(t *testing.T) {
+	repo := newTempRepo(t)
+	ctrl := filepath.Join(repo, "server", "internal", "controller", "admin", "demo.go")
+	writeFile(t, ctrl, `package admin
+
+import (
+	"hotgo/internal/dao"
+	"hotgo/internal/service"
+)
+
+var (
+	_ = dao.SysConfig
+	_ = service.SysConfig
+)
+`)
+	addonCtrl := filepath.Join(repo, "server", "addons", "aaa", "controller", "admin", "demo.go")
+	writeFile(t, addonCtrl, `package admin
+
+import "hotgo/internal/dao"
+
+var _ = dao.SysConfig
+`)
+
+	report := mustRunDoctor(t, repo)
+	issues := issuesOf(report, ArchRuleThinController)
+	if len(issues) != 2 {
+		t.Fatalf("ARCH-03 期望 2 条（主模块 + 插件 controller），实际 %d: %+v", len(issues), issues)
+	}
+	if issues[0].File != "server/addons/aaa/controller/admin/demo.go" || issues[0].Line != 3 {
+		t.Fatalf("ARCH-03 插件路径定位错误: %+v", issues[0])
+	}
+	if issues[1].File != "server/internal/controller/admin/demo.go" || issues[1].Line != 4 {
+		t.Fatalf("ARCH-03 主模块路径定位错误: %+v", issues[1])
+	}
+
+	writeFile(t, ctrl, `package admin
+
+import (
+	"hotgo/internal/service"
+)
+
+var _ = service.SysConfig
+`)
+	writeFile(t, addonCtrl, `package admin
+
+import "hotgo/addons/aaa/service"
+
+var _ = service.Model
+`)
+	report = mustRunDoctor(t, repo)
+	if got := issuesOf(report, ArchRuleThinController); len(got) != 0 {
+		t.Fatalf("修复后 ARCH-03 应变绿，仍有 %d 条", len(got))
+	}
+}
+
+func TestArch04ModuleEnabledGuard(t *testing.T) {
+	repo := newTempRepo(t)
+	cronFile := filepath.Join(repo, "server", "addons", "aaa", "crons", "crons.go")
+	writeFile(t, cronFile, `package crons
+
+import "context"
+
+func Execute(ctx context.Context) error {
+	return nil
+}
+`)
+	queueFile := filepath.Join(repo, "server", "addons", "aaa", "queues", "queues.go")
+	writeFile(t, queueFile, `package queues
+
+import "context"
+
+func (q *consumer) Handle(ctx context.Context) error {
+	return nil
+}
+
+type consumer struct{}
+`)
+
+	report := mustRunDoctor(t, repo)
+	issues := issuesOf(report, ArchRuleModuleEnabledGuard)
+	if len(issues) != 2 {
+		t.Fatalf("ARCH-04 期望 2 条，实际 %d: %+v", len(issues), issues)
+	}
+	if issues[0].File != "server/addons/aaa/crons/crons.go" || issues[0].Line != 5 {
+		t.Fatalf("ARCH-04 crons 定位错误: %+v", issues[0])
+	}
+	if issues[1].File != "server/addons/aaa/queues/queues.go" || issues[1].Line != 5 {
+		t.Fatalf("ARCH-04 queues 定位错误: %+v", issues[1])
+	}
+
+	writeFile(t, cronFile, `package crons
+
+import (
+	"context"
+
+	"hotgo/internal/library/addons"
+)
+
+func Execute(ctx context.Context) error {
+	if !addons.IsModuleEnabled(ctx, "aaa") {
+		return nil
+	}
+	return nil
+}
+`)
+	writeFile(t, queueFile, `package queues
+
+import "context"
+
+func (q *consumer) Handle(ctx context.Context) error {
+	if !RequireModuleEnabled(ctx, "aaa") {
+		return nil
+	}
+	return nil
+}
+
+func RequireModuleEnabled(ctx context.Context, name string) bool { return true }
+
+type consumer struct{}
+`)
+	report = mustRunDoctor(t, repo)
+	if got := issuesOf(report, ArchRuleModuleEnabledGuard); len(got) != 0 {
+		t.Fatalf("修复后 ARCH-04 应变绿，仍有 %d 条", len(got))
+	}
+}
+
+func TestArch05AddonScopeDeclared(t *testing.T) {
+	repo := newTempRepo(t)
+	mainFile := filepath.Join(repo, "server", "addons", "aaa", "main.go")
+	writeFile(t, mainFile, `package aaa
+
+import "hotgo/internal/library/addons"
+
+func newModule() {
+	skeleton := &addons.Skeleton{Name: "aaa"}
+	_ = skeleton
+	addons.RegisterModule(nil)
+}
+`)
+
+	report := mustRunDoctor(t, repo)
+	issues := issuesOf(report, ArchRuleAddonScopeDeclared)
+	if len(issues) != 1 {
+		t.Fatalf("ARCH-05 缺 Scope 期望 1 条，实际 %d: %+v", len(issues), issues)
+	}
+	if issues[0].File != "server/addons/aaa/main.go" || issues[0].Line != 8 {
+		t.Fatalf("ARCH-05 定位错误: %+v", issues[0])
+	}
+
+	// 非法 Scope 字面量
+	writeFile(t, mainFile, `package aaa
+
+import "hotgo/internal/library/addons"
+
+func newModule() {
+	skeleton := &addons.Skeleton{Name: "aaa", Scope: "unknown"}
+	_ = skeleton
+	addons.RegisterModule(nil)
+}
+`)
+	report = mustRunDoctor(t, repo)
+	issues = issuesOf(report, ArchRuleAddonScopeDeclared)
+	if len(issues) != 1 || !strings.Contains(issues[0].Message, "unknown") {
+		t.Fatalf("ARCH-05 非法 Scope 未命中: %+v", issues)
+	}
+
+	// 修复：合法 Scope 常量
+	writeFile(t, mainFile, `package aaa
+
+import (
+	"hotgo/internal/consts"
+	"hotgo/internal/library/addons"
+)
+
+func newModule() {
+	skeleton := &addons.Skeleton{Name: "aaa", Scope: consts.ModuleScopeTenant}
+	_ = skeleton
+	addons.RegisterModule(nil)
+}
+`)
+	report = mustRunDoctor(t, repo)
+	if got := issuesOf(report, ArchRuleAddonScopeDeclared); len(got) != 0 {
+		t.Fatalf("修复后 ARCH-05 应变绿，仍有 %d 条", len(got))
+	}
+}
+
+func TestArch06FrontendConvention(t *testing.T) {
+	repo := newTempRepo(t)
+	view := filepath.Join(repo, "web", "src", "views", "demo", "index.vue")
+	writeFile(t, view, `<script setup lang="ts">
+import axios from 'axios';
+import 'element-plus/dist/index.css';
+
+import { http } from '@/utils/http/axios';
+import { NButton } from 'naive-ui';
+</script>
+`)
+	api := filepath.Join(repo, "web", "src", "api", "demo.ts")
+	writeFile(t, api, `import Antd from 'ant-design-vue';
+
+export default Antd;
+`)
+
+	report := mustRunDoctor(t, repo)
+	issues := issuesOf(report, ArchRuleFrontendConvention)
+	if len(issues) != 3 {
+		t.Fatalf("ARCH-06 期望 3 条，实际 %d: %+v", len(issues), issues)
+	}
+	if issues[0].File != "web/src/api/demo.ts" || issues[0].Line != 1 {
+		t.Fatalf("ARCH-06 api 定位错误: %+v", issues[0])
+	}
+	if issues[1].File != "web/src/views/demo/index.vue" || issues[1].Line != 2 {
+		t.Fatalf("ARCH-06 vue axios 定位错误: %+v", issues[1])
+	}
+	if issues[2].File != "web/src/views/demo/index.vue" || issues[2].Line != 3 {
+		t.Fatalf("ARCH-06 vue element-plus 定位错误: %+v", issues[2])
+	}
+
+	writeFile(t, view, `<script setup lang="ts">
+import { http } from '@/utils/http/axios';
+import { NButton } from 'naive-ui';
+</script>
+`)
+	writeFile(t, api, `import { http } from '@/utils/http/axios';
+
+export default http;
+`)
+	report = mustRunDoctor(t, repo)
+	if got := issuesOf(report, ArchRuleFrontendConvention); len(got) != 0 {
+		t.Fatalf("修复后 ARCH-06 应变绿，仍有 %d 条: %+v", len(got), got)
+	}
+}
+
+func TestArch07MigrationPair(t *testing.T) {
+	repo := newTempRepo(t)
+	migrateDir := filepath.Join(repo, "server", MigrationDir)
+	writeFile(t, filepath.Join(migrateDir, "p3_a_pgsql.sql"), "-- p3\n")
+	writeFile(t, filepath.Join(migrateDir, "p4_b_pgsql.sql"), "-- p4\n")
+	writeFile(t, filepath.Join(migrateDir, "p4_b_mysql.sql"), "-- p4\n")
+	// .disabled 不参与成对校验
+	writeFile(t, filepath.Join(migrateDir, "p5_c_pgsql.sql.disabled"), "-- p5\n")
+
+	report := mustRunDoctor(t, repo)
+	issues := issuesOf(report, ArchRuleMigrationPair)
+	if len(issues) != 1 {
+		t.Fatalf("ARCH-07 期望 1 条，实际 %d: %+v", len(issues), issues)
+	}
+	if issues[0].File != "server/storage/data/migrate/p3_a_pgsql.sql" || issues[0].Line != 1 {
+		t.Fatalf("ARCH-07 定位错误: %+v", issues[0])
+	}
+	if !strings.Contains(issues[0].Message, "mysql") {
+		t.Fatalf("ARCH-07 提示应说明缺少 mysql: %s", issues[0].Message)
+	}
+
+	writeFile(t, filepath.Join(migrateDir, "p3_a_mysql.sql"), "-- p3\n")
+	report = mustRunDoctor(t, repo)
+	if got := issuesOf(report, ArchRuleMigrationPair); len(got) != 0 {
+		t.Fatalf("修复后 ARCH-07 应变绿，仍有 %d 条", len(got))
+	}
+}
+
+// TestDoctorReportShape 校验报告结构与全绿判定。
+func TestDoctorReportShape(t *testing.T) {
+	repo := newTempRepo(t)
+	writeFile(t, filepath.Join(repo, "server", MigrationDir, "p1_ok_pgsql.sql"), "-- ok\n")
+	writeFile(t, filepath.Join(repo, "server", MigrationDir, "p1_ok_mysql.sql"), "-- ok\n")
+
+	report := mustRunDoctor(t, repo)
+	if !report.Passed || report.ErrorCount != 0 || len(report.Issues) != 0 {
+		t.Fatalf("干净仓库应为全绿，实际 passed=%v errors=%d issues=%d", report.Passed, report.ErrorCount, len(report.Issues))
+	}
+	if len(report.Rules) != 7 {
+		t.Fatalf("rules 期望 7 条，实际 %d", len(report.Rules))
+	}
+	for _, rule := range report.Rules {
+		if !rule.Passed || rule.IssueCount != 0 {
+			t.Fatalf("规则 %s 应为 PASS: %+v", rule.RuleID, rule)
+		}
+	}
+
+	// 构造一条违规，验证 passed=false 且对应规则计数
+	writeFile(t, filepath.Join(repo, "server", "internal", "x", "x.go"), "package x\n\nimport \"hotgo/addons/y\"\n")
+	report = mustRunDoctor(t, repo)
+	if report.Passed || report.ErrorCount != 1 {
+		t.Fatalf("存在违规时应 passed=false errorCount=1，实际 passed=%v errors=%d", report.Passed, report.ErrorCount)
+	}
+	for _, rule := range report.Rules {
+		if rule.RuleID == ArchRuleInternalImportAddons && (rule.Passed || rule.IssueCount != 1) {
+			t.Fatalf("ARCH-01 结果错误: %+v", rule)
+		}
+	}
+}
+
+// TestDoctorRealRepoBaseline 当前 FireGo 仓库必须 0 ERROR（与 scripts/check-arch.sh 同源）。
+func TestDoctorRealRepoBaseline(t *testing.T) {
+	serverRoot := findServerRoot(t)
+	report, err := RunDoctor(filepath.Dir(serverRoot))
+	if err != nil {
+		// 兼容独立 server 树（scripts/test-tenant.sh 副本无 web/ 与 repo/server 层级）
+		report, err = RunDoctor(serverRoot)
+	}
+	if err != nil {
+		t.Fatalf("基线体检失败: %v", err)
+	}
+	if !report.Passed || report.ErrorCount != 0 {
+		for _, issue := range report.Issues {
+			t.Logf("基线问题: %s %s:%d %s", issue.RuleID, issue.File, issue.Line, issue.Message)
+		}
+		t.Fatalf("当前仓库基线必须 0 ERROR，实际 %d", report.ErrorCount)
+	}
+}
+
+// TestDoctorCLIJSON 端到端验证 doctor --json 的纯净输出与退出码。
+func TestDoctorCLIJSON(t *testing.T) {
+	serverRoot := findServerRoot(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "go", "run", "main.go", "doctor", "--json")
+	cmd.Dir = serverRoot
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("doctor --json 退出码非 0: %v\nstderr:\n%s", err, stderr.String())
+	}
+
+	var payload struct {
+		Passed     bool `json:"passed"`
+		ErrorCount int  `json:"errorCount"`
+		RuleCount  int  `json:"ruleCount"`
+		Rules      []struct {
+			RuleID string `json:"ruleId"`
+			Passed bool   `json:"passed"`
+		} `json:"rules"`
+		Issues []struct {
+			RuleID string `json:"ruleId"`
+		} `json:"issues"`
+	}
+	if err = json.Unmarshal(out, &payload); err != nil {
+		t.Fatalf("stdout 不是合法 JSON: %v\n原始输出(前500字节):\n%s", err, truncate(string(out), 500))
+	}
+	if !payload.Passed || payload.ErrorCount != 0 {
+		t.Fatalf("基线必须全绿: passed=%v errors=%d", payload.Passed, payload.ErrorCount)
+	}
+	if payload.RuleCount != 7 || len(payload.Rules) != 7 {
+		t.Fatalf("规则数期望 7，实际 ruleCount=%d rules=%d", payload.RuleCount, len(payload.Rules))
+	}
+}

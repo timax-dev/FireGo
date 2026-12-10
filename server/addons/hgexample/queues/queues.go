@@ -5,5 +5,20 @@
 // @License  https://github.com/bufanyun/hotgo/blob/master/LICENSE
 package queues
 
-// 消息队列.
-// 插件中的消息队列消费者可以统一在这里注册和处理
+import (
+	"context"
+
+	"hotgo/addons/hgexample/global"
+	"hotgo/internal/library/addons"
+)
+
+// Execute 演示队列消费者执行入口：模块停用时直接跳过，不进入业务处理。
+func Execute(ctx context.Context, handler func(context.Context) error) error {
+	if !addons.IsModuleEnabled(ctx, global.GetSkeleton().Name) {
+		return nil
+	}
+	if handler == nil {
+		return nil
+	}
+	return handler(ctx)
+}

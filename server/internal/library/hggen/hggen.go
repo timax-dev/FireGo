@@ -18,6 +18,7 @@ import (
 	"hotgo/internal/library/hggen/internal/cmd"
 	"hotgo/internal/library/hggen/internal/cmd/gendao"
 	"hotgo/internal/library/hggen/internal/cmd/genservice"
+	"hotgo/internal/library/hggen/internal/utility/mlog"
 	"hotgo/internal/library/hggen/views"
 	"hotgo/internal/model"
 	"hotgo/internal/model/input/form"
@@ -67,6 +68,14 @@ func Dao(ctx context.Context) (err error) {
 		}
 	}
 	return
+}
+
+// SetGeneratorStdoutPrint 控制底层 gf 生成器的进度输出。
+//
+// AI 原生 CLI 的 `gen dao` / `gen service` / `gen crud`（非 dry-run）会复用生成器，
+// 其进度行直接写 stdout；传 false 可保证 `--json` 输出不被污染。
+func SetGeneratorStdoutPrint(enabled bool) {
+	mlog.SetStdoutPrint(enabled)
 }
 
 // Service 生成业务接口

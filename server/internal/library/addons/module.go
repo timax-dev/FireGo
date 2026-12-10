@@ -7,10 +7,12 @@ package addons
 
 import (
 	"context"
+	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gfile"
 	"github.com/gogf/gf/v2/os/gres"
+	"hotgo/internal/consts"
 	"hotgo/internal/model/input/form"
 	"sort"
 	"sync"
@@ -28,6 +30,9 @@ type Option struct {
 type Skeleton struct {
 	Label       string `json:"label"`       // 标识
 	Name        string `json:"name"`        // 名称
+	Scope       string `json:"scope"`       // 归属域：platform/tenant/account
+	MenuRoot    string `json:"menuRoot"`    // 后台菜单根节点名称
+	Repo        string `json:"repo"`        // 代码仓库
 	Group       int    `json:"group"`       // 分组
 	Logo        string `json:"logo"`        // logo
 	Brief       string `json:"brief"`       // 简介
@@ -57,28 +62,41 @@ var (
 	mLock   sync.Mutex
 )
 
-// StartModules 启动所有已安装模块
+// StartModules 启动全部编译注册模块，运行期启停由各链路守卫控制。
 func StartModules(ctx context.Context, option *Option) (err error) {
-	for _, module := range filterInstalled() {
+	for _, module := range registeredModules() {
 		if err = module.Start(option); err != nil {
 			return
 		}
 	}
 
-	// 为所有已安装模块设置静态资源路径
+	// 为全部编译注册模块设置静态资源路径
 	AddStaticPath(ctx, option.Server)
 	return
 }
 
-// StopModules 停止所有已安装模块
+// StopModules 停止全部编译注册模块
 func StopModules(ctx context.Context) {
-	for _, module := range filterInstalled() {
+	for _, module := range registeredModules() {
 		if err := module.Stop(); err != nil {
 			g.Log().Warningf(ctx, "StopModules err:%v, module:%v", err.Error(), module.GetSkeleton().Name)
 			time.Sleep(time.Second)
 		}
 	}
 	return
+}
+
+// NormalizeScope 归一化模块归属域，未声明时按租户模块处理。
+func NormalizeScope(scope string) (string, error) {
+	if scope == "" {
+		return consts.ModuleScopeTenant, nil
+	}
+	switch scope {
+	case consts.ModuleScopePlatform, consts.ModuleScopeTenant, consts.ModuleScopeAccount:
+		return scope, nil
+	default:
+		return "", gerror.Newf("非法模块归属域：%s", scope)
+	}
 }
 
 // RegisterModule 注册模块
@@ -96,6 +114,11 @@ func RegisterModule(m Module) Module {
 		panic("module skeleton not initialized, name:" + name)
 	}
 
+	scope, err := NormalizeScope(sk.Scope)
+	if err != nil {
+		panic(err)
+	}
+	sk.Scope = scope
 	sk.RootPath = GetModulePath(name)
 	modules[name] = m
 	return m
@@ -112,17 +135,18 @@ func GetModule(name string) Module {
 	return m
 }
 
+// TryGetModule 安全获取指定名称模块，未注册时返回 false。
+func TryGetModule(name string) (Module, bool) {
+	mLock.Lock()
+	defer mLock.Unlock()
+	m, ok := modules[name]
+	return m, ok
+}
+
 // GetSkeletons 获取所有模块骨架
 func GetSkeletons() (list []*Skeleton) {
-	var keys []string
-	for k := range modules {
-		keys = append(keys, k)
-	}
-
-	sort.Strings(keys)
-
-	for _, v := range keys {
-		list = append(list, GetModule(v).GetSkeleton())
+	for _, module := range registeredModules() {
+		list = append(list, module.GetSkeleton())
 	}
 	return list
 }
@@ -143,7 +167,7 @@ func AddStaticPath(ctx context.Context, server *ghttp.Server) {
 		return
 	}
 
-	for _, module := range filterInstalled() {
+	for _, module := range registeredModules() {
 		name := module.GetSkeleton().Name
 		prefix, path := StaticPath(name, basePath)
 		if !gres.Contains(path) {
@@ -156,14 +180,17 @@ func AddStaticPath(ctx context.Context, server *ghttp.Server) {
 	}
 }
 
-// filterInstalled 过滤已安装模块
-func filterInstalled() []Module {
-	var ms []Module
+// registeredModules 按名称稳定返回全部编译注册模块。
+func registeredModules() []Module {
+	mLock.Lock()
+	defer mLock.Unlock()
+	ms := make([]Module, 0, len(modules))
 	for _, module := range modules {
-		if IsInstall(module) {
-			ms = append(ms, module)
-		}
+		ms = append(ms, module)
 	}
+	sort.Slice(ms, func(i, j int) bool {
+		return ms[i].GetSkeleton().Name < ms[j].GetSkeleton().Name
+	})
 	return ms
 }
 

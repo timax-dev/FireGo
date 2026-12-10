@@ -29,7 +29,6 @@ import (
 //     否则仅凭客户端提交的 role_id 就能跨租户增删关联行。
 var sharedTables = map[string]string{
 	"hg_admin_menu":         "平台统一维护的菜单树，租户角色仅做授权引用",
-	"hg_sys_addons_config":  "插件全局配置，平台级单例",
 	"hg_sys_addons_install": "插件安装状态，平台级",
 	"hg_sys_blacklist":      "IP/访问黑名单，平台级安全配置",
 	"hg_sys_cache":          "缓存元数据，基础设施表",

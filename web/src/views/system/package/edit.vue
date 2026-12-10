@@ -92,6 +92,31 @@
                 </n-alert>
 
                 <template v-if="formValue.id > 0">
+                  <div v-if="moduleGroups.length" class="module-groups">
+                    <div class="module-groups__header">
+                      <span class="module-groups__title">按模块快捷勾选</span>
+                      <n-space :size="8">
+                        <n-button text type="primary" size="tiny" @click="selectAllModules"
+                          >全选模块</n-button
+                        >
+                        <n-button text size="tiny" @click="clearAllModules">清空模块</n-button>
+                      </n-space>
+                    </div>
+                    <div
+                      v-for="group in moduleGroups"
+                      :key="group.name"
+                      class="module-groups__item"
+                    >
+                      <n-checkbox
+                        :checked="moduleState(group).all"
+                        :indeterminate="moduleState(group).partial"
+                        @update:checked="(checked) => toggleModule(group, checked)"
+                      >
+                        {{ group.label }}
+                        <n-text depth="3">{{ group.name }} · {{ group.version }}</n-text>
+                      </n-checkbox>
+                    </div>
+                  </div>
                   <n-input
                     v-model:value="pattern"
                     placeholder="搜索菜单名称或权限路径"
@@ -134,16 +159,18 @@
 
 <script lang="ts" setup>
   import { ref, computed } from 'vue';
-  import { Edit, View, MaxSort, MenuIds, UpdateMenuIds } from '@/api/package';
+  import { Edit, View, MaxSort, MenuIds, UpdateMenuIds, ModuleGroups } from '@/api/package';
   import { getMenuList } from '@/api/system/menu';
   import { State, newState, rules } from './model';
   import { useProjectSettingStore } from '@/store/modules/projectSetting';
+  import { usePermission } from '@/hooks/web/usePermission';
   import { useMessage } from 'naive-ui';
   import { adaModalWidth } from '@/utils/hotgo';
 
   const emit = defineEmits(['reloadTable']);
   const message = useMessage();
   const settingStore = useProjectSettingStore();
+  const { hasPermission } = usePermission();
   const loading = ref(false);
   const showModal = ref(false);
   const formValue = ref<State>(newState(null));
@@ -155,10 +182,66 @@
   // 功能授权（套餐 → 菜单集合）
   const menuTree = ref<any[]>([]);
   const menuIds = ref<number[]>([]);
+  const moduleGroups = ref<PackageModuleGroup[]>([]);
   const pattern = ref('');
+
+  interface PackageModuleGroup {
+    name: string;
+    label: string;
+    version: string;
+    scope: string;
+    brief: string;
+    rootMenuId: number;
+    menuIds: number[];
+  }
 
   function onCheckedMenu(keys: number[]) {
     menuIds.value = keys ?? [];
+  }
+
+  function moduleState(group: PackageModuleGroup) {
+    const selected = new Set(menuIds.value);
+    const count = group.menuIds.filter((id) => selected.has(id)).length;
+    return {
+      all: group.menuIds.length > 0 && count === group.menuIds.length,
+      partial: count > 0 && count < group.menuIds.length,
+    };
+  }
+
+  function toggleModule(group: PackageModuleGroup, checked: boolean) {
+    const selected = new Set(menuIds.value);
+    group.menuIds.forEach((id) => {
+      if (checked) {
+        selected.add(id);
+      } else {
+        selected.delete(id);
+      }
+    });
+    menuIds.value = Array.from(selected).sort((a, b) => a - b);
+  }
+
+  function selectAllModules() {
+    const selected = new Set(menuIds.value);
+    moduleGroups.value.forEach((group) => group.menuIds.forEach((id) => selected.add(id)));
+    menuIds.value = Array.from(selected).sort((a, b) => a - b);
+  }
+
+  function clearAllModules() {
+    const moduleMenuIds = new Set(moduleGroups.value.flatMap((group) => group.menuIds));
+    menuIds.value = menuIds.value.filter((id) => !moduleMenuIds.has(id));
+  }
+
+  async function loadModuleGroups() {
+    if (!hasPermission(['/package/moduleGroups'])) {
+      moduleGroups.value = [];
+      return;
+    }
+    try {
+      const res = await ModuleGroups();
+      moduleGroups.value = res?.list ?? [];
+    } catch {
+      moduleGroups.value = [];
+    }
   }
 
   // 按名称/权限搜索（与租户开通、角色授权同口径）
@@ -212,7 +295,7 @@
       formValue.value = newState(state);
       menuIds.value = [];
       loading.value = true;
-      Promise.all([MaxSort(), loadMenuTree()])
+      Promise.all([MaxSort(), loadMenuTree(), loadModuleGroups()])
         .then(([res]) => {
           formValue.value.sort = res?.sort ?? 0;
         })
@@ -222,7 +305,12 @@
       return;
     }
     loading.value = true;
-    Promise.all([View({ id: state.id }), loadMenuTree(), MenuIds({ id: state.id })])
+    Promise.all([
+      View({ id: state.id }),
+      loadMenuTree(),
+      MenuIds({ id: state.id }),
+      loadModuleGroups(),
+    ])
       .then(([detail, , auth]) => {
         formValue.value = detail;
         menuIds.value = auth?.menuIds ?? [];
@@ -268,6 +356,32 @@
 
     &__empty {
       padding: 60px 0;
+    }
+  }
+
+  .module-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    margin-bottom: 12px;
+    border: 1px solid var(--n-border-color, #efeff5);
+    border-radius: 4px;
+
+    &__header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    &__title {
+      font-weight: 600;
+    }
+
+    &__item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
   }
 

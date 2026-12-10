@@ -12,7 +12,6 @@ import (
 	"github.com/gogf/gf/v2/text/gstr"
 	"hotgo/api/admin/monitor"
 	"hotgo/internal/consts"
-	"hotgo/internal/dao"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/form"
 	"hotgo/internal/service"
@@ -120,7 +119,6 @@ func (c *cMonitor) NetOnlineList(ctx context.Context, req *monitor.NetOnlineList
 	var (
 		clients []*monitor.NetOnlineModel
 		i       int
-		cols    = dao.SysServeLicense.Columns()
 		serv    = service.TCPServer().Instance()
 		models  *entity.SysServeLicense
 	)
@@ -145,7 +143,7 @@ func (c *cMonitor) NetOnlineList(ctx context.Context, req *monitor.NetOnlineList
 		}
 
 		if v.IsAuth {
-			if err = dao.SysServeLicense.Ctx(ctx).Where(cols.Appid, conn.Auth.AppId).Where(cols.Group, conn.Auth.Group).Scan(&models); err != nil {
+			if models, err = service.SysServeLicense().GetByAppId(ctx, conn.Auth.AppId, conn.Auth.Group); err != nil {
 				return
 			}
 

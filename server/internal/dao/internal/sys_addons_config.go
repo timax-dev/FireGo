@@ -22,6 +22,7 @@ type SysAddonsConfigDao struct {
 // SysAddonsConfigColumns defines and stores column names for the table hg_sys_addons_config.
 type SysAddonsConfigColumns struct {
 	Id           string // 配置ID
+	TenantId     string // 租户ID，0为平台默认配置
 	AddonName    string // 插件名称
 	Group        string // 分组
 	Name         string // 参数名称
@@ -40,6 +41,7 @@ type SysAddonsConfigColumns struct {
 // sysAddonsConfigColumns holds the columns for the table hg_sys_addons_config.
 var sysAddonsConfigColumns = SysAddonsConfigColumns{
 	Id:           "id",
+	TenantId:     "tenant_id",
 	AddonName:    "addon_name",
 	Group:        "group",
 	Name:         "name",

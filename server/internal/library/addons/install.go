@@ -9,6 +9,7 @@ import (
 	"context"
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
+	"hotgo/internal/library/hgorm/handler"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
@@ -26,12 +27,42 @@ type InstallRecord struct {
 }
 
 func GetModel(ctx context.Context) *gdb.Model {
-	return dao.SysAddonsInstall.Ctx(ctx)
+	return handler.Model(dao.SysAddonsInstall.Ctx(ctx), &handler.Option{FilterAuth: false, SkipFilterTenant: true})
 }
 
 func ScanInstall(m Module) (record *InstallRecord, err error) {
 	err = GetModel(m.Ctx()).Where(dao.SysAddonsInstall.Columns().Name, m.GetSkeleton().Name).Scan(&record)
 	return
+}
+
+// SetRuntimeStatus 持久化模块运行状态，模块编译注册后即可使用，不要求历史安装记录。
+func SetRuntimeStatus(ctx context.Context, m Module, status int) error {
+	if m == nil {
+		return gerror.New("模块未注册")
+	}
+	if status != consts.AddonsInstallStatusOk && status != consts.AddonsInstallStatusUn {
+		return gerror.New("模块运行状态仅允许启用或停用")
+	}
+	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
+		cols := dao.SysAddonsInstall.Columns()
+		sk := m.GetSkeleton()
+		record, err := GetModel(ctx).Where(cols.Name, sk.Name).One()
+		if err != nil {
+			return gerror.Wrap(err, "读取模块运行状态失败")
+		}
+		data := g.Map{cols.Version: sk.Version, cols.Status: status}
+		if !record.IsEmpty() {
+			if _, err = GetModel(ctx).Where(cols.Name, sk.Name).Data(data).Update(); err != nil {
+				return gerror.Wrap(err, "更新模块运行状态失败")
+			}
+			return nil
+		}
+		data[cols.Name] = sk.Name
+		if _, err = GetModel(ctx).Data(data).Insert(); err != nil {
+			return gerror.Wrap(err, "创建模块运行状态失败")
+		}
+		return nil
+	})
 }
 
 // IsInstall 模块是否已安装

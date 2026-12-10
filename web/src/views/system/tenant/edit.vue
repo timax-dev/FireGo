@@ -67,7 +67,10 @@
               </n-gi>
               <n-gi span="1">
                 <n-form-item label="独立域名" path="domain">
-                  <n-input placeholder="域名路由待产品口径，当前仅存储" v-model:value="formValue.domain" />
+                  <n-input
+                    placeholder="域名路由待产品口径，当前仅存储"
+                    v-model:value="formValue.domain"
+                  />
                 </n-form-item>
               </n-gi>
               <n-gi span="2">
@@ -109,6 +112,7 @@
   const showModal = ref(false);
   const formValue = ref<State>(newState(null));
   const packageOptions = ref<any[]>([]);
+  const originalPackageId = ref(0);
   const formRef = ref<any>({});
   const formBtnLoading = ref(false);
   const dialogWidth = computed(() => {
@@ -125,6 +129,12 @@
         Edit(formValue.value)
           .then((_res) => {
             message.success('操作成功');
+            if (formValue.value.id > 0 && formValue.value.packageId !== originalPackageId.value) {
+              message.info(
+                '套餐已更新；如需把新套餐功能同步至该租户，请前往「套餐管理 → 同步存量租户」'
+              );
+            }
+            originalPackageId.value = formValue.value.packageId;
             closeForm();
             emit('reloadTable');
           })
@@ -158,6 +168,7 @@
 
     if (!state || state.id < 1) {
       formValue.value = newState(state);
+      originalPackageId.value = 0;
       return;
     }
 
@@ -165,6 +176,7 @@
     View({ id: state.id })
       .then((res) => {
         formValue.value = newState(res);
+        originalPackageId.value = res?.packageId ?? 0;
       })
       .finally(() => {
         loading.value = false;

@@ -214,3 +214,30 @@ func (in *PackageMenuUpdateInp) Filter(ctx context.Context) (err error) {
 }
 
 type PackageMenuUpdateModel struct{}
+
+// PackageModuleGroup 非平台域模块及其可授权菜单子树。
+type PackageModuleGroup struct {
+	Name       string  `json:"name"       dc:"模块编码"`
+	Label      string  `json:"label"      dc:"模块名称"`
+	Version    string  `json:"version"    dc:"模块版本"`
+	Scope      string  `json:"scope"      dc:"归属域"`
+	Brief      string  `json:"brief"      dc:"模块简介"`
+	RootMenuId int64   `json:"rootMenuId" dc:"菜单根节点ID"`
+	MenuIds    []int64 `json:"menuIds"    dc:"可授权菜单ID集合"`
+}
+
+// PackageSyncTenantsInp 同步套餐菜单至存量租户。
+type PackageSyncTenantsInp struct {
+	Id     int64 `json:"id"     v:"required#套餐ID不能为空" dc:"套餐ID"`
+	DryRun bool  `json:"dryRun" dc:"仅预览影响，不写库"`
+}
+
+// PackageSyncTenantsModel 套餐存量租户同步结果。
+type PackageSyncTenantsModel struct {
+	PackageId          int64 `json:"packageId"          dc:"套餐ID"`
+	TenantCount        int   `json:"tenantCount"        dc:"目标租户数"`
+	RoleCount          int   `json:"roleCount"          dc:"命中根角色数"`
+	SkippedTenantCount int   `json:"skippedTenantCount" dc:"缺失根角色而跳过的租户数"`
+	AddedGrantCount    int   `json:"addedGrantCount"    dc:"新增授权数"`
+	DryRun             bool  `json:"dryRun"             dc:"是否为预览"`
+}

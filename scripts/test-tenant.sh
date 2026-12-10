@@ -42,6 +42,7 @@ done
 # 测试包清单：多租户隔离、鉴权、租户配置、代码生成、迁移、缓存/集群前置校验、成员逻辑、附件、中间件链路
 PKGS=(
   ./internal/consts/
+  ./internal/library/addons/...
   ./internal/library/hgorm/...
   ./internal/library/casbin/...
   ./internal/library/tenantconf/...
@@ -55,6 +56,7 @@ PKGS=(
   ./internal/logic/middleware/
   ./internal/global/
   ./internal/library/storager/
+  ./utility/aikit/...
 )
 
 command -v go >/dev/null || { echo "缺少 go" >&2; exit 2; }
@@ -84,7 +86,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-LOG="$(mktemp "${TMPDIR:-/tmp}/tenant-reg-XXXXXX.log")"
+# BSD（macOS）mktemp 只识别以 X 结尾的模板，带 .log 后缀会退化为字面量文件名，
+# 首次创建后二次执行报 "File exists"。模板统一以 X 结尾，扩展名由脚本自身维护。
+LOG="$(mktemp "${TMPDIR:-/tmp}/tenant-reg-XXXXXX")"
 
 if [[ $FRESH -eq 1 ]]; then
   echo "==> 从种子新建验证库 $VERIFY_DB"
@@ -105,7 +109,9 @@ if [[ $FRESH -eq 1 ]]; then
 
   # 示例配置默认 MySQL，故显式改写活动 link 行为 PG 验证库（不动注释行）。
   # 仅改副本，开发配置与运行实例不受影响。
-  sed -i -E "s#^([[:space:]]*)link: \"(mysql|pgsql):[^\"]*\"#\1link: \"pgsql:$PGUSER:$PGPASSWORD@tcp($PGHOST:$PGPORT)/$VERIFY_DB\"#" "$CFG"
+  # -i.bak 同时兼容 GNU/BSD sed；改写成功后立即删除备份。
+  sed -i.bak -E "s#^([[:space:]]*)link: \"(mysql|pgsql):[^\"]*\"#\1link: \"pgsql:$PGUSER:$PGPASSWORD@tcp($PGHOST:$PGPORT)/$VERIFY_DB\"#" "$CFG"
+  rm -f "$CFG.bak"
   grep -qE "^[[:space:]]*link: \"pgsql:.*/$VERIFY_DB\"" "$CFG" \
     || { echo "副本数据库连接改写失败" >&2; exit 2; }
   WORK="$TMPDIR_COPY"
@@ -116,7 +122,9 @@ fi
 
 echo "==> 运行回归测试"
 set +e
-( cd "$WORK" && go test "${PKGS[@]}" -count=1 -v ) > "$LOG" 2>&1
+# -p 1：所有包共用同一个验证库，包间并行会互相插入/清理租户夹具，
+# 让按「全局租户总数」断言的用例（如 tenantconf ST28）随机失败。串行执行保证结果可复现。
+( cd "$WORK" && go test "${PKGS[@]}" -p 1 -count=1 -v ) > "$LOG" 2>&1
 GO_EXIT=$?
 set -e
 

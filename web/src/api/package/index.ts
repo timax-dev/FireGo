@@ -49,3 +49,13 @@ export function MenuIds(params) {
 export function UpdateMenuIds(params) {
   return http.request({ url: '/package/updateMenuIds', method: 'POST', params });
 }
+
+// 获取非平台域模块及其菜单分组
+export function ModuleGroups() {
+  return http.request({ url: '/package/moduleGroups', method: 'GET' });
+}
+
+// 预览或执行套餐菜单到存量租户的安全增量同步
+export function SyncToTenants(params) {
+  return http.request({ url: '/package/syncToTenants', method: 'POST', params });
+}

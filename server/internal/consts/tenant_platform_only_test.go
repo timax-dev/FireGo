@@ -59,6 +59,8 @@ func TestIsPlatformOnlyMenuName(t *testing.T) {
 		want bool
 	}{
 		{"system_tenant", true},        // 页面级菜单
+		{"system_module", true},        // 模块中心仅平台可用
+		{"develop_addons", true},       // 旧插件管理仅平台可用
 		{"/tenant/list", false},        // 按钮存的是权限路径，不是菜单名
 		{"hotgo_index", false},         // 普通租户业务菜单
 		{"", false},                    // 空值
@@ -118,5 +120,51 @@ func TestPlatformOnlyPermissionPrefixes_BackCompat(t *testing.T) {
 	if len(consts.PlatformOnlyPermissionPrefixes) != fromRegistry {
 		t.Errorf("PlatformOnlyPermissionPrefixes 长度 %d 与登记表前缀数 %d 不一致（必须同源）",
 			len(consts.PlatformOnlyPermissionPrefixes), fromRegistry)
+	}
+}
+
+// TestPlatformOnlyModules_AiCodeRegistered AI 代码工作台必须登记为平台专属。
+//
+// 依据 UPG-A1：/aiCode/* 暴露框架元数据与架构体检，租户获得即可看到平台源码结构；
+// develop_ai_code 页面级菜单同样禁止进入租户套餐与开通授权。
+func TestPlatformOnlyModules_AiCodeRegistered(t *testing.T) {
+	if !consts.IsPlatformOnlyPermission("/aiCode/inspect") {
+		t.Error("IsPlatformOnlyPermission(/aiCode/inspect) = false, want true")
+	}
+	if !consts.IsPlatformOnlyPermission("/aiCode/doctor") {
+		t.Error("IsPlatformOnlyPermission(/aiCode/doctor) = false, want true")
+	}
+	if !consts.IsPlatformOnlyMenuName("develop_ai_code") {
+		t.Error("IsPlatformOnlyMenuName(develop_ai_code) = false, want true")
+	}
+	// 相邻前缀不得被误伤
+	if consts.IsPlatformOnlyPermission("/aiCodex/list") {
+		t.Error("前缀匹配误伤 /aiCodex/，必须按 /aiCode/ 精确前缀匹配")
+	}
+	if consts.IsPlatformOnlyMenuName("develop_code") {
+		t.Error("develop_code（代码生成）为既有页面，不应被 AI 条目命中")
+	}
+
+	var found bool
+	for _, m := range consts.PlatformOnlyModules {
+		if m.PermissionPrefix != "/aiCode/" {
+			continue
+		}
+		found = true
+		if m.Reason == "" {
+			t.Error("AI 代码登记项缺少 Reason 说明")
+		}
+		hasMenu := false
+		for _, n := range m.MenuNames {
+			if n == "develop_ai_code" {
+				hasMenu = true
+			}
+		}
+		if !hasMenu {
+			t.Error("AI 代码登记项缺少 MenuNames: develop_ai_code")
+		}
+	}
+	if !found {
+		t.Error("PlatformOnlyModules 缺少 /aiCode/ 登记项")
 	}
 }

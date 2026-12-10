@@ -8,6 +8,7 @@ package websocket
 import (
 	"context"
 	"hotgo/internal/consts"
+	"hotgo/internal/library/addons"
 	"runtime/debug"
 	"strings"
 
@@ -39,6 +40,13 @@ func handlerMsg(client *Client, message []byte) {
 	if !ok {
 		g.Log().Warningf(mctx, "handlerMsg function id %v: not registered", request.Event)
 		return
+	}
+
+	if addonName := extractAddonNameFromEvent(request.Event); addonName != "" {
+		if err := addons.RequireModuleEnabled(mctx, addonName); err != nil {
+			SendError(client, request.Event, err)
+			return
+		}
 	}
 
 	// P0-10 消息级身份重验：长连接建立后账号可能已停用/成员被删/租户到期/撤权，
@@ -79,6 +87,18 @@ func handlerMsg(client *Client, message []byte) {
 		g.Log().Warningf(mctx, "handlerMsg msgGo Add err:%+v", err)
 		return
 	}
+}
+
+// extractAddonNameFromEvent 从 admin/addons/<name>/... 或 addons/<name>/... 事件中提取模块编码。
+func extractAddonNameFromEvent(event string) string {
+	parts := strings.Split(strings.Trim(event, "/"), "/")
+	if len(parts) >= 4 && parts[0] == "admin" && parts[1] == "addons" {
+		return parts[2]
+	}
+	if len(parts) >= 3 && parts[0] == "addons" {
+		return parts[1]
+	}
+	return ""
 }
 
 // RegisterMsg 注册消息

@@ -41,6 +41,14 @@ func init() {
 	}
 }
 
+// SetStdoutPrint enables/disables printing to stdout.
+//
+// 供 FireGo AI 原生 CLI（gen dao/service --json）静默生成进度，
+// 保证 stdout 只包含结构化 JSON；不影响文件日志与其他进程日志配置。
+func SetStdoutPrint(enabled bool) {
+	logger.SetStdoutPrint(enabled)
+}
+
 // SetHeaderPrint enables/disables header printing to stdout.
 func SetHeaderPrint(enabled bool) {
 	logger.SetHeaderPrint(enabled)

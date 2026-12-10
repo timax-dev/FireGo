@@ -1,0 +1,118 @@
+---
+name: firego-db-migration
+description: FireGo PostgreSQL + MySQL 双端幂等迁移与种子同步规范（p<N> 编号、禁改已发布迁移、建表字段约定、类型映射、共享表登记与 test-tenant --fresh 验证）
+---
+
+# FireGo 双端迁移与建表约定
+
+> 触发场景：新增/修改表结构、编写迁移 SQL、同步 `hotgo-pg.sql` 种子、调整建表字段、登记共享表。
+> 全局铁律见仓库根 `AGENTS.md`。
+
+## 1. 铁律
+
+- 迁移目录：`server/storage/data/migrate/`
+- 命名：`p<N>_<topic>_pgsql.sql` 与 `p<N>_<topic>_mysql.sql` **必须成对**（`ARCH-07` 强制）
+- **严禁修改已发布迁移 `p1`～当前最大编号**；结构变更只能新增 `p<N+1>`
+- 双端脚本都必须**幂等**：`IF NOT EXISTS` / `NOT EXISTS` 守卫，可重复执行不报错
+- 合并到种子：同步追加到 `server/storage/data/hotgo-pg.sql` 末尾（保持与迁移文件一致）
+- 迁移在服务启动时按方言自动执行，已应用记录于 `hg_sys_migration`（文件名 + checksum）
+
+## 2. 取下一个编号
+
+```bash
+cd server && go run main.go inspect --json | jq '.migrations'
+# { "latestNumber": 18, "latestFile": "...p18...", "nextPrefix": "p19_", ... }
+```
+
+`latestNumber` 按**数值序**计算（不是字典序，p9 < p17），`nextPrefix` 直接可用于新脚本名。
+
+## 3. 幂等写法
+
+PostgreSQL：
+
+```sql
+INSERT INTO hg_admin_menu (pid, level, tree, title, name, path, component, type, permissions, sort, status, created_at, updated_at)
+SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', '标题', 'menu_name', 'path', '/component/index', 2, '', 10, 1, now(), now()
+FROM hg_admin_menu p
+WHERE p.name = 'Develops'
+  AND NOT EXISTS (SELECT 1 FROM hg_admin_menu x WHERE x.name = 'menu_name');
+
+ALTER TABLE hg_xxx ADD COLUMN IF NOT EXISTS foo VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_hg_xxx_code ON hg_xxx (code);
+```
+
+MySQL 8.x：
+
+```sql
+INSERT INTO hg_admin_menu (...)
+SELECT p.id, p.level + 1, CONCAT(p.tree, 'tr_', p.id, ' '), '标题', 'menu_name', ...
+FROM hg_admin_menu p
+WHERE p.name = 'Develops'
+  AND NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_admin_menu) x WHERE x.name = 'menu_name');
+```
+
+MySQL 在 `INSERT ... SELECT` 的同表 `NOT EXISTS` 必须包一层派生表（`SELECT * FROM t`），否则报 "can't specify target table"。
+
+## 4. 建表字段约定
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `id` | bigint NOT NULL AUTO_INCREMENT/SERIAL | 主键，必须 |
+| `created_at` | datetime | 创建时间，**自动写入，禁止手动赋值** |
+| `updated_at` | datetime | 更新时间，**自动维护，禁止手动赋值** |
+| `deleted_at` | datetime | 软删除；存在时查询自动 `IS NULL`，删除只更新该字段 |
+| `created_by` | bigint | 创建者，自动写入 |
+| `updated_by` | bigint | 更新者，自动维护 |
+| `deleted_by` | bigint | 删除者，自动写入 |
+| `status` | tinyint | 状态，默认用字典 `sys_normal_disable` |
+| `sort` | int | 排序；存在时编辑表单自动取最大值+1 |
+| `pid` | bigint | 树表上级 ID（树表必须） |
+| `level` | int | 树等级（树表必须，自动维护） |
+| `tree` | varchar(512) | 关系树（树表必须，自动维护） |
+| `tenant_id` | bigint | 租户 ID（多租户业务表必须） |
+| `account_id` | bigint | 全局账号 ID（account 域业务表必须） |
+
+### 4.1 类型 → Go 映射（影响生成代码）
+
+- `tinyint/int/smallint` → `int`；`unsigned` → `uint`
+- `bigint` → `int64`；`unsigned` → `uint64`
+- `varchar/text/char` → `string`
+- `datetime/timestamp` → `*gtime.Time`
+- `json/jsonb` → `*gjson.Json`
+- `decimal/float/double` → `float64`
+
+### 4.2 特殊字段查询
+
+- `string` → `LIKE` 模糊
+- `int/uint/int64` → `=` 精确
+- `created_by`/`updated_by`/`deleted_by` → 关键词查询（ID/用户名/手机号），调用 `service.AdminMember().GetIdsByKeyword()`
+
+## 5. 多租户与共享表
+
+- 业务表必须含 `tenant_id`（或 `account_id`）；无归属列的表若要在身份请求中访问，必须在 `server/internal/library/hgorm/shared_tables.go` 的 `sharedTables` 显式登记理由，否则 fail-closed 被拦截。
+- 角色关联表 `hg_admin_role_menu` / `hg_admin_role_casbin` **不得**登记为共享表，必须经租户内角色作用域方法访问。
+- 平台级主数据（菜单、租户、套餐、定时任务、黑名单、代码生成、许可证、迁移版本等）已登记；新增平台表需补登记。
+- `hg_sys_addons_config` 按 `tenant_id` 隔离（0 平台模板 / T 租户覆盖），读写必须经 `service.SysAddonsConfig()`，禁止裸查裸写。
+
+## 6. 验证门禁
+
+```bash
+cd server && go run main.go doctor --json   # ARCH-07 双端成对
+bash scripts/check-arch.sh
+bash scripts/test-tenant.sh --fresh         # 从 hotgo-pg.sql 重建独立验证库并跑迁移/租户回归
+bash scripts/test-tenant.sh --fresh --keep  # 保留验证库便于排查
+```
+
+- `--fresh` 不触碰开发库：新建 `hotgo_ci_verify`、复制 server 树、仅改副本数据库连接
+- 写库测试必须只在 verify/test 库执行；禁止连开发库 `firego` 写数据
+- 脚本可移植性：`mktemp` 模板必须以 `X` 结尾（macOS BSD 限制）；`sed -i.bak` 兼容 GNU/BSD
+
+## 7. 已发布迁移示例
+
+- 租户主数据：`p1_multi_tenant_{pgsql,mysql}.sql`
+- 归属列：`p2_tenant_columns_*`、`p3_tenant_columns_*`
+- 软删除/审计：`p6_tenant_soft_delete_*`、`p7_tenant_audit_*`
+- 模块中心菜单：`p17_module_center_menu_*`
+- AI 代码工作台菜单：`p18_ai_code_menu_*`（页面 `develop_ai_code` + 按钮 `/aiCode/inspect`、`/aiCode/doctor`）
+
+新增迁移后必须执行：`hotgo-pg.sql` 末尾同步 → `doctor` → `test-tenant.sh --fresh`。

@@ -14,6 +14,7 @@ import (
 	_ "hotgo/addons/hgexample/logic"
 	_ "hotgo/addons/hgexample/queues"
 	"hotgo/addons/hgexample/router"
+	"hotgo/internal/consts"
 	"hotgo/internal/library/addons"
 	"hotgo/internal/service"
 	"sync"
@@ -34,7 +35,9 @@ func newModule() {
 		skeleton: &addons.Skeleton{
 			Label:       "功能案例",
 			Name:        "hgexample",
-			Group:       1,
+			Scope:       consts.ModuleScopeTenant,
+			MenuRoot:    "hgexample",
+			Group:       4,
 			Logo:        "",
 			Brief:       "系统的一些功能案例",
 			Description: "系统自带的功能使用示例及其说明，包含一些简单的交互",

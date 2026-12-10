@@ -106,3 +106,22 @@ type UpdateMenuIdsReq struct {
 }
 
 type UpdateMenuIdsRes struct{}
+
+// ModuleGroupsReq 获取套餐模块菜单分组
+type ModuleGroupsReq struct {
+	g.Meta `path:"/package/moduleGroups" method:"get" tags:"套餐" summary:"获取套餐模块菜单分组"`
+}
+
+type ModuleGroupsRes struct {
+	List []*sysin.PackageModuleGroup `json:"list" dc:"模块菜单分组"`
+}
+
+// SyncToTenantsReq 同步套餐菜单至存量租户
+type SyncToTenantsReq struct {
+	g.Meta `path:"/package/syncToTenants" method:"post" tags:"套餐" summary:"同步套餐菜单至存量租户"`
+	sysin.PackageSyncTenantsInp
+}
+
+type SyncToTenantsRes struct {
+	*sysin.PackageSyncTenantsModel
+}

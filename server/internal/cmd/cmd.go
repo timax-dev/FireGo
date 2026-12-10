@@ -79,7 +79,7 @@ var (
 )
 
 func init() {
-	if err := Main.AddCommand(All, Http, Queue, Cron, Auth, Tools, Up, Help); err != nil {
+	if err := Main.AddCommand(All, Http, Queue, Cron, Auth, Tools, Up, Help, Inspect, Doctor, Gen); err != nil {
 		panic(err)
 	}
 }

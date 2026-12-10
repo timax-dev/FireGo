@@ -18,6 +18,7 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gcfg"
 	"github.com/gogf/gf/v2/os/gtime"
+	"github.com/gogf/gf/v2/util/gconv"
 
 	addonsysin "hotgo/addons/hgexample/model/input/sysin"
 	addonservice "hotgo/addons/hgexample/service"
@@ -587,16 +588,18 @@ func TestTenantIsolationLogicLayer(t *testing.T) {
 		t.Errorf("租户A用户不应见他人订单: got=%d want=0", n)
 	}
 
-	// 客户端显式传入他租户ID 时，与上下文过滤取交集，不得越权
+	// 客户端伪造他租户ID 时，请求模型不接收归属字段，仍只返回本租户数据。
 	in := &addonsysin.TenantOrderListInp{}
 	in.Page = 1
 	in.PerPage = 20
-	in.TenantId = 999
+	if err = gconv.Scan(g.Map{"tenantId": 999, "merchantId": 999, "userId": 999}, in); err != nil {
+		t.Fatalf("构造伪造归属过滤请求失败: %+v", err)
+	}
 	_, n, err = addonservice.SysTenantOrder().List(aLeader, in)
 	if err != nil {
-		t.Fatalf("带他租户ID的列表查询失败: %+v", err)
+		t.Fatalf("带伪造归属字段的列表查询失败: %+v", err)
 	}
-	if n != 0 {
-		t.Errorf("客户端传入他租户ID不应返回数据: got=%d want=0", n)
+	if n != aBase {
+		t.Errorf("伪造归属字段不得改变本租户查询范围: got=%d want=%d", n, aBase)
 	}
 }

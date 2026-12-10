@@ -13,6 +13,7 @@ import (
 type SysAddonsConfig struct {
 	g.Meta       `orm:"table:hg_sys_addons_config, do:true"`
 	Id           any         // 配置ID
+	TenantId     any         // 租户ID，0为平台默认配置
 	AddonName    any         // 插件名称
 	Group        any         // 分组
 	Name         any         // 参数名称

@@ -1,0 +1,303 @@
+---
+name: firego-new-module
+description: FireGo 新建垂直业务插件模块或集成外部 GitHub 仓库的标准 SOP（inspect → gen addon → gen crud → 业务开发 → doctor → test-tenant --fresh），含插件隔离、运行期启停与配置隔离规范
+---
+
+# FireGo 新建模块 / 集成外部仓库
+
+> 触发场景：新增插件模块、把外部 GitHub 项目集成进 FireGo、需要了解插件目录结构 / 路由前缀 / 运行期启停 / 配置隔离 / 定时任务 / 队列 / 隐式注册。
+> 全局铁律见仓库根 `AGENTS.md`；本 Skill 只承载执行细节与模板。
+
+## 0. 先读实时基线
+
+```bash
+cd server && go run main.go inspect --json   # 模块/平台专属/共享表/字典/最新迁移号/CLI 能力
+```
+
+代码生成一律先 `--dry-run --json` 审阅文件清单，再落盘。
+
+## 1. 新建插件骨架
+
+```bash
+cd server
+go run main.go gen addon --name blog --label 博客 --scope tenant --group 1 --dry-run --json
+# 确认清单后去掉 --dry-run
+go run main.go gen addon --name blog --label 博客 --scope tenant --group 1
+```
+
+- `--name`：`^[a-z][a-z0-9_]{1,23}$`，必须与目录名一致
+- `--scope`：`platform` / `tenant` / `account`，空值默认 `tenant`
+- `--group`：`1` 业务模块、`2` 外部集成、`3` 平台扩展、`4` 开发示例
+- `--menu-root`：菜单根节点（对应 `hg_admin_menu.name`），默认等于 `name`
+- 生成器存在同名模块/目标文件时 fail-closed 拒绝覆写；生成结果可用 `go run main.go doctor --json` 复核
+- 生成**不依赖**也不修改 `server/resource/generate/default/addon/` 模板；模板仅作参考阅读
+
+前端目录由生成器创建：
+
+```
+web/src/api/addons/<addonName>/
+web/src/views/addons/<addonName>/
+```
+
+## 2. 插件目录结构
+
+每个插件拥有独立微架构，与主模块镜像，包路径前缀 `hotgo/addons/<addonName>/`：
+
+```
+server/addons/<addonName>/
+├── main.go           # 入口：module 结构体实现 Module 接口，init() 注册
+├── global/
+│   ├── global.go     # 插件级全局变量
+│   └── init.go       # Init(ctx, skeleton) / GetSkeleton()
+├── api/
+│   ├── admin/        # 后台接口契约（同主模块 api 写法）
+│   ├── api/          # 前台 API 契约
+│   └── home/         # 首页接口契约（如有）
+├── controller/
+│   ├── admin/sys/    # 后台薄控制器
+│   ├── api/          # 前台控制器
+│   └── home/         # 首页控制器（如有）
+├── logic/
+│   ├── logic.go      # 匿名导入各 logic 子包触发 init()
+│   └── sys/          # 业务实现（同主模块 logic 写法）
+├── service/          # 插件内接口声明与注册（独立，不混入主模块 service）
+├── model/
+│   └── input/sysin/  # 插件内入参/出参（调用主模块服务时继承主模块 input 结构）
+├── router/
+│   ├── admin.go      # addons.RouterPrefix() 前缀 + 中间件
+│   ├── api.go        # 前台路由
+│   ├── home.go       # 首页路由（如有）
+│   ├── websocket.go  # WebSocket 路由（如有）
+│   └── genrouter/
+│       ├── init.go   # 插件版 genrouter：Register(ctx, group) 使用插件前缀
+│       └── *.go      # 每个生成模块追加到插件 LoginRequiredRouter
+├── consts/           # 插件内常量与字典（同主模块写法）
+├── crons/            # 定时任务（可选，必须含 IsModuleEnabled 守卫）
+├── queues/           # 队列消费者（可选，必须含 IsModuleEnabled 守卫）
+└── resource/         # 静态资源与模板（可选）
+```
+
+## 3. 插件入口 `main.go`
+
+```go
+package <addonName>
+
+import (
+    "context"
+    "github.com/gogf/gf/v2/net/ghttp"
+    "github.com/gogf/gf/v2/os/gctx"
+    _ "hotgo/addons/<addonName>/crons"
+    "hotgo/addons/<addonName>/global"
+    _ "hotgo/addons/<addonName>/logic"
+    _ "hotgo/addons/<addonName>/queues"
+    "hotgo/addons/<addonName>/router"
+    "hotgo/internal/consts"
+    "hotgo/internal/library/addons"
+    "hotgo/internal/service"
+    "sync"
+)
+
+type module struct {
+    skeleton *addons.Skeleton
+    ctx      context.Context
+    sync.Mutex
+}
+
+func init() { newModule() }
+
+func newModule() {
+    m := &module{
+        skeleton: &addons.Skeleton{
+            Label:       "插件显示名",
+            Name:        "<addonName>",              // 与目录名一致
+            Scope:       consts.ModuleScopeTenant,   // platform/tenant/account（必填）
+            MenuRoot:    "<addonName>",              // 对应 hg_admin_menu.name，供套餐按模块授权
+            Repo:        "",                         // 可选：来源仓库
+            Group:       1,                          // 1业务 2外部集成 3平台扩展 4开发示例
+            Brief:       "简介",
+            Description: "详细描述",
+            Author:      "作者",
+            Version:     "v1.0.0",
+        },
+        ctx: gctx.New(),
+    }
+    addons.RegisterModule(m)
+}
+
+func (m *module) Start(option *addons.Option) (err error) {
+    global.Init(m.ctx, m.skeleton)
+    option.Server.Group("/", func(group *ghttp.RouterGroup) {
+        group.Middleware(service.Middleware().Addon)
+        router.Admin(m.ctx, group)
+        router.Api(m.ctx, group)
+    })
+    return
+}
+// 其余方法：Stop、Ctx、GetSkeleton、Install、Upgrade、UnInstall（默认留空）
+```
+
+⚠️ `Scope` 必须显式声明合法值（`ARCH-05` 强制）；`MenuRoot` 用于套餐按模块授权。
+
+## 4. global / router / genrouter
+
+`global/init.go`：
+
+```go
+func Init(ctx context.Context, sk *addons.Skeleton) { skeleton = sk }
+func GetSkeleton() *addons.Skeleton {
+    if skeleton == nil { panic("addon skeleton not initialized.") }
+    return skeleton
+}
+```
+
+`router/admin.go`（前台 `api.go` / 首页 `home.go` 同理）：
+
+```go
+func Admin(ctx context.Context, group *ghttp.RouterGroup) {
+    prefix := addons.RouterPrefix(ctx, consts.AppAdmin, global.GetSkeleton().Name)
+    group.Group(prefix, func(group *ghttp.RouterGroup) {
+        group.Bind(sys.Index)                                  // 免登录
+        group.Middleware(service.Middleware().AdminAuth)       // 需登录
+        group.Bind(sys.Comp, sys.Config)
+    })
+    genrouter.Register(ctx, group)                             // 代码生成路由
+}
+```
+
+`router/genrouter/init.go`（插件版，必须传 ctx/group）：
+
+```go
+func Register(ctx context.Context, group *ghttp.RouterGroup) {
+    prefix := addons.RouterPrefix(ctx, consts.AppAdmin, global.GetSkeleton().Name)
+    group.Group(prefix, func(group *ghttp.RouterGroup) {
+        if len(NoLoginRouter) > 0 { group.Bind(NoLoginRouter...) }
+        group.Middleware(service.Middleware().AdminAuth)
+        if len(LoginRequiredRouter) > 0 { group.Bind(LoginRequiredRouter...) }
+    })
+}
+```
+
+`router/genrouter/<module>.go`：
+
+```go
+func init() {
+    LoginRequiredRouter = append(LoginRequiredRouter, sys.XxxModule)
+}
+```
+
+## 5. 路由前缀（禁止硬编码）
+
+```
+后台：/admin/<addonName>/...   → controller/admin/sys/
+前台：/api/<addonName>/...     → controller/api/
+首页：/home/<addonName>/...    → controller/home/
+WebSocket：/socket/<addonName>/...
+```
+
+前缀一律 `addons.RouterPrefix(ctx, consts.AppAdmin, global.GetSkeleton().Name)` 生成，**禁止在路由文件里写死路径前缀**。
+
+## 6. 运行期启停与配置隔离
+
+- 模块编译期注册；平台在「系统设置 → 模块中心」通过 `/addons/status` 控制运行期启停，HTTP/WebSocket/Cron/Queue 即时生效，无需重启；不再提供在线安装/更新/卸载/源码构建入口。
+- HTTP 由 `service.Middleware().Addon` 自动熔断；WebSocket 事件名必须为 `admin/addons/<addonName>/<event>` 或 `addons/<addonName>/<event>`，否则统一守卫无法识别。
+- 自定义 Cron/Queue 执行入口**首行**必须守卫（`ARCH-04` 强制）：
+
+```go
+if !addons.IsModuleEnabled(ctx, global.GetSkeleton().Name) {
+    return nil
+}
+```
+
+- `hg_sys_addons_config` 按 `tenant_id` 隔离：`0` 平台默认模板，`T` 租户覆盖。配置读写必须经 `service.SysAddonsConfig()`，**禁止裸查/裸写**；租户只能覆盖平台模板已有 key；平台与 `platform` 域模块配置强制 `hgorm.RequirePlatformIdentity`；只读代管态禁止写入。
+- `platform` 域模块必须在 `consts.PlatformOnlyModules` 登记权限前缀与 `MenuRoot`，禁止进入租户套餐；`tenant`/`account` 域的非空 `MenuRoot` 会自动出现在套餐按模块快捷分组中。
+
+## 7. 插件调用主模块服务（避免 import cycle）
+
+在插件 input 层继承主模块 input 结构：
+
+```go
+// 插件 model/input/sysin/config.go
+type UpdateConfigInp struct {
+    sysin.UpdateAddonsConfigInp
+}
+
+// 插件 logic 中
+in.UpdateAddonsConfigInp.AddonName = global.GetSkeleton().Name
+return service.SysAddonsConfig().UpdateConfigByGroup(ctx, in.UpdateAddonsConfigInp)
+```
+
+插件内部获取自身信息：`global.GetSkeleton()`；判断插件请求：`contexts.IsAddonRequest(ctx)` / `contexts.GetAddonName(ctx)`。
+
+**插件间完全隔离**：禁止 import 另一个插件的包（`ARCH-02` 强制），跨插件协作只能经主模块 service。
+
+## 8. 隐式注册
+
+`server/addons/modules/<addonName>.go` 仅一行匿名导入：
+
+```go
+package modules
+
+import _ "hotgo/addons/<addonName>"
+```
+
+`gen addon` 会自动生成该文件。
+
+## 9. 定时任务与消息队列
+
+主模块放 `internal/crons` / `internal/queues`，插件放 `addons/<name>/crons|queues`，均通过 `init()` 注册。
+
+```go
+// 定时任务
+var MyTask = &cMyTask{name: "myTask"}   // name 与后台配置一致
+func init() { cron.Register(MyTask) }
+func (c *cMyTask) Execute(ctx context.Context, parser *cron.Parser) (err error) {
+    parser.Logger.Infof(ctx, "任务执行：%v", ...)
+    return
+}
+
+// 队列消费者：topic 统一定义在 consts/queue.go（或模块 consts）
+func init() { queue.RegisterConsumer(MyConsumer) }
+func (q *qMyConsumer) GetTopic() string { return consts.QueueMyTopic }
+func (q *qMyConsumer) Handle(ctx context.Context, mqMsg queue.MqMsg) (err error) {
+    var data MyData
+    if err = json.Unmarshal(mqMsg.Body, &data); err != nil { return }
+    return
+}
+
+// 发送
+queue.Push(consts.QueueMyTopic, data)
+queue.SendDelayMsg(consts.QueueMyTopic, data, 10) // redis: 秒；rocketmq: 延迟级别
+```
+
+## 10. 集成外部 GitHub 仓库 SOP
+
+1. `inspect --json` 读取模块/迁移/字典基线，确认命名与归属域。
+2. 阅读外部仓库，把可复用的纯逻辑（算法、SDK 封装、数据结构）落到插件内部包，**不要**把外部工程的路由/ORM 直接搬入。
+3. `gen addon` 生成骨架 → 实现 `router/api.go`（前台接口）或 `router/admin.go`。
+4. 需要持久化时新建表（见 `firego-db-migration`）并 `gen crud --addon <name>`。
+5. 外部依赖尽量收敛在 `logic/`；**禁止新增第三方 Go/npm 依赖**（需设计文档与 Goal 授权）。
+6. 平台型能力（对外集成控制台等）发布前在 `consts.PlatformOnlyModules` 登记。
+7. 门禁：`go run main.go doctor --json` → `bash scripts/check-arch.sh` → `bash scripts/test-tenant.sh --fresh`。
+
+## 11. 新增插件检查清单
+
+后端：
+- [ ] `addons/<name>/main.go`：Module 接口 + `Scope`/`MenuRoot`/`Repo`
+- [ ] `addons/<name>/global/`、`addons/modules/<name>.go`
+- [ ] `addons/<name>/service/`（独立接口声明）与 `logic/logic.go`
+- [ ] `logic/sys/<module>.go`、`model/input/sysin/<module>.go`
+- [ ] `api/admin/<module>/<module>.go`、`controller/admin/sys/<module>.go`
+- [ ] `router/admin.go`、`router/genrouter/{init.go,<module>.go}`
+- [ ] `crons/`、`queues/` 执行入口含 `IsModuleEnabled` 守卫（如有）
+
+前端：
+- [ ] `web/src/api/addons/<name>/index.ts`
+- [ ] `web/src/views/addons/<name>/model.ts`、`index.vue`、`edit.vue`
+
+## 12. 参考实现
+
+- 完整插件：`server/addons/hgexample/`（main/global/router/genrouter/logic/config）
+- 插件路由注册：`server/addons/hgexample/router/admin.go`
+- 插件 genrouter：`server/addons/hgexample/router/genrouter/`
+- 插件调用主模块服务：`server/addons/hgexample/logic/sys/config.go`
+- 生成模板（仅参考，禁止修改）：`server/resource/generate/default/addon/`

@@ -11,6 +11,7 @@ import (
 // SysAddonsConfig is the golang structure for table sys_addons_config.
 type SysAddonsConfig struct {
 	Id           int64       `json:"id"           orm:"id"            description:"配置ID"`
+	TenantId     int64       `json:"tenantId"     orm:"tenant_id"     description:"租户ID，0为平台默认配置"`
 	AddonName    string      `json:"addonName"    orm:"addon_name"    description:"插件名称"`
 	Group        string      `json:"group"        orm:"group"         description:"分组"`
 	Name         string      `json:"name"         orm:"name"          description:"参数名称"`

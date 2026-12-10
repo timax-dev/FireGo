@@ -11,8 +11,10 @@ import (
 )
 
 func init() {
-	dict.RegisterEnums("addonsGroupOptions", "插件分组", AddonsGroupOptions)
+	dict.RegisterEnums("addonsGroupOptions", "模块分组", AddonsGroupOptions)
+	dict.RegisterEnums("moduleScopeOptions", "模块归属域", ModuleScopeOptions)
 	dict.RegisterEnums("addonsInstallStatus", "插件安装状态", AddonsInstallStatusOptions)
+	dict.RegisterEnums("addonsRuntimeStatus", "模块运行状态", AddonsRuntimeStatusOptions)
 	dict.RegisterEnums("addonsExtend", "插件扩展", AddonsExtendOptions)
 }
 
@@ -22,26 +24,34 @@ const (
 )
 
 const (
-	AddonsGroupPlug       = 1 // 功能扩展
-	AddonsGroupBusiness   = 2 // 主要业务
-	AddonsGroupThirdParty = 3 // 第三方插件
-	AddonsGroupMiniApp    = 4 // 小程序
-	AddonsGroupCustomer   = 5 // 客户关系
-	AddonsGroupActivity   = 6 // 营销及活动
-	AddonsGroupServices   = 7 // 常用服务及工具
-	AddonsGroupBiz        = 8 // 行业解决方案
+	ModuleScopePlatform = "platform"
+	ModuleScopeTenant   = "tenant"
+	ModuleScopeAccount  = "account"
 )
 
-// AddonsGroupOptions 插件分组选项
+var ModuleScopeOptions = []*model.Option{
+	dict.GenPrimaryOption(ModuleScopePlatform, "平台"),
+	dict.GenSuccessOption(ModuleScopeTenant, "租户"),
+	dict.GenInfoOption(ModuleScopeAccount, "全局账号"),
+}
+
+const (
+	AddonsGroupPlug       = 1 // 业务模块
+	AddonsGroupBusiness   = 2 // 外部集成
+	AddonsGroupThirdParty = 3 // 平台扩展
+	AddonsGroupMiniApp    = 4 // 开发示例
+	AddonsGroupCustomer   = 5 // 历史兼容：客户关系
+	AddonsGroupActivity   = 6 // 历史兼容：营销及活动
+	AddonsGroupServices   = 7 // 历史兼容：常用服务及工具
+	AddonsGroupBiz        = 8 // 历史兼容：行业解决方案
+)
+
+// AddonsGroupOptions 模块分组选项
 var AddonsGroupOptions = []*model.Option{
-	dict.GenInfoOption(AddonsGroupPlug, "功能扩展"),
-	dict.GenInfoOption(AddonsGroupBusiness, "主要业务"),
-	dict.GenInfoOption(AddonsGroupThirdParty, "第三方插件"),
-	dict.GenInfoOption(AddonsGroupMiniApp, "小程序"),
-	dict.GenInfoOption(AddonsGroupCustomer, "客户关系"),
-	dict.GenInfoOption(AddonsGroupActivity, "营销及活动"),
-	dict.GenInfoOption(AddonsGroupServices, "常用服务及工具"),
-	dict.GenInfoOption(AddonsGroupBiz, "行业解决方案"),
+	dict.GenInfoOption(AddonsGroupPlug, "业务模块"),
+	dict.GenInfoOption(AddonsGroupBusiness, "外部集成"),
+	dict.GenInfoOption(AddonsGroupThirdParty, "平台扩展"),
+	dict.GenInfoOption(AddonsGroupMiniApp, "开发示例"),
 }
 
 var AddonsGroupIconMap = map[int]string{
@@ -67,6 +77,14 @@ var AddonsInstallStatusOptions = []*model.Option{
 	dict.GenInfoOption(AddonsInstallStatusNo, "未安装"),
 	dict.GenInfoOption(AddonsInstallStatusUn, "已卸载"),
 }
+
+// AddonsRuntimeStatusOptions 模块运行状态选项
+var AddonsRuntimeStatusOptions = []*model.Option{
+	dict.GenSuccessOption(AddonsInstallStatusOk, "启用"),
+	dict.GenWarningOption(AddonsInstallStatusUn, "停用"),
+}
+
+const CacheModuleRuntimeEnabledPrefix = "module:runtime:enabled:"
 
 const (
 	AddonsExtendResourcePublic   = "resourcePublic"

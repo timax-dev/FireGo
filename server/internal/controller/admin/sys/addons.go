@@ -36,6 +36,12 @@ func (c *cAddons) Build(ctx context.Context, req *addons.BuildReq) (res *addons.
 	return
 }
 
+// Status 更新模块运行状态
+func (c *cAddons) Status(ctx context.Context, req *addons.StatusReq) (res *addons.StatusRes, err error) {
+	err = service.SysAddons().Status(ctx, &req.AddonsStatusInp)
+	return
+}
+
 // Install 安装模块
 func (c *cAddons) Install(ctx context.Context, req *addons.InstallReq) (res *addons.InstallRes, err error) {
 	if err = service.SysAddons().Install(ctx, &req.AddonsInstallInp); err != nil {

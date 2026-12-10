@@ -14,6 +14,7 @@ import (
 	"github.com/gogf/gf/v2/util/gconv"
 
 	"hotgo/internal/consts"
+	"hotgo/internal/library/addons"
 	"hotgo/internal/library/casbin"
 	"hotgo/internal/library/hgrds/lock"
 	"hotgo/internal/library/hgrds/pubsub"
@@ -53,6 +54,7 @@ func SubscribeClusterSync(ctx context.Context) {
 	pubsub.RegisterResync(consts.ClusterSyncTenantUsable, func(ctx context.Context) {
 		tenantconf.ClearTenantCache(ctx)
 	})
+	pubsub.RegisterResync(consts.ClusterSyncModuleRuntime, resyncModuleRuntime)
 	pubsub.RegisterResync(consts.ClusterSyncCasbin, func(ctx context.Context) {
 		if err := syncCasbinRefresh(ctx); err != nil {
 			g.Log().Warningf(ctx, "订阅重连兜底：casbin 策略重载失败 err:%v", err)
@@ -64,6 +66,7 @@ func SubscribeClusterSync(ctx context.Context) {
 		consts.ClusterSyncSysBlacklist:  service.SysBlacklist().ClusterSync,          // 系统黑名单
 		consts.ClusterSyncSysSuperAdmin: service.AdminMember().ClusterSyncSuperAdmin, // 超管
 		consts.ClusterSyncTenantUsable:  syncTenantUsable,                            // 租户可用性缓存（G-11）
+		consts.ClusterSyncModuleRuntime: syncModuleRuntime,                           // 模块运行状态缓存
 		consts.ClusterSyncCasbin:        syncCasbin,                                  // casbin 策略缓存（G-16）
 	})
 
@@ -81,6 +84,7 @@ func clusterFullSync(ctx context.Context) {
 	service.SysBlacklist().Load(ctx)
 	service.AdminMember().LoadSuperAdmin(ctx)
 	tenantconf.ClearTenantCache(ctx)
+	addons.InvalidateModuleEnabledCache(ctx, "")
 	if err := syncCasbinRefresh(ctx); err != nil {
 		g.Log().Warningf(ctx, "启动全量加载：casbin 策略失败 err:%v", err)
 	}
@@ -106,6 +110,20 @@ func syncTenantUsable(ctx context.Context, message *gredis.Message) {
 		return
 	}
 	tenantconf.ClearTenantCache(ctx)
+}
+
+// syncModuleRuntime 处理模块运行状态缓存失效广播，仅清理本进程，避免集群回环。
+func syncModuleRuntime(ctx context.Context, message *gredis.Message) {
+	if message == nil {
+		addons.InvalidateModuleEnabledCache(ctx, "")
+		return
+	}
+	addons.InvalidateModuleEnabledCache(ctx, message.Payload)
+}
+
+// resyncModuleRuntime 在订阅重连后全清模块运行状态缓存。
+func resyncModuleRuntime(ctx context.Context) {
+	addons.InvalidateModuleEnabledCache(ctx, "")
 }
 
 // PublishClusterSync 推送集群同步消息，如果没有开启集群部署，则不进行推送
