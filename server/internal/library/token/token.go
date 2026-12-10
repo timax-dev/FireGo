@@ -37,14 +37,14 @@ const (
 )
 
 type Token struct {
-	ExpireAt     int64  `json:"exp"`     // token过期时间
-	RefreshAt    int64  `json:"ra"`      // 刷新时间
-	RefreshCount int64  `json:"rc"`      // 刷新次数
-	Status       string `json:"st"`      // 会话状态：pending/active/revoked
-	AccountId    int64  `json:"aid"`     // 账号ID（单端绑定维度）
-	MemberId     int64  `json:"mid"`     // 成员关系ID
-	AuthVersion  int64  `json:"av"`      // 签发时的账号认证版本
-	MemberVer    int64  `json:"mv"`      // 签发时的成员会话版本
+	ExpireAt     int64  `json:"exp"` // token过期时间
+	RefreshAt    int64  `json:"ra"`  // 刷新时间
+	RefreshCount int64  `json:"rc"`  // 刷新次数
+	Status       string `json:"st"`  // 会话状态：pending/active/revoked
+	AccountId    int64  `json:"aid"` // 账号ID（单端绑定维度）
+	MemberId     int64  `json:"mid"` // 成员关系ID
+	AuthVersion  int64  `json:"av"`  // 签发时的账号认证版本
+	MemberVer    int64  `json:"mv"`  // 签发时的成员会话版本
 }
 
 var (
@@ -67,6 +67,14 @@ func GetConfig() *model.TokenConfig {
 // 版本字段写入缓存与 Claims，供每请求校验。
 func Login(ctx context.Context, user *model.Identity) (string, int64, error) {
 	return issue(ctx, user, SessionActive, true)
+}
+
+// LoginHandoff 签发平台管理员进入租户的独立会话，不占用客户单端登录绑定。
+func LoginHandoff(ctx context.Context, user *model.Identity) (string, int64, error) {
+	if user == nil || user.ImpersonatedBy <= 0 {
+		return "", 0, gerror.New("代理登录必须指定平台操作者")
+	}
+	return issue(ctx, user, SessionActive, false)
 }
 
 // loginPending 在账号级锁内签发 pending Token，供切换/选择时先写不可用状态再激活。
@@ -248,7 +256,7 @@ func ParseLoginUser(r *ghttp.Request) (user *model.Identity, err error) {
 			g.Log().Warningf(ctx, "token 续期失败 err:%+v", setErr)
 			return
 		}
-		if !config.MultiLogin {
+		if !config.MultiLogin && claims.Identity.ImpersonatedBy <= 0 {
 			if setErr := cache.Instance().Set(ctx, bindKey, tokenKey, duration); setErr != nil {
 				g.Log().Warningf(ctx, "token 续期失败 err:%+v", setErr)
 			}
@@ -370,8 +378,8 @@ func parseLoginUser(r *ghttp.Request) (claims *Claims, tk *Token, tokenKey strin
 		return
 	}
 
-	// 是否允许多端登录
-	if !config.MultiLogin {
+	// 代理会话不复用客户绑定键，其余会话仍保持单端互踢语义。
+	if !config.MultiLogin && claims.Identity.ImpersonatedBy <= 0 {
 		origin, err := cache.Instance().Get(ctx, bindKey)
 		if err != nil {
 			g.Log().Debugf(ctx, "bindKey get err:%+v", err)

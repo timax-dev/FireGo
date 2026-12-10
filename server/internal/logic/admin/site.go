@@ -643,6 +643,10 @@ func (s *sAdminSite) BindUserContext(ctx context.Context, claims *model.Identity
 		LoginAt:       claims.LoginAt,
 		AuthVersion:   claims.AuthVersion,
 		MemberVersion: mb.SessionVersion,
+		// 代理身份来自已验证的签名 Token，重建数据库身份时必须保留审计与只读策略。
+		ImpersonatedBy:   claims.ImpersonatedBy,
+		ImpersonatorName: claims.ImpersonatorName,
+		ImpersonateMode:  claims.ImpersonateMode,
 	}
 
 	contexts.SetUser(ctx, user)

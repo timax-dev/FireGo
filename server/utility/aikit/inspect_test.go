@@ -84,8 +84,8 @@ func TestInspectReportFields(t *testing.T) {
 	if len(report.CLICommands) == 0 {
 		t.Fatal("cliCommands 不能为空")
 	}
-	if len(report.HardRules) != 7 {
-		t.Fatalf("hardRules 期望 7 条，实际 %d", len(report.HardRules))
+	if len(report.HardRules) != 8 {
+		t.Fatalf("hardRules 期望 8 条，实际 %d", len(report.HardRules))
 	}
 	if report.Modules == nil {
 		t.Fatal("modules 必须为空数组而非 nil，保证 JSON 输出为 []")
@@ -118,8 +118,8 @@ func TestInspectReportFields(t *testing.T) {
 		}
 		ruleIDs[r.DoctorRuleID] = true
 	}
-	if len(ruleIDs) != 7 {
-		t.Fatalf("7 条硬约束必须分别对应 7 条 doctor 规则，实际 %v", ruleIDs)
+	if len(ruleIDs) != 8 {
+		t.Fatalf("8 条硬约束必须分别对应 8 条 doctor 规则，实际 %v", ruleIDs)
 	}
 }
 

@@ -41,6 +41,16 @@ type InfoRes struct {
 	*sysin.TenantInfoModel
 }
 
+// HandoffReq 签发给平台超管的一次性租户跳转票据。
+type HandoffReq struct {
+	g.Meta `path:"/tenant/handoff" method:"post" tags:"租户" summary:"进入租户（新窗口）"`
+	sysin.TenantHandoffInp
+}
+
+type HandoffRes struct {
+	*sysin.TenantHandoffModel
+}
+
 // EditReq 修改/新增租户
 type EditReq struct {
 	g.Meta `path:"/tenant/edit" method:"post" tags:"租户" summary:"修改/新增租户"`
@@ -100,6 +110,6 @@ type StatsReq struct {
 }
 
 type StatsRes struct {
-	List    []*sysin.TenantStatsModel  `json:"list"    description:"分租户统计行（含平台自身行）"`
-	Summary *sysin.TenantStatsSummary  `json:"summary" description:"租户维度汇总（不含平台行）"`
+	List    []*sysin.TenantStatsModel `json:"list"    description:"分租户统计行（含平台自身行）"`
+	Summary *sysin.TenantStatsSummary `json:"summary" description:"租户维度汇总（不含平台行）"`
 }

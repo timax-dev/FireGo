@@ -30,6 +30,18 @@ func (a *cSite) Index(ctx context.Context, _ *base.SiteIndexReq) (res *base.Site
 	return
 }
 
+// Ops 平台控制面快捷入口。
+func (a *cSite) Ops(ctx context.Context, _ *base.SiteOpsReq) (res *base.SiteOpsRes, err error) {
+	redirectToPlane(ctx, consts.AppPlatform)
+	return
+}
+
+// App 租户业务面快捷入口。
+func (a *cSite) App(ctx context.Context, _ *base.SiteAppReq) (res *base.SiteAppRes, err error) {
+	redirectToPlane(ctx, consts.AppTenant)
+	return
+}
+
 // Home 欢迎页：保留原有渲染逻辑，路径迁到 /home。
 // 生产模式下隐藏精确版本号，避免未登录页面暴露部署指纹。
 func (a *cSite) Home(ctx context.Context, _ *base.SiteHomeReq) (res *base.SiteHomeRes, err error) {

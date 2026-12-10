@@ -15,7 +15,7 @@ import (
 	"github.com/gogf/gf/v2/errors/gerror"
 )
 
-// SeverityError 体检问题级别；当前 7 条规则均为 ERROR。
+// SeverityError 体检问题级别；当前 8 条规则均为 ERROR。
 const SeverityError = "ERROR"
 
 // DoctorIssue 单条体检问题，带精确行号与修复提示，AI 可按行号直接修复。
@@ -60,9 +60,10 @@ var doctorRules = []doctorRule{
 	{ArchRuleAddonScopeDeclared, "归属域显式声明", "插件 main.go 注册 Skeleton 必须显式声明合法 Scope"},
 	{ArchRuleFrontendConvention, "前端 HTTP/UI 规范", "web/src/views 与 web/src/api 禁止裸 axios/element-plus/ant-design-vue"},
 	{ArchRuleMigrationPair, "双端迁移成对", "storage/data/migrate 下 p<N> 与 biz_* 的 pgsql 与 mysql 脚本必须按基名成对存在"},
+	{ArchRuleDualPlaneBoundary, "双面边界隔离", "平台控制器不得进入 Tenant，租户业务/通用生成路由不得进入 Platform，非平台插件禁止注册 /platform"},
 }
 
-// RunDoctor 执行 7 条确定性架构规则。
+// RunDoctor 执行 8 条确定性架构规则。
 //
 // repoRoot 为仓库根（含 server/ 与 web/）。全部规则为纯静态分析，
 // 不连接数据库、不写文件；测试使用 t.TempDir() 构造违规夹具。
@@ -81,6 +82,7 @@ func RunDoctor(repoRoot string) (*DoctorReport, error) {
 		checkAddonScopeDeclared,
 		checkFrontendConvention,
 		checkMigrationPair,
+		checkDualPlaneBoundary,
 	}
 	for _, check := range checks {
 		found, err := check(serverRoot, webRoot)

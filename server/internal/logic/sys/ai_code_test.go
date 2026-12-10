@@ -101,7 +101,7 @@ func TestAiCodePlatformInspect(t *testing.T) {
 	aiCodeCheck(t, "AIC04a modules 非空", len(res.Modules) > 0, g.Map{"count": len(res.Modules)})
 	aiCodeCheck(t, "AIC04b sharedTables 非空", len(res.SharedTables) > 0, g.Map{"count": len(res.SharedTables)})
 	aiCodeCheck(t, "AIC04c cliCommands 非空", len(res.CLICommands) > 0, g.Map{"count": len(res.CLICommands)})
-	aiCodeCheck(t, "AIC04d hardRules=7", len(res.HardRules) == 7, g.Map{"count": len(res.HardRules)})
+	aiCodeCheck(t, "AIC04d hardRules=8", len(res.HardRules) == 8, g.Map{"count": len(res.HardRules)})
 	aiCodeCheck(t, "AIC04e tables 非空", len(res.Tables) > 0, g.Map{"count": len(res.Tables)})
 	aiCodeCheck(t, "AIC04f migrations.latestNumber>=18", res.Migrations.LatestNumber >= 18,
 		g.Map{"latest": res.Migrations.LatestNumber, "next": res.Migrations.NextPrefix})
@@ -122,7 +122,7 @@ func TestAiCodePlatformInspect(t *testing.T) {
 		t.Fatalf("AIC05 Doctor 失败: %+v", err)
 	}
 	aiCodeCheck(t, "AIC05 Doctor passed=true / 0 ERROR",
-		doc.DoctorReport != nil && doc.Passed && doc.ErrorCount == 0 && doc.RuleCount == 7,
+		doc.DoctorReport != nil && doc.Passed && doc.ErrorCount == 0 && doc.RuleCount == 8,
 		g.Map{"passed": doc.Passed, "errors": doc.ErrorCount, "rules": doc.RuleCount})
 }
 

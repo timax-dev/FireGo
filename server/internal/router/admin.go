@@ -7,6 +7,7 @@ package router
 
 import (
 	"context"
+	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"hotgo/internal/consts"
 	"hotgo/internal/controller/admin/admin"
@@ -23,6 +24,13 @@ func Admin(ctx context.Context, group *ghttp.RouterGroup) {
 	group.ALL("/login", func(r *ghttp.Request) {
 		r.Response.RedirectTo("/admin")
 	})
+
+	Tenant(ctx, group)
+	Platform(ctx, group)
+
+	if !g.Cfg().MustGet(ctx, "router.admin.legacyCompat", true).Bool() {
+		return
+	}
 
 	group.Group(simple.RouterPrefix(ctx, consts.AppAdmin), func(group *ghttp.RouterGroup) {
 		group.Bind(

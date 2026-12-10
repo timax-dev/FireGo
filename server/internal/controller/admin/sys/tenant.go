@@ -58,6 +58,16 @@ func (c *cTenant) Info(ctx context.Context, req *tenant.InfoReq) (res *tenant.In
 	return
 }
 
+// Handoff 签发一次性跳转票据，控制器只透传服务层。
+func (c *cTenant) Handoff(ctx context.Context, req *tenant.HandoffReq) (res *tenant.HandoffRes, err error) {
+	data, err := service.SysTenant().Handoff(ctx, &req.TenantHandoffInp)
+	if err != nil {
+		return
+	}
+	res = &tenant.HandoffRes{TenantHandoffModel: data}
+	return
+}
+
 // Edit 修改/新增租户
 func (c *cTenant) Edit(ctx context.Context, req *tenant.EditReq) (res *tenant.EditRes, err error) {
 	err = service.SysTenant().Edit(ctx, &req.TenantEditInp)

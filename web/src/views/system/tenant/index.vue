@@ -72,6 +72,34 @@
     <Edit ref="editRef" @reloadTable="reloadTable" />
     <Open ref="openRef" @reloadTable="reloadTable" />
     <Renew ref="renewRef" @reloadTable="reloadTable" />
+    <n-modal
+      v-model:show="handoffVisible"
+      preset="card"
+      title="进入租户（新窗口）"
+      class="tenant-handoff-modal"
+      :mask-closable="false"
+    >
+      <n-space vertical :size="16">
+        <span>
+          目标租户：<strong>{{ handoffTarget.name }}</strong>
+        </span>
+        <n-radio-group v-model:value="handoffMode">
+          <n-space vertical>
+            <n-radio value="super"> 租户超管模式（可代操作，全量审计） </n-radio>
+            <n-radio value="readonly"> 只读排查模式（禁止写入） </n-radio>
+          </n-space>
+        </n-radio-group>
+        <n-alert type="info" :bordered="false">
+          将在新标签页使用独立代理会话，不改变当前平台窗口，也不顶掉客户登录。
+        </n-alert>
+        <n-space justify="end">
+          <n-button @click="handoffVisible = false">取消</n-button>
+          <n-button type="primary" :loading="handoffLoading" @click="confirmHandoff">
+            打开新窗口
+          </n-button>
+        </n-space>
+      </n-space>
+    </n-modal>
   </div>
 </template>
 
@@ -83,7 +111,8 @@
   import { usePermission } from '@/hooks/web/usePermission';
   import { useDictStore } from '@/store/modules/dict';
   import { useUserStore } from '@/store/modules/user';
-  import { confirmSwitchViewTenant } from '@/utils/tenant/viewTenant';
+  import { buildTenantHandoffUrl } from '@/utils/plane';
+  import { Handoff } from '@/api/tenant';
   import { List, Delete, Status, Export } from '@/api/system/tenant';
   import { PlusOutlined, DeleteOutlined, ExportOutlined } from '@vicons/antd';
   import { columns, schemas, loadOptions, State } from './model';
@@ -105,6 +134,10 @@
   const renewRef = ref();
 
   const checkedIds = ref([]);
+  const handoffVisible = ref(false);
+  const handoffLoading = ref(false);
+  const handoffMode = ref<'super' | 'readonly'>('super');
+  const handoffTarget = ref<Recordable>({ id: 0, name: '' });
 
   const actionColumn = reactive({
     width: 320,
@@ -116,9 +149,10 @@
         style: 'button',
         actions: [
           {
-            label: '进入租户',
-            onClick: handleImpersonate.bind(null, record),
-            // 代管入口仅平台身份可见；后端 ApplyViewTenant 另要求超管且租户有效。
+            label: '进入租户（新窗口）',
+            onClick: handleHandoff.bind(null, record),
+            auth: ['/tenant/handoff'],
+            // 仅平台身份可签发；票据接口另强制平台超管、租户有效及一次性消费。
             ifShow: () =>
               (userStore.isPlatformView || userStore.isImpersonating) &&
               record.status === TenantStatusEnum.Enabled,
@@ -183,9 +217,33 @@
     openRef.value.openModal();
   }
 
-  // 进入租户代管（G-07）。强制二次确认，确认后切换读视图并全局刷新。
-  function handleImpersonate(record: Recordable) {
-    confirmSwitchViewTenant({ id: record.id, name: record.name });
+  // 平台 → 租户新窗口：签发一次性票据，当前平台会话保持不变。
+  function handleHandoff(record: Recordable) {
+    handoffTarget.value = record;
+    handoffMode.value = 'super';
+    handoffVisible.value = true;
+  }
+
+  async function confirmHandoff() {
+    if (!handoffTarget.value?.id) return;
+    handoffLoading.value = true;
+    try {
+      const result = await Handoff({
+        tenantId: handoffTarget.value.id,
+        mode: handoffMode.value,
+      });
+      const child = window.open(buildTenantHandoffUrl(result.ticket), '_blank', 'noopener');
+      if (!child) {
+        message.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
+        return;
+      }
+      handoffVisible.value = false;
+      message.success('已在新窗口打开目标租户');
+    } catch (error: any) {
+      message.error(error?.message || error?.data?.message || '签发租户跳转票据失败');
+    } finally {
+      handoffLoading.value = false;
+    }
   }
 
   function handleEdit(record: Recordable) {
@@ -222,7 +280,8 @@
     }
     dialog.warning({
       title: '警告',
-      content: '确定要批量删除？删除后这些租户立即停用，其全部用户无法登录、也不可被代管。数据不会物理清除（保留可恢复），但租户编码仍被占用、不可复用。',
+      content:
+        '确定要批量删除？删除后这些租户立即停用，其全部用户无法登录、也不可被代管。数据不会物理清除（保留可恢复），但租户编码仍被占用、不可复用。',
       positiveText: '确定',
       negativeText: '取消',
       onPositiveClick: () => {
@@ -262,4 +321,9 @@
   });
 </script>
 
-<style lang="less" scoped></style>
+<style lang="less" scoped>
+  .tenant-handoff-modal {
+    width: 520px;
+    max-width: calc(100vw - 32px);
+  }
+</style>

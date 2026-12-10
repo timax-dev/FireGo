@@ -91,6 +91,20 @@ type SwitchTenantModel struct {
 	Expires          int64  `json:"expires"          dc:"新token有效期"`
 }
 
+// HandoffLoginInp 兑换平台签发的一次性租户跳转票据。
+type HandoffLoginInp struct {
+	Ticket string `json:"ticket" v:"required|regex:^[0-9a-f]{64}$#票据不能为空|票据格式不正确" dc:"一次性跳转票据"`
+}
+
+// HandoffLoginModel 代理登录响应，包含标准 Token 与可展示的审计身份。
+type HandoffLoginModel struct {
+	LoginModel
+	ImpersonatedBy   int64  `json:"impersonatedBy" dc:"平台操作者成员ID"`
+	ImpersonatorName string `json:"impersonatorName" dc:"平台操作者账号名"`
+	ImpersonateMode  string `json:"impersonateMode" dc:"代理模式"`
+	TenantName       string `json:"tenantName" dc:"目标租户名称"`
+}
+
 // AccountLoginInp 账号登录
 type AccountLoginInp struct {
 	Username string `json:"username" v:"required#用户名不能为空" dc:"用户名"`

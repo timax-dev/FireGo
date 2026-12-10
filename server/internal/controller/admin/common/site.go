@@ -190,6 +190,16 @@ func (c *cSite) MobileLogin(ctx context.Context, req *common.MobileLoginReq) (re
 	return
 }
 
+// HandoffLogin 消费一次性票据并签发独立代理会话。
+func (c *cSite) HandoffLogin(ctx context.Context, req *common.HandoffLoginReq) (res *common.HandoffLoginRes, err error) {
+	data, err := service.AdminSite().HandoffLogin(ctx, &req.HandoffLoginInp)
+	if err != nil {
+		return
+	}
+	res = &common.HandoffLoginRes{HandoffLoginModel: data}
+	return
+}
+
 // Logout 注销登录
 func (c *cSite) Logout(ctx context.Context, _ *common.LoginLogoutReq) (res *common.LoginLogoutRes, err error) {
 	err = token.Logout(ghttp.RequestFromCtx(ctx))

@@ -18,6 +18,20 @@ type SiteIndexReq struct {
 
 type SiteIndexRes struct{}
 
+// SiteOpsReq 平台控制面快捷入口。
+type SiteOpsReq struct {
+	g.Meta `path:"/ops" method:"get" summary:"跳转平台控制面登录" tags:"首页"`
+}
+
+type SiteOpsRes struct{}
+
+// SiteAppReq 租户业务面快捷入口。
+type SiteAppReq struct {
+	g.Meta `path:"/app" method:"get" summary:"跳转租户业务面登录" tags:"首页"`
+}
+
+type SiteAppRes struct{}
+
 // SiteHomeReq 欢迎页（原根路径内容）。
 type SiteHomeReq struct {
 	g.Meta `path:"/home" method:"get" summary:"欢迎页" tags:"首页"`

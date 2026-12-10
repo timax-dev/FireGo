@@ -38,6 +38,7 @@ const (
 	ArchRuleAddonScopeDeclared   = "ARCH-05"
 	ArchRuleFrontendConvention   = "ARCH-06"
 	ArchRuleMigrationPair        = "ARCH-07"
+	ArchRuleDualPlaneBoundary    = "ARCH-08"
 )
 
 // MigrationGlobSuffix 双端迁移脚本后缀。
@@ -63,8 +64,8 @@ type ModuleInfo struct {
 // PlatformOnlyModuleInfo 平台专属模块登记项。
 type PlatformOnlyModuleInfo struct {
 	PermissionPrefix string   `json:"permissionPrefix" dc:"权限前缀"`
-	MenuNames       []string `json:"menuNames"       dc:"页面级菜单名"`
-	Reason          string   `json:"reason"          dc:"不得授予租户的原因"`
+	MenuNames        []string `json:"menuNames"       dc:"页面级菜单名"`
+	Reason           string   `json:"reason"          dc:"不得授予租户的原因"`
 }
 
 // SharedTableInfo 共享表白名单项。
@@ -118,16 +119,16 @@ type HardRuleSpec struct {
 
 // InspectReport 框架实时自省报告（CLI 与 HTTP 共用同一份数据）。
 type InspectReport struct {
-	AppVersion          string                  `json:"appVersion"          dc:"FireGo 版本"`
-	GoVersion           string                  `json:"goVersion"           dc:"Go 运行时版本"`
-	ServerRoot          string                  `json:"serverRoot"          dc:"server 根目录"`
-	Modules             []ModuleInfo            `json:"modules"             dc:"已注册模块"`
+	AppVersion          string                   `json:"appVersion"          dc:"FireGo 版本"`
+	GoVersion           string                   `json:"goVersion"           dc:"Go 运行时版本"`
+	ServerRoot          string                   `json:"serverRoot"          dc:"server 根目录"`
+	Modules             []ModuleInfo             `json:"modules"             dc:"已注册模块"`
 	PlatformOnlyModules []PlatformOnlyModuleInfo `json:"platformOnlyModules" dc:"平台专属模块清单"`
-	SharedTables        []SharedTableInfo       `json:"sharedTables"        dc:"共享表白名单"`
-	Dicts               []DictInfo              `json:"dicts"               dc:"可用字典"`
-	Migrations          MigrationSummary        `json:"migrations"          dc:"迁移脚本摘要"`
-	CLICommands         []CLICommandSpec        `json:"cliCommands"         dc:"CLI 能力清单"`
-	HardRules           []HardRuleSpec          `json:"hardRules"           dc:"架构硬约束"`
+	SharedTables        []SharedTableInfo        `json:"sharedTables"        dc:"共享表白名单"`
+	Dicts               []DictInfo               `json:"dicts"               dc:"可用字典"`
+	Migrations          MigrationSummary         `json:"migrations"          dc:"迁移脚本摘要"`
+	CLICommands         []CLICommandSpec         `json:"cliCommands"         dc:"CLI 能力清单"`
+	HardRules           []HardRuleSpec           `json:"hardRules"           dc:"架构硬约束"`
 }
 
 // Inspect 实时聚合框架元数据。
@@ -289,8 +290,8 @@ func collectPlatformOnlyModules() []PlatformOnlyModuleInfo {
 		copy(names, m.MenuNames)
 		out = append(out, PlatformOnlyModuleInfo{
 			PermissionPrefix: m.PermissionPrefix,
-			MenuNames:       names,
-			Reason:          m.Reason,
+			MenuNames:        names,
+			Reason:           m.Reason,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -338,6 +339,7 @@ func HardRules() []HardRuleSpec {
 		{ID: "HARD-05", Title: "归属域显式声明", Rule: "插件 main.go 注册 Skeleton 必须显式声明合法 Scope", DoctorRuleID: ArchRuleAddonScopeDeclared},
 		{ID: "HARD-06", Title: "前端 HTTP/UI 规范", Rule: "views/api 禁止裸 axios，禁止引入 Naive UI 之外的 UI 库", DoctorRuleID: ArchRuleFrontendConvention},
 		{ID: "HARD-07", Title: "双端迁移成对", Rule: "storage/data/migrate 下 p<N> 的 pgsql 与 mysql 脚本必须成对存在", DoctorRuleID: ArchRuleMigrationPair},
+		{ID: "HARD-08", Title: "双面边界隔离", Rule: "平台治理仅走 /platform，租户与账号业务仅走 /tenant，禁止跨面注册控制器与插件路由", DoctorRuleID: ArchRuleDualPlaneBoundary},
 	}
 }
 
@@ -345,20 +347,20 @@ func HardRules() []HardRuleSpec {
 func CLICommands() []CLICommandSpec {
 	return []CLICommandSpec{
 		{
-			Name:        "inspect",
-			Summary:     "实时输出框架元数据（模块/平台专属/共享表/字典/迁移号/CLI/硬约束）",
-			Usage:       "go run main.go inspect [--json]",
-			Example:     "cd server && go run main.go inspect --json",
+			Name:         "inspect",
+			Summary:      "实时输出框架元数据（模块/平台专属/共享表/字典/迁移号/CLI/硬约束）",
+			Usage:        "go run main.go inspect [--json]",
+			Example:      "cd server && go run main.go inspect --json",
 			SupportsJSON: true,
 			Args: []CLIArgSpec{
 				{Name: "--json", Description: "输出纯净 JSON 到 stdout"},
 			},
 		},
 		{
-			Name:        "doctor",
-			Summary:     "执行 7 条架构规则静态体检，有 ERROR 时退出码非 0",
-			Usage:       "go run main.go doctor [--json]",
-			Example:     "cd server && go run main.go doctor --json",
+			Name:         "doctor",
+			Summary:      "执行 8 条架构规则静态体检，有 ERROR 时退出码非 0",
+			Usage:        "go run main.go doctor [--json]",
+			Example:      "cd server && go run main.go doctor --json",
 			SupportsJSON: true,
 			Args: []CLIArgSpec{
 				{Name: "--json", Description: "输出纯净 JSON 到 stdout"},
@@ -404,22 +406,22 @@ func CLICommands() []CLICommandSpec {
 			},
 		},
 		{
-			Name:        "gen dao",
-			Summary:     "生成 entity/do/dao/internal/dao",
-			Usage:       "go run main.go gen dao [--json]",
-			Example:     "cd server && go run main.go gen dao",
-			WritesFiles: true,
+			Name:         "gen dao",
+			Summary:      "生成 entity/do/dao/internal/dao",
+			Usage:        "go run main.go gen dao [--json]",
+			Example:      "cd server && go run main.go gen dao",
+			WritesFiles:  true,
 			SupportsJSON: true,
 			Args: []CLIArgSpec{
 				{Name: "--json", Description: "输出结构化 JSON"},
 			},
 		},
 		{
-			Name:        "gen service",
-			Summary:     "扫描 logic 生成 service 接口",
-			Usage:       "go run main.go gen service [--addon <name>] [--json]",
-			Example:     "cd server && go run main.go gen service --addon blog",
-			WritesFiles: true,
+			Name:         "gen service",
+			Summary:      "扫描 logic 生成 service 接口",
+			Usage:        "go run main.go gen service [--addon <name>] [--json]",
+			Example:      "cd server && go run main.go gen service --addon blog",
+			WritesFiles:  true,
 			SupportsJSON: true,
 			Args: []CLIArgSpec{
 				{Name: "--addon", Description: "插件名，指定后生成到插件的 logic/service"},

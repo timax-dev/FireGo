@@ -8,6 +8,8 @@ package consts
 // 应用类型
 const (
 	AppAdmin     = "admin"
+	AppPlatform  = "platform"
+	AppTenant    = "tenant"
 	AppApi       = "api"
 	AppHome      = "home"
 	AppWebSocket = "websocket"

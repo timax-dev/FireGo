@@ -15,6 +15,10 @@ type (
 	IMiddleware interface {
 		// AdminAuth 后台鉴权中间件
 		AdminAuth(r *ghttp.Request)
+		// PlatformAuth 平台控制面鉴权中间件
+		PlatformAuth(r *ghttp.Request)
+		// TenantAuth 租户业务面鉴权中间件
+		TenantAuth(r *ghttp.Request)
 		// ApiAuth API鉴权中间件
 		ApiAuth(r *ghttp.Request)
 		// HomeAuth 前台页面鉴权中间件

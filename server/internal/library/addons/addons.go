@@ -59,3 +59,12 @@ func RouterPrefix(ctx context.Context, app, name string) string {
 	}
 	return prefix + "/" + name
 }
+
+// PlaneRouterPrefix 按插件归属域生成双面路由前缀，未知域 fail-closed 到租户面。
+func PlaneRouterPrefix(ctx context.Context, scope, name string) string {
+	app := consts.AppTenant
+	if scope == consts.ModuleScopePlatform {
+		app = consts.AppPlatform
+	}
+	return RouterPrefix(ctx, app, name)
+}

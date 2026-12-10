@@ -23,3 +23,9 @@ func redirectToAdmin(ctx context.Context) {
 		r.Response.RedirectTo(adminEntryPath)
 	}
 }
+
+func redirectToPlane(ctx context.Context, plane string) {
+	if r := ghttp.RequestFromCtx(ctx); r != nil {
+		r.Response.RedirectTo(adminEntryPath + "?plane=" + plane + "#/login")
+	}
+}

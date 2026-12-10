@@ -13,7 +13,7 @@ import { setObjToUrlParams } from '@/utils/urlUtils';
 import { CreateAxiosOptions, RequestOptions, Result } from './types';
 import { useUserStoreWidthOut } from '@/store/modules/user';
 import router from '@/router';
-import { storage } from '@/utils/Storage';
+import { getPlaneApiPrefix, planeStorage } from '@/utils/plane';
 import {
   ACCESS_TOKEN,
   CURRENT_CONFIG,
@@ -47,7 +47,7 @@ function clearSessionStorage() {
     VIEW_TENANT_ID,
     TABS_ROUTES,
     IS_LOCKSCREEN,
-  ].forEach((key) => storage.remove(key));
+  ].forEach((key) => planeStorage.remove(key));
 }
 
 /**
@@ -164,7 +164,7 @@ const transform: AxiosTransform = {
     const isUrlStr = isUrl(config.url as string);
 
     if (!isUrlStr && joinPrefix) {
-      config.url = `${urlPrefix}${config.url}`;
+      config.url = `${getPlaneApiPrefix(urlPrefix)}${config.url}`;
     }
 
     if (!isUrlStr && apiUrl && isString(apiUrl)) {
@@ -223,7 +223,7 @@ const transform: AxiosTransform = {
     config.headers.Locale = i18nStore.getLocale();
     // 平台超管代管租户（G-07）：仅平台身份且显式切换后携带；租户用户永不携带。
     // 后端只认平台超管，其余身份携带一律拒绝，故此处守卫是双保险而非唯一防线。
-    if (userStore.isImpersonating) {
+    if (userStore.isImpersonating && !userStore.impersonateMode) {
       config.headers['X-Tenant-Id'] = String(userStore.getViewTenantId);
     }
     return config;
@@ -280,7 +280,7 @@ function createAxios(opt?: Partial<CreateAxiosOptions>) {
         timeout: 30 * 1000,
         authenticationScheme: '',
         // 接口前缀
-        prefixUrl: urlPrefix,
+        prefixUrl: getPlaneApiPrefix(urlPrefix),
         headers: { 'Content-Type': ContentTypeEnum.JSON },
         // 数据处理方式
         transform,
@@ -301,7 +301,7 @@ function createAxios(opt?: Partial<CreateAxiosOptions>) {
           // 接口地址
           apiUrl: globSetting.apiUrl,
           // 接口拼接地址
-          urlPrefix: urlPrefix,
+          urlPrefix: getPlaneApiPrefix(urlPrefix),
           //  是否加入时间戳
           joinTime: false,
           // 忽略重复请求
@@ -328,9 +328,12 @@ export const jump = function (url, params) {
   const userStore = useUserStoreWidthOut();
   // 整页跳转无法携带自定义头，代管态下改用 tenantId 查询参数传递租户标识，
   // 否则导出会绕过代管视图返回平台全量数据（后端仅对 /export 接受该参数）。
-  const viewTenant = userStore.isImpersonating ? { tenantId: userStore.getViewTenantId } : {};
+  const viewTenant =
+    userStore.isImpersonating && !userStore.impersonateMode
+      ? { tenantId: userStore.getViewTenantId }
+      : {};
   window.location.href =
-    urlPrefix +
+    getPlaneApiPrefix(urlPrefix) +
     url +
     '?' +
     encodeParams({

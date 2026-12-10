@@ -14,6 +14,8 @@
 - **禁止新增第三方 Go / npm 依赖**（需框架级设计与 Goal 授权）
 - FireGo 是**AI 时代黄金样板仓**：薄底座，不做重型 SDK/事件总线/多仓热插拔。只守 3 条结果护栏：
   ① 数据与迁移命名空间边界；② 多租户、登录前去指纹、日志脱敏、CORS 与 Context 取消；③ 本规范 + Skills + 自动门禁。
+- **双面开发铁律**：平台治理走 `/platform`；全部租户业务研发与 AI 调试一律走 `/tenant`
+  （真实租户 `tenant_id > 0`），禁止在平台端开发或验证业务；旧 `/admin` 仅供 `legacyCompat` 过渡。
 - 外部仓库采用 **Absorb & Adapt**：将其视作可执行需求说明书，由 AI 吸收领域模型/算法并按本规范原生重写，
   不机械搬入依赖与重型适配层；跨项目底座升级采用**原子 commit + AI 定向合入 + 门禁验真**。
 
@@ -122,7 +124,9 @@ func init() { LoginRequiredRouter = append(LoginRequiredRouter, sys.XxxModule) }
   **禁止 import 另一个插件的包**（`ARCH-02`），跨插件协作只能经主模块 service。
 - 入口 `main.go` 注册 `addons.Skeleton`，**必须显式声明合法 `Scope`**（`platform`/`tenant`/`account`，
   `ARCH-05`）与 `MenuRoot`（对应 `hg_admin_menu.name`，供套餐按模块授权）。
-- 路由前缀一律 `addons.RouterPrefix(ctx, consts.AppAdmin, global.GetSkeleton().Name)` 生成，
+- 双面插件路由用 `PlaneRouterPrefix(ctx, scope, name)` 并选 `PlatformAuth`/`TenantAuth`；
+  `platform` 入 `/platform`，`tenant`/`account` 入 `/tenant`，禁止跨面注册（`ARCH-08`）。
+- 旧 `/admin` 前缀仍用 `addons.RouterPrefix` 生成，仅在 `router.admin.legacyCompat=true` 时保留；
   **禁止在路由文件硬编码前缀**：
   `/admin/<name>/...`、`/api/<name>/...`、`/home/<name>/...`、`/socket/<name>/...`。
 - 编译期注册 + 运行期启停（模块中心 `/addons/status`）：HTTP 由 `service.Middleware().Addon` 熔断；
@@ -151,7 +155,7 @@ Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用
 | 目的 | 命令 |
 |------|------|
 | 实时自省（模块/字典/迁移号/CLI/硬约束） | `cd server && go run main.go inspect --json` |
-| 架构体检（7 规则，ERROR 退出码 1） | `cd server && go run main.go doctor --json` / `bash scripts/check-arch.sh` |
+| 架构体检（8 规则，ERROR 退出码 1） | `cd server && go run main.go doctor --json` / `bash scripts/check-arch.sh` |
 | 生成插件骨架 | `cd server && go run main.go gen addon --name <n> --label <l> --dry-run --json` |
 | 按表生成 CRUD（三域） | `cd server && go run main.go gen crud --table <t> --scope tenant --dry-run --json` |
 | 生成 DAO / service | `cd server && go run main.go gen dao` / `gen service [--addon <n>]` |
@@ -190,6 +194,7 @@ Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用
 - 禁止 logic 重复做 `Filter()` 已完成校验
 - 禁止在 `internal/service/sys.go` 之外新建主模块 service 文件
 - 禁止插件 import 其他插件；禁止插件路由硬编码前缀
+- 禁止平台控制器进入 `/tenant`，禁止租户业务/通用生成路由进入 `/platform`（`ARCH-08`）
 - 禁止新增第三方依赖；禁止未经授权改 `internal/library/`
 - 禁止在 HTTP 接口暴露写源码能力；写盘仅限本地 `gen` CLI
 

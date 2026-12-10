@@ -1,9 +1,25 @@
 <template>
-  <n-alert v-if="userStore.isImpersonating" type="warning" :bordered="false" class="tenant-bar">
+  <n-alert v-if="userStore.impersonateMode" type="error" :bordered="false" class="tenant-bar">
+    <div class="tenant-bar-body">
+      <span class="tenant-bar-text">
+        平台超管【{{ userStore.impersonatorName }}】代理进入【{{ handoffTenantName }}】（{{
+          handoffModeLabel
+        }}）。所有操作均会记录代理审计信息。
+      </span>
+      <n-button size="tiny" type="error" ghost @click="handleCloseHandoff">退出并关闭窗口</n-button>
+    </div>
+  </n-alert>
+  <n-alert
+    v-else-if="userStore.isImpersonating"
+    type="warning"
+    :bordered="false"
+    class="tenant-bar"
+  >
     <div class="tenant-bar-body">
       <span class="tenant-bar-text">
         正在代管租户「<strong>{{ tenantName }}</strong
-        >」（ID: {{ userStore.getViewTenantId }}）。 当前所有查询与导出均限定为该租户数据，操作会被审计。
+        >」（ID: {{ userStore.getViewTenantId }}）。
+        当前所有查询与导出均限定为该租户数据，操作会被审计。
       </span>
       <n-button size="tiny" type="warning" ghost @click="handleExit">退出代管</n-button>
     </div>
@@ -21,6 +37,7 @@
    */
   import { computed, watch } from 'vue';
   import { useUserStore } from '@/store/modules/user';
+  import { clearHandoffSession } from '@/utils/plane';
   import {
     confirmExitViewTenant,
     ensureViewTenantName,
@@ -30,6 +47,10 @@
   const userStore = useUserStore();
 
   const tenantName = computed(() => viewTenantLabel(userStore.getViewTenantId));
+  const handoffTenantName = computed(() => userStore.tenantName || '目标租户');
+  const handoffModeLabel = computed(() =>
+    userStore.impersonateMode === 'readonly' ? '只读排查' : '租户超管'
+  );
 
   watch(
     () => userStore.getViewTenantId,
@@ -38,6 +59,17 @@
     },
     { immediate: true }
   );
+
+  async function handleCloseHandoff() {
+    try {
+      await userStore.logout();
+    } catch (_) {
+      // 只读代理的登出写请求可能被拒绝，本地会话仍必须清理。
+    } finally {
+      clearHandoffSession();
+      window.close();
+    }
+  }
 
   function handleExit() {
     confirmExitViewTenant();

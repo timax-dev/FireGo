@@ -1,7 +1,7 @@
 <template>
   <div class="view-account">
     <div class="view-account-header"></div>
-    <div :style="containerCSS">
+    <div class="account-container">
       <n-card :bordered="false">
         <header class="justify-between">
           <n-space justify="center">
@@ -11,6 +11,14 @@
             <div></div>
           </n-space>
         </header>
+        <div v-if="planeSubtitle" class="plane-login-meta">
+          <n-tag size="small" :type="appPlane === 'platform' ? 'warning' : 'info'">
+            {{ planeSubtitle }}
+          </n-tag>
+          <n-button v-if="isDevelopment" text type="primary" @click="switchPlane">
+            {{ switchPlaneLabel }}
+          </n-button>
+        </div>
         <main class="pt-24px">
           <div class="pt-18px">
             <transition name="fade-slide" appear>
@@ -31,6 +39,18 @@
   import RegisterFrom from './register/index.vue';
   import { useRouter } from 'vue-router';
   import { useUserStore } from '@/store/modules/user';
+  import { clearHandoffSession, getAppPlane } from '@/utils/plane';
+
+  const appPlane = getAppPlane();
+  const isDevelopment = import.meta.env.DEV;
+  const planeSubtitle = computed(() => {
+    if (appPlane === 'platform') return '平台控制面';
+    if (appPlane === 'tenant') return '租户业务工作台';
+    return '';
+  });
+  const switchPlaneLabel = computed(() =>
+    appPlane === 'platform' ? '切换到租户业务工作台' : '切换到平台控制面'
+  );
 
   const userStore = useUserStore();
   const projectName = computed(() => userStore.loginConfig?.projectName);
@@ -55,18 +75,11 @@
     // { key: 'bind-wechat', label: '绑定微信', component: BindWechat }
   ];
 
-  const containerCSS = computed(() => {
-    const val = document.body.clientWidth;
-    return val <= 720
-      ? {}
-      : {
-          flex: `1`,
-          padding: `62px 12px`,
-          'max-width': `484px`,
-          'min-width': '320px',
-          margin: '0 auto',
-        };
-  });
+  function switchPlane() {
+    clearHandoffSession();
+    const nextPlane = appPlane === 'platform' ? 'tenant' : 'platform';
+    window.location.href = `${window.location.pathname}?plane=${nextPlane}#/login`;
+  }
 
   function handleUpdateActiveModule(key: string) {
     const findItem = modules.find((item) => item.key === key);
@@ -121,6 +134,28 @@
     }
   }
 
+  .account-container {
+    width: 100%;
+  }
+
+  .plane-login-meta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding-top: 16px;
+  }
+
+  @media (min-width: 721px) {
+    .account-container {
+      flex: 1;
+      padding: 62px 12px;
+      max-width: 484px;
+      min-width: 320px;
+      margin: 0 auto;
+    }
+  }
+
   @media (min-width: 768px) {
     .view-account {
       background-image: url('../../assets/images/login.svg');
@@ -159,8 +194,9 @@
   }
 
   .transition {
-    transition-property: color, background-color, border-color, outline-color, text-decoration-color,
-      fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;
+    transition-property:
+      color, background-color, border-color, outline-color, text-decoration-color, fill, stroke,
+      opacity, box-shadow, transform, filter, backdrop-filter;
     transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
     transition-duration: 0.15s;
   }

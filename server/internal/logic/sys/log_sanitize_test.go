@@ -39,6 +39,7 @@ func TestSanitizeLogHeaders(t *testing.T) {
 func TestSanitizeLogPostData(t *testing.T) {
 	input := map[string]any{
 		"username": "alice",
+		"ticket":   "plain-handoff-ticket",
 		"nested": map[string]any{
 			"Password":    "plain-password",
 			"new_passwd":  "plain-passwd",
@@ -69,6 +70,9 @@ func TestSanitizeLogPostData(t *testing.T) {
 	deep := items[1].([]any)[0].(map[string]any)
 	if deep["secretKey"] != "******" {
 		t.Errorf("深层数组内敏感字段未脱敏: %#v", deep)
+	}
+	if sanitized["ticket"] != "******" {
+		t.Errorf("一次性 Handoff 票据必须脱敏: %#v", sanitized["ticket"])
 	}
 	if sanitized["username"] != "alice" {
 		t.Errorf("普通字段不应被误伤: %#v", sanitized["username"])

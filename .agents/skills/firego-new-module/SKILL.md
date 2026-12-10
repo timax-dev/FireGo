@@ -10,6 +10,8 @@ description: FireGo 新建垂直业务插件模块或集成外部 GitHub 仓库�
 
 ## 0. 先读实时基线
 
+**双面开发铁律：平台治理走 `/platform`；全部租户业务研发与 AI 调试一律在 `/tenant`（真实租户 `tenant_id > 0`）下进行，禁止在平台端开发或验证业务。** 旧 `/admin` 仅在 `router.admin.legacyCompat=true` 时兼容保留。
+
 ```bash
 cd server && go run main.go inspect --json   # 模块/平台专属/共享表/字典/最新迁移号/CLI 能力
 ```
@@ -64,7 +66,7 @@ server/addons/<addonName>/
 ├── model/
 │   └── input/sysin/  # 插件内入参/出参（调用主模块服务时继承主模块 input 结构）
 ├── router/
-│   ├── admin.go      # addons.RouterPrefix() 前缀 + 中间件
+│   ├── admin.go      # PlaneRouterPrefix + 按 Scope 选择 PlatformAuth/TenantAuth
 │   ├── api.go        # 前台路由
 │   ├── home.go       # 首页路由（如有）
 │   ├── websocket.go  # WebSocket 路由（如有）
@@ -154,19 +156,44 @@ func GetSkeleton() *addons.Skeleton {
 
 ```go
 func Admin(ctx context.Context, group *ghttp.RouterGroup) {
-    prefix := addons.RouterPrefix(ctx, consts.AppAdmin, global.GetSkeleton().Name)
-    group.Group(prefix, func(group *ghttp.RouterGroup) {
-        group.Bind(sys.Index)                                  // 免登录
-        group.Middleware(service.Middleware().AdminAuth)       // 需登录
+    sk := global.GetSkeleton()
+    planeAuth := service.Middleware().TenantAuth
+    if sk.Scope == consts.ModuleScopePlatform {
+        planeAuth = service.Middleware().PlatformAuth
+    }
+    group.Group(addons.PlaneRouterPrefix(ctx, sk.Scope, sk.Name), func(group *ghttp.RouterGroup) {
+        group.Bind(sys.Index)
+        group.Middleware(planeAuth)
         group.Bind(sys.Comp, sys.Config)
     })
-    genrouter.Register(ctx, group)                             // 代码生成路由
+    genrouter.RegisterPlane(ctx, group, sk.Scope)
+
+    if !g.Cfg().MustGet(ctx, "router.admin.legacyCompat", true).Bool() { return }
+    prefix := addons.RouterPrefix(ctx, consts.AppAdmin, sk.Name)
+    group.Group(prefix, func(group *ghttp.RouterGroup) {
+        group.Bind(sys.Index)                                  // 旧入口免登录配置不变
+        group.Middleware(service.Middleware().AdminAuth)       // 旧入口兼容鉴权
+        group.Bind(sys.Comp, sys.Config)
+    })
+    genrouter.Register(ctx, group)                             // 仅 legacy 代码生成路由
 }
 ```
 
 `router/genrouter/init.go`（插件版，必须传 ctx/group）：
 
 ```go
+func RegisterPlane(ctx context.Context, group *ghttp.RouterGroup, scope string) {
+    prefix := addons.PlaneRouterPrefix(ctx, scope, global.GetSkeleton().Name)
+    auth := service.Middleware().TenantAuth
+    if scope == consts.ModuleScopePlatform { auth = service.Middleware().PlatformAuth }
+    group.Group(prefix, func(group *ghttp.RouterGroup) {
+        if len(NoLoginRouter) > 0 { group.Bind(NoLoginRouter...) }
+        group.Middleware(auth)
+        if len(LoginRequiredRouter) > 0 { group.Bind(LoginRequiredRouter...) }
+    })
+}
+
+// Register 保持原签名，仅供 legacyCompat 旧入口调用。
 func Register(ctx context.Context, group *ghttp.RouterGroup) {
     prefix := addons.RouterPrefix(ctx, consts.AppAdmin, global.GetSkeleton().Name)
     group.Group(prefix, func(group *ghttp.RouterGroup) {
@@ -188,13 +215,15 @@ func init() {
 ## 5. 路由前缀（禁止硬编码）
 
 ```
-后台：/admin/<addonName>/...   → controller/admin/sys/
+平台后台：/platform/<addonName>/...（仅 Scope=platform）
+租户后台：/tenant/<addonName>/...（Scope=tenant/account）
+旧后台：/admin/<addonName>/...（仅 legacyCompat=true）
 前台：/api/<addonName>/...     → controller/api/
 首页：/home/<addonName>/...    → controller/home/
 WebSocket：/socket/<addonName>/...
 ```
 
-前缀一律 `addons.RouterPrefix(ctx, consts.AppAdmin, global.GetSkeleton().Name)` 生成，**禁止在路由文件里写死路径前缀**。
+双面后台前缀一律 `addons.PlaneRouterPrefix(ctx, scope, global.GetSkeleton().Name)` 生成；非 platform 插件禁止注册 `/platform`（`ARCH-08`）。旧前缀 `addons.RouterPrefix` 仅用于兼容入口，禁止写死路径。
 
 ## 6. 运行期启停与配置隔离
 
@@ -292,7 +321,7 @@ queue.SendDelayMsg(consts.QueueMyTopic, data, 10) // redis: 秒；rocketmq: 延�
 - [ ] `addons/<name>/service/`（独立接口声明）与 `logic/logic.go`
 - [ ] `logic/sys/<module>.go`、`model/input/sysin/<module>.go`
 - [ ] `api/admin/<module>/<module>.go`、`controller/admin/sys/<module>.go`
-- [ ] `router/admin.go`、`router/genrouter/{init.go,<module>.go}`
+- [ ] `router/admin.go`、`router/genrouter/{init.go,<module>.go}` 按 Scope 分流，ARCH-08 无跨面注册
 - [ ] `crons/`、`queues/` 执行入口含 `IsModuleEnabled` 守卫（如有）
 
 前端：

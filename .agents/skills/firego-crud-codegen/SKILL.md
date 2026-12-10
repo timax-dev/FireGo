@@ -8,6 +8,8 @@ description: FireGo 三域 CRUD 代码生成与分层写法规范（gen crud、a
 > 触发场景：基于数据表生成 CRUD、手写或修改 api/controller/service/logic/model/router、使用字典/缓存/日志/错误包装/数据权限/树表。
 > 全局铁律见仓库根 `AGENTS.md`；建表与迁移见 `firego-db-migration`；前端页面见 `firego-frontend-naive`。
 
+**双面开发铁律：平台治理走 `/platform`；全部租户业务研发与 AI 调试一律在 `/tenant`（真实租户 `tenant_id > 0`）下进行，禁止在平台端开发或验证业务。** 旧 `/admin` 仅供 `legacyCompat` 兼容。
+
 ## 1. 生成命令（无需网页表单）
 
 ```bash
@@ -119,7 +121,7 @@ func init() {
 }
 ```
 
-新建文件即可由 `genrouter/init.go` 的 `init()` 链自动加载。
+新建文件即可由 `genrouter/init.go` 的 `init()` 链自动加载。旧 `LoginRequiredRouter` 保持 legacy 兼容；`RegisterTenant` 自动纳入全部非平台白名单业务，`RegisterPlatform` 仅接受显式平台白名单。禁止把通用 `LoginRequiredRouter` 绑入 Platform（`ARCH-08`），禁止用平台账号验证租户 CRUD。
 
 ## 4. 字典与枚举（后端统一维护）
 

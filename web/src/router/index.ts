@@ -39,11 +39,21 @@ export const LoginRoute: RouteRecordRaw = {
   },
 };
 
+export const HandoffRoute: RouteRecordRaw = {
+  path: '/handoff',
+  name: 'Handoff',
+  component: () => import('@/views/login/handoff.vue'),
+  meta: {
+    title: '进入租户',
+    ignoreAuth: true,
+  },
+};
+
 //需要验证权限
 export const asyncRoutes = [...routeModuleList];
 
 //普通路由 无需验证权限
-export const constantRouter: any[] = [LoginRoute, RootRoute, RedirectRoute];
+export const constantRouter: any[] = [LoginRoute, HandoffRoute, RootRoute, RedirectRoute];
 
 const router = createRouter({
   history: createWebHashHistory(''),

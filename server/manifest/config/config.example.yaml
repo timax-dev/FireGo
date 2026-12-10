@@ -143,6 +143,8 @@ router:
   admin:
     # 前缀
     prefix: "/admin"
+    # 过渡期保留旧后台入口；生产可关闭以只开放双面入口
+    legacyCompat: true
     # 不需要验证登录的路由地址
     exceptLogin: [
       "/sms/send",              # 短信验证码
@@ -164,6 +166,20 @@ router:
       "/provinces/cityLabel",           # 动态解析省市区名称
       "/member/option",                 # 用户选项
     ]
+  # 平台控制面：仅平台管理员，不注册租户业务路由
+  platform:
+    # 前缀
+    prefix: "/platform"
+    # 复用后台免登录/免权限配置，不注册平台专属业务路径
+    exceptLogin: [ ]
+    exceptAuth: [ ]
+  # 租户业务面：仅真实租户身份，平台身份直接拒绝
+  tenant:
+    # 前缀
+    prefix: "/tenant"
+    # 平台一次性跳转票据兑换，免登录且兑换后立即失效
+    exceptLogin: [ "/site/handoffLogin" ]
+    exceptAuth: [ ]
   # 接口
   api:
     # 前缀

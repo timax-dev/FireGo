@@ -6,6 +6,8 @@
 package consts
 
 import (
+	"time"
+
 	"hotgo/internal/library/dict"
 	"hotgo/internal/model"
 )
@@ -32,6 +34,14 @@ var TenantStatusOptions = []*model.Option{
 // PlatformTenantId 平台租户ID（平台用户/平台数据固定为0）
 // 租户ID字段名复用 consts.TenantId（见 debris.go）
 const PlatformTenantId int64 = 0
+
+const (
+	HandoffModeSuper    = "super"
+	HandoffModeReadonly = "readonly"
+
+	CacheTenantHandoffPrefix = "tenant:handoff:"
+	TenantHandoffTTL         = 30 * time.Second
+)
 
 // PlatformOnlyModule 平台专属模块登记项（单一事实来源）。
 //

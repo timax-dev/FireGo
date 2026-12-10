@@ -179,7 +179,7 @@ func sanitizeLogHeaders(headers http.Header) *gjson.Json {
 	return gjson.New(copied)
 }
 
-var sensitiveLogFields = []string{"password", "passwd", "pass", "secret", "token", "privatekey", "private_key"}
+var sensitiveLogFields = []string{"password", "passwd", "pass", "secret", "token", "ticket", "privatekey", "private_key"}
 
 func sanitizeLogPostData(postData *gjson.Json) *gjson.Json {
 	if postData == nil || postData.IsNil() || len(postData.Map()) == 0 {
@@ -316,6 +316,13 @@ func (s *sSysLog) AnalysisLog(ctx context.Context) entity.SysLog {
 	// 请求耗时
 	if tt, ok := mctx.Data["request.takeUpTime"].(int64); ok {
 		takeUpTime = tt
+	}
+
+	// 代理审计字段由服务端身份覆盖，客户端伪造的同名请求头不会进入可信审计口径。
+	if user != nil && user.ImpersonatedBy > 0 {
+		headerData.MustSet("X-Impersonated-By", user.ImpersonatedBy)
+		headerData.MustSet("X-Impersonator-Name", user.ImpersonatorName)
+		headerData.MustSet("X-Impersonate-Mode", user.ImpersonateMode)
 	}
 
 	headerData.MustAppend("Enter-Time", request.EnterTime.String())

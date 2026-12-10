@@ -91,6 +91,20 @@ type TenantInfoModel struct {
 	CreatedAt  *gtime.Time `json:"createdAt"  dc:"创建时间"`
 }
 
+// TenantHandoffInp 平台管理员申请进入目标租户。
+type TenantHandoffInp struct {
+	TenantId int64  `json:"tenantId" v:"required|min:1#目标租户不能为空|目标租户不正确" dc:"目标租户ID"`
+	Mode     string `json:"mode" dc:"代理模式：super或readonly，默认super"`
+}
+
+type TenantHandoffModel struct {
+	Ticket           string `json:"ticket" dc:"一次性跳转票据"`
+	TargetTenantId   int64  `json:"targetTenantId" dc:"目标租户ID"`
+	TargetTenantName string `json:"targetTenantName" dc:"目标租户名称"`
+	Mode             string `json:"mode" dc:"代理模式"`
+	ExpiresIn        int64  `json:"expiresIn" dc:"票据有效期（秒）"`
+}
+
 // TenantEditInp 修改/新增租户
 type TenantEditInp struct {
 	entity.SysTenant
@@ -213,24 +227,24 @@ func (in *TenantOpenInp) Filter(ctx context.Context) (err error) {
 
 // TenantOpenModel 开通结果
 type TenantOpenModel struct {
-	TenantId int64 `json:"tenantId" dc:"租户ID"`
-	DeptId   int64 `json:"deptId"   dc:"租户根部门ID"`
-	RoleId   int64 `json:"roleId"   dc:"租户管理员角色ID"`
-	MemberId int64 `json:"memberId" dc:"负责人账号ID"`
+	TenantId int64   `json:"tenantId" dc:"租户ID"`
+	DeptId   int64   `json:"deptId"   dc:"租户根部门ID"`
+	RoleId   int64   `json:"roleId"   dc:"租户管理员角色ID"`
+	MemberId int64   `json:"memberId" dc:"负责人账号ID"`
 	MenuIds  []int64 `json:"menuIds" dc:"实际授予的菜单ID"`
 	// PendingAcceptance 是否处于待接受（两阶段开通）
-	PendingAcceptance bool   `json:"pendingAcceptance" dc:"是否待受邀人接受"`
-	InviteId          int64  `json:"inviteId"          dc:"邀请ID（待接受时）"`
+	PendingAcceptance bool  `json:"pendingAcceptance" dc:"是否待受邀人接受"`
+	InviteId          int64 `json:"inviteId"          dc:"邀请ID（待接受时）"`
 	// InviteToken 明文邀请令牌，仅在开通响应中一次性返回，供平台通过安全渠道交付受邀人；
 	// 服务端只保存其散列，接受邀请时必须回传。
-	InviteToken string `json:"inviteToken" dc:"邀请令牌（一次性交付受邀人）"`
+	InviteToken        string `json:"inviteToken" dc:"邀请令牌（一次性交付受邀人）"`
 	ProvisioningStatus string `json:"provisioningStatus" dc:"租户开通状态"`
 }
 
 // AcceptInvitationInp 接受租户开通/加入邀请（P4-02）。
 type AcceptInvitationInp struct {
-	InviteId int64  `json:"inviteId" v:"required#邀请ID不能为空" dc:"邀请ID"`
-	TenantId int64  `json:"tenantId" v:"required#租户ID不能为空" dc:"租户ID"`
+	InviteId int64 `json:"inviteId" v:"required#邀请ID不能为空" dc:"邀请ID"`
+	TenantId int64 `json:"tenantId" v:"required#租户ID不能为空" dc:"租户ID"`
 	// InviteToken 高熵邀请令牌（明文）。服务端只存其 MD5 散列；接受时必须匹配，
 	// 防止仅凭可枚举的自增 inviteId+tenantId 激活任意待接受租户（越权接管）。
 	InviteToken string `json:"inviteToken" v:"required#邀请令牌不能为空" dc:"邀请令牌"`
@@ -238,8 +252,8 @@ type AcceptInvitationInp struct {
 }
 
 type AcceptInvitationModel struct {
-	TenantId int64 `json:"tenantId" dc:"租户ID"`
-	MemberId int64 `json:"memberId" dc:"激活的成员关系ID"`
+	TenantId  int64 `json:"tenantId" dc:"租户ID"`
+	MemberId  int64 `json:"memberId" dc:"激活的成员关系ID"`
 	AccountId int64 `json:"accountId" dc:"账号ID"`
 }
 

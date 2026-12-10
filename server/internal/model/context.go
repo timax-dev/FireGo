@@ -51,4 +51,9 @@ type Identity struct {
 	// 代管只改变「读视图」的有效租户，不改变真实身份，故鉴权与写入归属口径不受影响。
 	// 只能由后端在验证「真实平台超管 + 目标租户有效」后设置，绝不接受前端直接指定身份。
 	ViewTenantId int64 `json:"viewTenantId"    description:"代管目标租户ID，0为未代管"`
+
+	// 平台管理员通过一次性票据进入租户时保留操作者身份，供入口隔离与审计使用。
+	ImpersonatedBy   int64  `json:"impersonatedBy,omitempty"    description:"发起代理进入的平台成员ID，0表示非代理"`
+	ImpersonatorName string `json:"impersonatorName,omitempty" description:"发起代理的平台账号名"`
+	ImpersonateMode  string `json:"impersonateMode,omitempty"  description:"代理模式：super或readonly"`
 }

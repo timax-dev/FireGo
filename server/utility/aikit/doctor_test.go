@@ -54,8 +54,8 @@ func mustRunDoctor(t *testing.T, repo string) *DoctorReport {
 	if err != nil {
 		t.Fatalf("RunDoctor 失败: %v", err)
 	}
-	if report.RuleCount != 7 {
-		t.Fatalf("ruleCount 期望 7，实际 %d", report.RuleCount)
+	if report.RuleCount != 8 {
+		t.Fatalf("ruleCount 期望 8，实际 %d", report.RuleCount)
 	}
 	return report
 }
@@ -390,19 +390,19 @@ func TestArch07MigrationPair(t *testing.T) {
 	report := mustRunDoctor(t, repo)
 	issues := issuesOf(report, ArchRuleMigrationPair)
 	if len(issues) != 1 {
-		t.Fatalf("ARCH-07 期望 1 条，实际 %d: %+v", len(issues), issues)
+		t.Fatalf("ARCH-08 期望 1 条，实际 %d: %+v", len(issues), issues)
 	}
 	if issues[0].File != "server/storage/data/migrate/p3_a_pgsql.sql" || issues[0].Line != 1 {
-		t.Fatalf("ARCH-07 定位错误: %+v", issues[0])
+		t.Fatalf("ARCH-08 定位错误: %+v", issues[0])
 	}
 	if !strings.Contains(issues[0].Message, "mysql") {
-		t.Fatalf("ARCH-07 提示应说明缺少 mysql: %s", issues[0].Message)
+		t.Fatalf("ARCH-08 提示应说明缺少 mysql: %s", issues[0].Message)
 	}
 
 	writeFile(t, filepath.Join(migrateDir, "p3_a_mysql.sql"), "-- p3\n")
 	report = mustRunDoctor(t, repo)
 	if got := issuesOf(report, ArchRuleMigrationPair); len(got) != 0 {
-		t.Fatalf("修复后 ARCH-07 应变绿，仍有 %d 条", len(got))
+		t.Fatalf("修复后 ARCH-08 应变绿，仍有 %d 条", len(got))
 	}
 }
 
@@ -435,6 +435,77 @@ func TestArch07BusinessMigrationPair(t *testing.T) {
 	}
 }
 
+// TestArch08DualPlaneBoundary 正例应通过；每类越界必须精确命中 ARCH-08。
+func TestArch08DualPlaneBoundary(t *testing.T) {
+	repo := newTempRepo(t)
+	routerFile := filepath.Join(repo, "server", "internal", "router", "dual_plane.go")
+	writeFile(t, routerFile, `package router
+
+func Tenant(ctx context.Context, group *ghttp.RouterGroup) {
+	group.Bind(common.Site, admin.Member, sys.CurdDemo, genrouter.LoginRequiredRouter)
+}
+
+func Platform(ctx context.Context, group *ghttp.RouterGroup) {
+	group.Bind(common.Site, sys.Tenant, sys.Package, genrouter.PlatformLoginRequiredRouter)
+}
+`)
+	platformAddon := filepath.Join(repo, "server", "addons", "ops", "router", "admin.go")
+	writeFile(t, filepath.Join(repo, "server", "addons", "ops", "main.go"), `package ops
+var skeleton = struct{ Scope string }{Scope: "platform"}
+`)
+	writeFile(t, platformAddon, `package router
+
+var _ = addons.PlaneRouterPrefix(ctx, consts.ModuleScopePlatform, "ops")
+`)
+	tenantAddon := filepath.Join(repo, "server", "addons", "shop", "router", "admin.go")
+	writeFile(t, filepath.Join(repo, "server", "addons", "shop", "main.go"), `package shop
+var skeleton = struct{ Scope string }{Scope: "tenant"}
+`)
+	writeFile(t, tenantAddon, `package router
+
+var _ = addons.PlaneRouterPrefix(ctx, consts.ModuleScopeTenant, "shop")
+`)
+
+	report := mustRunDoctor(t, repo)
+	if got := issuesOf(report, ArchRuleDualPlaneBoundary); len(got) != 0 {
+		t.Fatalf("合法双面路由不得误报: %+v", got)
+	}
+
+	writeFile(t, routerFile, `package router
+
+func Tenant(ctx context.Context, group *ghttp.RouterGroup) {
+	group.Bind(sys.Tenant, sys.CurdDemo)
+}
+
+func Platform(ctx context.Context, group *ghttp.RouterGroup) {
+	group.Bind(sys.CurdDemo, genrouter.LoginRequiredRouter)
+}
+`)
+	writeFile(t, tenantAddon, `package router
+
+func Admin() {
+	group.Group("/platform/shop", func(group *ghttp.RouterGroup) {})
+}
+`)
+	report = mustRunDoctor(t, repo)
+	issues := issuesOf(report, ArchRuleDualPlaneBoundary)
+	if len(issues) != 4 {
+		t.Fatalf("ARCH-08 期望租户控制器/业务控制器/通用生成路由/插件前缀各1条，实际 %d: %+v", len(issues), issues)
+	}
+	wantMessages := []string{"sys.Tenant", "sys.CurdDemo", "genrouter.LoginRequiredRouter", "/platform/shop"}
+	for _, message := range wantMessages {
+		found := false
+		for _, issue := range issues {
+			if strings.Contains(issue.Message, message) && issue.File != "" && issue.Line > 0 && issue.FixHint != "" {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("ARCH-08 未精准报告 %q: %+v", message, issues)
+		}
+	}
+}
+
 // TestDoctorReportShape 校验报告结构与全绿判定。
 func TestDoctorReportShape(t *testing.T) {
 	repo := newTempRepo(t)
@@ -445,8 +516,8 @@ func TestDoctorReportShape(t *testing.T) {
 	if !report.Passed || report.ErrorCount != 0 || len(report.Issues) != 0 {
 		t.Fatalf("干净仓库应为全绿，实际 passed=%v errors=%d issues=%d", report.Passed, report.ErrorCount, len(report.Issues))
 	}
-	if len(report.Rules) != 7 {
-		t.Fatalf("rules 期望 7 条，实际 %d", len(report.Rules))
+	if len(report.Rules) != 8 {
+		t.Fatalf("rules 期望 8 条，实际 %d", len(report.Rules))
 	}
 	for _, rule := range report.Rules {
 		if !rule.Passed || rule.IssueCount != 0 {
@@ -519,7 +590,7 @@ func TestDoctorCLIJSON(t *testing.T) {
 	if !payload.Passed || payload.ErrorCount != 0 {
 		t.Fatalf("基线必须全绿: passed=%v errors=%d", payload.Passed, payload.ErrorCount)
 	}
-	if payload.RuleCount != 7 || len(payload.Rules) != 7 {
-		t.Fatalf("规则数期望 7，实际 ruleCount=%d rules=%d", payload.RuleCount, len(payload.Rules))
+	if payload.RuleCount != 8 || len(payload.Rules) != 8 {
+		t.Fatalf("规则数期望 8，实际 ruleCount=%d rules=%d", payload.RuleCount, len(payload.Rules))
 	}
 }

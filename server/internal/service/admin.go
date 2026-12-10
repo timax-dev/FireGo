@@ -300,6 +300,8 @@ type (
 		AccountLogin(ctx context.Context, in *adminin.AccountLoginInp) (res *adminin.LoginModel, err error)
 		// MobileLogin 手机号登录
 		MobileLogin(ctx context.Context, in *adminin.MobileLoginInp) (res *adminin.LoginModel, err error)
+		// HandoffLogin 原子消费一次性票据并签发独立代理 Token。
+		HandoffLogin(ctx context.Context, in *adminin.HandoffLoginInp) (res *adminin.HandoffLoginModel, err error)
 		// ApplyViewTenant 校验并设置平台超管代管的目标租户（G-07）。
 		//
 		// 安全口径（fail-closed）：

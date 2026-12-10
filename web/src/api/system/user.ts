@@ -151,6 +151,21 @@ export function mobileLogin(params) {
   );
 }
 
+// 兑换一次性租户跳转票据；响应包含 Token 与代理审计信息。
+export function handoffLogin(ticket: string) {
+  return http.request<BasicResponseModel>(
+    {
+      url: '/site/handoffLogin',
+      method: 'POST',
+      params: { ticket },
+    },
+    {
+      isTransformResponse: false,
+      withToken: false,
+    }
+  );
+}
+
 /**
  * @description: 用户注销
  */

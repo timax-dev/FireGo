@@ -59,6 +59,16 @@ type MobileLoginRes struct {
 	*adminin.LoginModel
 }
 
+// HandoffLoginReq 租户面免登录兑换一次性票据。
+type HandoffLoginReq struct {
+	g.Meta `path:"/site/handoffLogin" method:"post" tags:"后台基础" summary:"兑换租户跳转票据"`
+	adminin.HandoffLoginInp
+}
+
+type HandoffLoginRes struct {
+	*adminin.HandoffLoginModel
+}
+
 // SiteConfigReq 获取配置
 type SiteConfigReq struct {
 	g.Meta `path:"/site/config" method:"get" tags:"后台基础" summary:"获取配置"`

@@ -3,7 +3,7 @@ import { isNavigationFailure, Router } from 'vue-router';
 import { useUserStoreWidthOut } from '@/store/modules/user';
 import { useAsyncRouteStoreWidthOut } from '@/store/modules/asyncRoute';
 import { ACCESS_TOKEN } from '@/store/mutation-types';
-import { storage } from '@/utils/Storage';
+import { planeStorage } from '@/utils/plane';
 import { PageEnum } from '@/enums/pageEnum';
 import { ErrorPageRoute } from '@/router/base';
 import { jump } from '@/utils/http/axios';
@@ -100,6 +100,12 @@ export function createRouterGuards(router: Router) {
       return;
     }
 
+    // Handoff 自己负责票据兑换，不加载旧会话或动态业务路由。
+    if (to.name === 'Handoff') {
+      next();
+      return;
+    }
+
     // Whitelist can be directly entered
     if (whitePathList.includes(to.path as PageEnum)) {
       await userStore.LoadLoginConfig();
@@ -107,7 +113,7 @@ export function createRouterGuards(router: Router) {
       return;
     }
 
-    const token = storage.get(ACCESS_TOKEN);
+    const token = planeStorage.get(ACCESS_TOKEN);
 
     if (!token) {
       // You can access without permissions. You need to set the routing meta.ignoreAuth to true

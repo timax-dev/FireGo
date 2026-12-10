@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { createStorage, storage } from '@/utils/Storage';
+import { planeStorage } from '@/utils/plane';
 import { store } from '@/store';
 import {
   ACCESS_TOKEN,
@@ -15,6 +15,7 @@ import {
   getConfig,
   getLoginConfig,
   getUserInfo,
+  handoffLogin,
   login,
   logout,
   mobileLogin,
@@ -24,7 +25,7 @@ import {
 import { isWechatBrowser } from '@/utils/is';
 import { DeptTypeEnum } from '@/enums/deptEnum';
 import { PLATFORM_TENANT_ID } from '@/enums/tenantEnum';
-const Storage = createStorage({ storage: localStorage });
+const initialUser = planeStorage.get(CURRENT_USER, null);
 
 export interface UserInfoState {
   id: number;
@@ -96,20 +97,27 @@ export interface IUserState {
   // G-07 已接入：请求层仅在 isImpersonating 时注入 X-Tenant-Id；
   // UI 经 applyViewTenant / confirmSwitchViewTenant 在顶部切换器、租户列表行操作与警示条退出中调用 setViewTenantId。
   viewTenantId: number;
+  // 新窗口代理身份：来自票据兑换响应，不属于旧 X-Tenant-Id 代管模式。
+  impersonatorName: string;
+  impersonateMode: string;
+  tenantName: string;
 }
 
 export const useUserStore = defineStore({
   id: 'app-member',
   state: (): IUserState => ({
-    token: Storage.get(ACCESS_TOKEN, ''),
+    token: planeStorage.get(ACCESS_TOKEN, ''),
     username: '',
     realName: '',
     avatar: '',
     permissions: [],
-    info: Storage.get(CURRENT_USER, null),
-    config: Storage.get(CURRENT_CONFIG, null),
-    loginConfig: Storage.get(CURRENT_LOGIN_CONFIG, null),
-    viewTenantId: Number(Storage.get(VIEW_TENANT_ID, 0)) || 0,
+    info: planeStorage.get(CURRENT_USER, null),
+    config: planeStorage.get(CURRENT_CONFIG, null),
+    loginConfig: planeStorage.get(CURRENT_LOGIN_CONFIG, null),
+    viewTenantId: Number(planeStorage.get(VIEW_TENANT_ID, 0)) || 0,
+    impersonatorName: initialUser?.impersonatorName || '',
+    impersonateMode: initialUser?.impersonateMode || '',
+    tenantName: initialUser?.tenantName || '',
   }),
   getters: {
     getToken(): string {
@@ -204,7 +212,7 @@ export const useUserStore = defineStore({
         typeof info?.tenantId === 'number' && info.tenantId === PLATFORM_TENANT_ID;
       if (!confirmedPlatform && this.viewTenantId !== 0) {
         this.viewTenantId = 0;
-        storage.remove(VIEW_TENANT_ID);
+        planeStorage.remove(VIEW_TENANT_ID);
       }
     },
     setConfig(config: ConfigState | null) {
@@ -222,7 +230,7 @@ export const useUserStore = defineStore({
       }
       const target = Number(id) || 0;
       this.viewTenantId = target > 0 ? target : 0;
-      storage.set(VIEW_TENANT_ID, this.viewTenantId);
+      planeStorage.set(VIEW_TENANT_ID, this.viewTenantId);
     },
     // 账号登录
     async login(userInfo) {
@@ -240,22 +248,32 @@ export const useUserStore = defineStore({
     async switchTenant(memberId: number) {
       return await switchTenant({ memberId });
     },
+    // 一次性票据登录：仅在当前 Handoff 标签页保存 Token。
+    async HandoffLogin(ticket: string) {
+      return await this.handleLogin(handoffLogin(ticket));
+    },
     async handleLogin(request: Promise<any>) {
       try {
         const response = await request;
         const { data, code } = response;
         if (code === ResultEnum.SUCCESS) {
           const ex = 30 * 24 * 60 * 60 * 1000;
-          storage.set(ACCESS_TOKEN, data.token, ex);
-          storage.set(CURRENT_USER, data, ex);
-          storage.set(IS_LOCKSCREEN, false);
+          planeStorage.set(ACCESS_TOKEN, data.token, ex);
+          planeStorage.set(CURRENT_USER, data, ex);
+          planeStorage.set(IS_LOCKSCREEN, false);
           this.setToken(data.token);
+          this.setHandoffMeta(data);
           this.setUserInfo(data);
         }
         return Promise.resolve(response);
       } catch (e) {
         return Promise.reject(e);
       }
+    },
+    setHandoffMeta(data: any) {
+      this.impersonatorName = data?.impersonatorName || '';
+      this.impersonateMode = data?.impersonateMode || '';
+      this.tenantName = data?.tenantName || '';
     },
     // 获取用户信息
     GetInfo() {
@@ -289,7 +307,7 @@ export const useUserStore = defineStore({
           .then((res) => {
             const result = res;
             that.setConfig(result);
-            storage.set(CURRENT_CONFIG, result);
+            planeStorage.set(CURRENT_CONFIG, result);
             resolve(res);
           })
           .catch((error) => {
@@ -305,7 +323,7 @@ export const useUserStore = defineStore({
           .then((res) => {
             const result = res as unknown as LoginConfigState;
             that.setLoginConfig(result);
-            storage.set(CURRENT_LOGIN_CONFIG, result);
+            planeStorage.set(CURRENT_LOGIN_CONFIG, result);
             resolve(res);
           })
           .catch((error) => {
@@ -324,22 +342,29 @@ export const useUserStore = defineStore({
       }
       return this.info === null || this.info.openId === '';
     },
-    // 登出
+    clearLocalSession() {
+      this.setToken('');
+      this.setPermissions([]);
+      this.setUserInfo(null);
+      this.viewTenantId = 0;
+      this.setHandoffMeta(null);
+      [ACCESS_TOKEN, CURRENT_USER, CURRENT_DICT, VIEW_TENANT_ID, IS_LOCKSCREEN].forEach((key) =>
+        planeStorage.remove(key)
+      );
+    },
+    // 登出。只读代理的服务端 logout 可能被写守卫拒绝，也必须清理本标签页。
     async logout() {
       try {
         const response = await logout();
         const { code } = response;
-        if (code === ResultEnum.SUCCESS) {
-          this.setPermissions([]);
-          this.setUserInfo(null);
-          this.viewTenantId = 0;
-          storage.remove(ACCESS_TOKEN);
-          storage.remove(CURRENT_USER);
-          storage.remove(CURRENT_DICT);
-          storage.remove(VIEW_TENANT_ID);
+        if (code === ResultEnum.SUCCESS || this.impersonateMode) {
+          this.clearLocalSession();
         }
         return Promise.resolve(response);
       } catch (e) {
+        if (this.impersonateMode) {
+          this.clearLocalSession();
+        }
         return Promise.reject(e);
       }
     },

@@ -486,6 +486,8 @@ type (
 		// 该表不含 tenant_id，兜底审计不会命中，阻断态下亦可正常读取。
 		// 平台身份（tenant_id<=0）无所属租户，返回 IsPlatform=true。
 		Info(ctx context.Context) (res *sysin.TenantInfoModel, err error)
+		// Handoff 平台超管签发 30 秒一次性租户跳转票据。
+		Handoff(ctx context.Context, in *sysin.TenantHandoffInp) (res *sysin.TenantHandoffModel, err error)
 		// Edit 修改/新增租户
 		Edit(ctx context.Context, in *sysin.TenantEditInp) (err error)
 		// Delete 删除租户（G-12，决策 D3：软删除 + 停用）
