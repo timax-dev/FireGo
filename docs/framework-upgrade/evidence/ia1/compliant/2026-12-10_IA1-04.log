@@ -1,0 +1,79 @@
+IA1-04 合规执行链复验：IA01～IA08 与 Gate IA1-B
+日期：2026-12-10
+执行口径：仅运行 scripts/test-tenant.sh --fresh；测试在 hotgo_ci_verify 与临时 server 副本中执行，退出时清理。
+状态：DONE
+
+[Gate IA1-B]
+命令：PGUSER=yudao PGPASSWORD='Yudao@123456' PG_CONTAINER=yusponge-postgres bash scripts/test-tenant.sh --fresh
+实际输出：
+==> 从种子新建验证库 hotgo_ci_verify
+NOTICE:  database "hotgo_ci_verify" does not exist, skipping
+NOTICE:  operator ~~ does not exist, skipping
+NOTICE:  operator !~~ does not exist, skipping
+NOTICE:  已新增菜单按钮 /tenant/open
+NOTICE:  已新增菜单按钮 /tenant/renew
+NOTICE:  已新增菜单按钮 /tenant/stats
+NOTICE:  column "tenant_id" of relation "hg_sys_addons_config" already exists, skipping
+NOTICE:  index "hg_sys_addons_config_addon_name_key_idx" does not exist, skipping
+NOTICE:  index "uk_sys_addons_config_addon_key" does not exist, skipping
+NOTICE:  relation "uk_sys_addons_config_tenant_addon_group_key" already exists, skipping
+    种子导入完成
+    服务端副本: /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T//tenant-ci-server-WRSt55
+==> 运行回归测试
+
+================ 结果 ================
+断言 PASS=877  FAIL=0  (go test exit=0)
+ok  	hotgo/internal/consts	0.638s
+ok  	hotgo/internal/library/addons	0.638s
+ok  	hotgo/internal/library/hgorm	0.804s
+ok  	hotgo/internal/library/hgorm/handler	0.488s
+ok  	hotgo/internal/library/hgorm/hook	0.557s
+ok  	hotgo/internal/library/casbin	0.652s
+ok  	hotgo/internal/library/tenantconf	3.480s
+ok  	hotgo/internal/library/hggen/views	1.006s
+ok  	hotgo/internal/library/migrate	0.879s
+ok  	hotgo/internal/library/cache	0.433s
+ok  	hotgo/internal/library/hgrds/pubsub	0.423s
+ok  	hotgo/internal/websocket	0.476s
+ok  	hotgo/internal/logic/admin	2.386s
+ok  	hotgo/internal/logic/sys	2.352s
+ok  	hotgo/internal/logic/middleware	0.551s
+ok  	hotgo/internal/global	1.194s
+ok  	hotgo/internal/library/storager	0.445s
+ok  	hotgo/utility/aikit	11.216s
+全部通过。完整日志: /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T//tenant-reg-UjEMsT
+
+[IA01～IA08 与更新断言明细]
+    ai_code_test.go:257:   [PASS] AIC09a Monitors 可见且顶层无 Develops                          map[menus:map[/package:true Dashboard:true Logs:true Monitors:true Org:true System:true apidocs:true apply_attachment:true apply_notice:true apply_provinces:true curdDemo:true dashboard_console:true dashboard_workplace:true develop_ai_code:true develop_code:true develop_code_deploy:true generateDemo:true home:true home_account:true home_message:true log:true log_view:true login_log:true monitor_netconn:true monitor_online:true monitor_serve_log:true monitor_serve_monitor:true normalTreeDemo:true optionTreeDemo:true org_dept:true org_post:true permission_menu:true permission_role:true sms_log:true system_blacklist:true system_config:true system_cron:true system_dict:true system_module:true system_tenant:true testCategory:true user:true]]
+    ai_code_test.go:258:   [PASS] AIC09b Monitors 下同时可见 代码生成 与 AI 代码                       map[children:map[apidocs:true develop_ai_code:true develop_code:true develop_code_deploy:true generateDemo:true monitor_netconn:true monitor_online:true monitor_serve_monitor:true system_blacklist:true system_cron:true]]
+    menu_ia_reorg_test.go:135:   [PASS] IA01 顶层菜单恰好四组且标题正确                                         map[product:false titlesOK:true top:[Dashboard Org System Monitors]]
+    menu_ia_reorg_test.go:142:   [PASS] IA02 关于菜单及角色/套餐关联彻底清除                                      map[packageRefs:0 roleRefs:0 rows:0]
+    menu_ia_reorg_test.go:155:   [PASS] IA03 旧空壳/插件菜单全隐藏且保留停用行                                     map[disabled:6 visible:[]]
+    menu_ia_reorg_test.go:179:   [PASS] IA04 资金管理一级默认隐藏且子树无断链                                      map[assetOK:true children:10 childrenOK:true]
+    menu_ia_reorg_test.go:192:   [PASS] IA05 核心子菜单与隐藏路由齐全                                          map[groupsOK:true hiddenOK:true monitors:map[apidocs:true develop_ai_code:true develop_code:true develop_code_deploy:true generateDemo:true monitor_netconn:true monitor_online:true monitor_serve_monitor:true system_blacklist:true system_cron:true] org:map[/package:true org_dept:true org_post:true permission_menu:true permission_role:true system_module:true system_tenant:true user:true] system:map[Logs:true apply_attachment:true apply_notice:true apply_provinces:true home:true system_config:true system_dict:true]]
+    menu_ia_reorg_test.go:214:   [PASS] IA06 全表 tree/level 零断链                                     map[broken:[] rows:204]
+    menu_ia_reorg_test.go:225:   [PASS] IA07a 平台专属页面登记完整                                           map[missing:[]]
+    menu_ia_reorg_test.go:252:   [PASS] IA07b resolveOpenMenuIds 剔除全部平台专属子树                        map[blocked:56 err:<nil> resolved:[]]
+    menu_ia_reorg_test.go:269:   [PASS] IA07c UpdateMenuIds 拒绝全部平台专属菜单                             map[allowed:[] blocked:56]
+    menu_ia_reorg_test.go:273:   [PASS] IA07d 多租户防泄漏夹具事务回滚                                         menu ia reorg test rollback
+    menu_ia_reorg_test.go:304:   [PASS] IA08 p19 二次执行幂等且事务回滚                                       menu ia reorg test rollback
+    package_module_sync_test.go:248:   [PASS] MC05 Org 下展示模块中心                                     err=<nil>
+
+[禁止项与清理]
+menu_ia_reorg_test.go 无 t.Skip：PASS
+Gate B 后 hotgo_ci_verify 已清理：PASS
+
+[§5.2 本任务自查]
+- [x] Gate B 写库测试仅通过 --fresh 在 hotgo_ci_verify 执行，PASS=877、FAIL=0。
+- [x] IA01～IA08、AIC09、MC05 全绿；全表 204 行 tree/level 零断链。
+- [x] 56 个平台专属菜单/子树均被 resolveOpenMenuIds 与 UpdateMenuIds 拒绝。
+- [x] 新增测试无 t.Skip；p1～p18 未在本复验任务修改。
+- [x] Gate IA1-C：由 IA1-05 执行后回填。
+
+允许进入 IA1-05。
+
+[IA1-05 合规链终验：§5.2 全项]
+- [x] Gate A 及后续 PostgreSQL 写库测试仅使用 --fresh 独立验证库；MySQL 仅使用全新独立验证容器；默认开发库 SQL 匹配数为 0。
+- [x] p1～p18 最终聚合 SHA-256=ff6dfc820907a377f4c54c0d4b8f286aefa15babe69cbadf54001d396073ba39，零修改。
+- [x] about 前端/菜单/关联清除；asset 一级隐藏；generateDemo 在 Monitors；home 与全表 tree/level 均通过。
+- [x] Gate IA1-C 0 ERROR、PASS=877/FAIL=0、go build/pnpm build 全绿。

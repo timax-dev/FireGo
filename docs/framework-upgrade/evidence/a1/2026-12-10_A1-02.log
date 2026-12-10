@@ -1,0 +1,80 @@
+=== A1-02 可执行架构体检器（doctor + scripts/check-arch.sh） ===
+日期: 2026-12-10 03:10:48 +0800
+任务: A1-02
+
+## 1. 实现文件
+- server/utility/aikit/doctor.go（7 条规则，go/parser AST + 静态扫描）
+- server/internal/cmd/ai_doctor.go（doctor 子命令，ERROR 时退出码 1）
+- scripts/check-arch.sh（macOS/Linux 兼容）
+- server/utility/aikit/doctor_test.go（7 条规则负向变红 + 修复变绿）
+- 基线修复：internal/controller/admin/admin/monitor.go 去除直接 dao 访问，改走 service.SysServeLicense().GetByAppId
+
+## 2. Gate A1-A
+$ cd server && go test ./utility/aikit/... -count=1 -v && bash scripts/check-arch.sh
+=== RUN   TestArch01InternalImportAddons
+--- PASS: TestArch01InternalImportAddons (0.00s)
+=== RUN   TestArch02AddonIsolation
+--- PASS: TestArch02AddonIsolation (0.00s)
+=== RUN   TestArch03ThinController
+--- PASS: TestArch03ThinController (0.00s)
+=== RUN   TestArch04ModuleEnabledGuard
+--- PASS: TestArch04ModuleEnabledGuard (0.00s)
+=== RUN   TestArch05AddonScopeDeclared
+--- PASS: TestArch05AddonScopeDeclared (0.00s)
+=== RUN   TestArch06FrontendConvention
+--- PASS: TestArch06FrontendConvention (0.00s)
+=== RUN   TestArch07MigrationPair
+--- PASS: TestArch07MigrationPair (0.00s)
+=== RUN   TestDoctorReportShape
+--- PASS: TestDoctorReportShape (0.00s)
+=== RUN   TestDoctorRealRepoBaseline
+--- PASS: TestDoctorRealRepoBaseline (0.04s)
+=== RUN   TestDoctorCLIJSON
+--- PASS: TestDoctorCLIJSON (0.25s)
+=== RUN   TestScanMigrationsNumericOrder
+--- PASS: TestScanMigrationsNumericOrder (0.00s)
+=== RUN   TestInspectReportFields
+--- PASS: TestInspectReportFields (0.00s)
+=== RUN   TestResolveServerRoot
+--- PASS: TestResolveServerRoot (0.00s)
+=== RUN   TestInspectCLIJSON
+--- PASS: TestInspectCLIJSON (0.22s)
+PASS
+ok  	hotgo/utility/aikit	0.745s
+
+架构体检：7 条规则，0 个 ERROR
+
+[PASS] ARCH-01 内核单向依赖（0）
+[PASS] ARCH-02 插件完全隔离（0）
+[PASS] ARCH-03 薄控制器分层（0）
+[PASS] ARCH-04 模块运行期熔断（0）
+[PASS] ARCH-05 归属域显式声明（0）
+[PASS] ARCH-06 前端 HTTP/UI 规范（0）
+[PASS] ARCH-07 双端迁移成对（0）
+
+全绿：当前仓库基线 0 ERROR
+check-arch.sh exit=0
+
+## 3. check-arch.sh --json
+exit=0
+stderr 字节数:        0
+{"passed":true,"errorCount":0,"ruleCount":7,"rules":[{"ruleId":"ARCH-01","passed":true,"issueCount":0},{"ruleId":"ARCH-02","passed":true,"issueCount":0},{"ruleId":"ARCH-03","passed":true,"issueCount":0},{"ruleId":"ARCH-04","passed":true,"issueCount":0},{"ruleId":"ARCH-05","passed":true,"issueCount":0},{"ruleId":"ARCH-06","passed":true,"issueCount":0},{"ruleId":"ARCH-07","passed":true,"issueCount":0}],"issues":0}
+
+## 4. 全量构建
+$ cd server && go build -o /dev/null .
+go build OK
+
+## 5. §6.2 安全自查清单（A1-02）
+- [x] 未连接开发库执行写测试：doctor 全部为文件系统静态分析，负向夹具均在 t.TempDir()
+- [x] 已发布迁移 p1~p17 与 server/resource/generate/default/** 零修改
+- [x] 无新增 HTTP 写源码接口（本任务未新增 HTTP 接口）
+- [x] 生成器与体检器测试均使用 t.TempDir()，未向真实仓库落盘垃圾文件
+- [x] doctor 7 条规则在当前仓库基线 0 ERROR，且每条各有负向变红用例（TestArch01~07）
+- [x] 无 t.Skip、无注释断言、无新增第三方依赖（仅 go/parser、go/ast、regexp 标准库）
+- [ ] scripts/test-tenant.sh --fresh 断言 ≥ 842 —— 属 Gate A1-C/A1-E，基线已确认 842（A1-02 的 monitor 重构不影响断言数，A1-04 复跑）
+
+## 6. 验收结论
+- 7 条规则负向单测：全部精确命中 ruleId/file/line，修复后变绿 ✓
+- 真实仓库基线：passed=true、errorCount=0、exit 0 ✓
+- check-arch.sh --json stdout 纯净（stderr 0 字节），7 规则全 PASS ✓
+- go build 全绿 ✓

@@ -1,0 +1,27 @@
+标签刷新生成 Redirect 标签修复
+日期：2026-12-10
+状态：DONE
+
+[根因]
+- 刷新操作 push 到 `/redirect/:path`，此时 Vue Router 实际 route.name 为 `RedirectSon`。
+- TagsView 与 tabsView store 的旧白名单仅匹配 `Redirect`，未匹配 `RedirectSon`，导致中转路由被 addTabs 固化。
+
+[修复]
+- tabsView store 新增 isTransientTabsRoute：
+  - 匹配 Redirect/RedirectSon/Login/ErrorPage；
+  - 以 `/redirect` 路径判定兜底；
+  - initTabs 与 addTabs 双处过滤，历史残留中转标签也会被清理。
+- TagsView 路由监听统一使用 isTransientTabsRoute，刷新中转不更新 activeKey、不写入标签。
+
+[验证]
+- pnpm build：6569 modules transformed；built in 8.13s；build successfully。
+- 8001 GUI 实测：右键「套餐管理」→「刷新当前」。
+- 刷新后标签列表：["工作台","租户管理","套餐管理"]，无 Redirect。
+- 同时确认侧边栏二级/三级菜单 icon 已实际显示。
+
+[AdminNotice 空白页同批修复]
+- 根因：开发库存在代码生成测试遗留的顶层菜单 id=2458 `adminNotice`，component 为 `/adminNotice/index`，但前端无对应 Vue 文件，动态路由可命中导致空白。
+- 清理：删除该菜单及其 7 条子/按钮节点、角色与套餐引用（引用计数均为 0）。
+- 额外修复：直接访问旧地址时会命中 ErrorPageSon，原过滤只识别 ErrorPage；现改为匹配所有 ErrorPage*，404 不再新增标签。
+- 验证：清理后顶层仅 Dashboard/组织权限/系统设置/系统运维；旧地址显示标准 404「抱歉，你访问的页面不存在」；标签列表无 ErrorPage/Redirect。
+- pnpm build 通过。

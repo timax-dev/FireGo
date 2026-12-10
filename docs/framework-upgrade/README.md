@@ -8,10 +8,13 @@
 
 | 编号 | 文档 | 类型 | 状态 | 说明 |
 |---|---|---|---|---|
-| UPG-M1 | [01-module-center-design.md](01-module-center-design.md) | 架构设计 | DONE | 去“插件市场化”，将 `/addons` 升级为「系统设置 → 模块中心」，补齐 `hg_sys_addons_config` 多租户覆盖与全链路熔断，并与「套餐管理」形成 SaaS 闭环 |
+| UPG-M1 | [01-module-center-design.md](01-module-center-design.md) | 架构设计 | DONE | 去“插件市场化”，将 `/addons` 升级为模块中心（UPG-IA1 后归入「组织权限」），补齐 `hg_sys_addons_config` 多租户覆盖与全链路熔断，并与「套餐管理」形成 SaaS 闭环 |
 | UPG-M1 | [02-module-center-goal-executable.md](02-module-center-goal-executable.md) | 可执行 Goal | DONE | 面向 ZCode `/goal` 一次性端到端落地的 M1-01～M1-08 任务卡、5 道门禁、测试规范与安全清单（Goal ID: `FG-UPG-M1-2026Q4`） |
 | UPG-M1 | [03-ai-module-integration-guide.md](03-ai-module-integration-guide.md) | 接入规范 | DONE | AI 时代外部 GitHub 仓库 / 新业务模块接入 FireGo 的标准契约与验收清单 |
 | UPG-D1 | [04-dev-workflow-goal-executable.md](04-dev-workflow-goal-executable.md) | 可执行 Goal | DONE | 本地双热更新开发流（`gf run` @8000 + Vite HMR @8001）与 `scripts/start.sh` macOS/Linux 跨平台升级（Goal ID: `FG-UPG-D1-2026Q4`） |
+| UPG-A1 | [05-ai-native-foundation-design.md](05-ai-native-foundation-design.md) | 架构设计 | DONE | FireGo AI-Native 工程底座：`inspect` 实时自省、`gen` 无头 CLI、`doctor` 架构体检、`AGENTS.md` 瘦身 + Skills、零漂移 AI 代码工作台（UPG-IA1 后归入「系统运维」） |
+| UPG-A1 | [06-ai-native-foundation-goal-executable.md](06-ai-native-foundation-goal-executable.md) | 可执行 Goal | DONE | 面向 ZCode `/goal` 一次性落地的 A1-01～A1-07 任务卡、5 道门禁与安全清单（Goal ID: `FG-UPG-A1-2026Q4`） |
+| UPG-IA1 | [07-menu-ia-reorg-goal-executable.md](07-menu-ia-reorg-goal-executable.md) | 可执行 Goal | DONE | 后台菜单已收敛为 4 组可见一级菜单（工作台 / 组织权限 / 系统设置 / 系统运维）、安全清除「关于」及依赖版本泄露、`generateDemo` 入系统运维、`asset` 升独立一级默认隐藏；Gate IA1-A～IA1-C 全绿（Goal ID: `FG-UPG-IA1-2026Q4`） |
 
 ---
 

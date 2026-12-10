@@ -1,0 +1,121 @@
+=== A1-04 后端只读工作台接口 + 权限登记 + p18 菜单迁移 ===
+日期: 2026-12-10 03:19:02 +0800
+任务: A1-04
+
+## 1. 实现文件
+- server/api/admin/aicode/aicode.go（GET /aiCode/inspect、GET /aiCode/doctor）
+- server/internal/controller/admin/sys/ai_code.go（薄控制器）
+- server/internal/service/sys.go（ISysAiCode + 注册函数）
+- server/internal/logic/sys/ai_code.go（RequirePlatformIdentity + 复用 aikit，纯只读）
+- server/internal/model/input/sysin/ai_code.go
+- server/internal/router/genrouter/ai_code.go
+- server/internal/consts/tenant.go（PlatformOnlyModules 新增 /aiCode/ + develop_ai_code）
+- server/storage/data/migrate/p18_ai_code_menu_{pgsql,mysql}.sql
+- server/storage/data/hotgo-pg.sql（末尾合并 p18）
+- server/internal/logic/sys/ai_code_test.go、server/internal/consts/tenant_platform_only_test.go（扩充）
+
+## 2. 定向测试：权限守卫 / 正向自省 / p18 幂等 / 套餐拒绝 / 菜单可见
+$ cd server && go test ./internal/consts/ -run TestPlatformOnly -count=1 -v
+=== RUN   TestPlatformOnlyModules_Registered
+--- PASS: TestPlatformOnlyModules_Registered (0.00s)
+=== RUN   TestPlatformOnlyPermissionPrefixes_BackCompat
+--- PASS: TestPlatformOnlyPermissionPrefixes_BackCompat (0.00s)
+=== RUN   TestPlatformOnlyModules_AiCodeRegistered
+--- PASS: TestPlatformOnlyModules_AiCodeRegistered (0.00s)
+PASS
+ok  	hotgo/internal/consts	0.188s
+
+$ cd server && go test ./internal/logic/sys/ -run "TestAiCode" -count=1 -v（验证库 hotgo_ci_verify）
+—— 结果取自 Gate A1-C 完整日志（go test -v 输出）——
+    ai_code_test.go:74:   [PASS] AIC01 租户身份 Inspect 被拒                                    AI 代码工作台仅限平台身份操作
+    ai_code_test.go:78:   [PASS] AIC02 租户身份 Doctor 被拒                                     AI 代码工作台仅限平台身份操作
+    ai_code_test.go:82:   [PASS] AIC03 无身份 Inspect 被拒                                     AI 代码工作台仅限平台身份操作
+    ai_code_test.go:98:   [PASS] AIC04a modules 非空                                        map[count:2]
+    ai_code_test.go:99:   [PASS] AIC04b sharedTables 非空                                   map[count:14]
+    ai_code_test.go:100:   [PASS] AIC04c cliCommands 非空                                    map[count:6]
+    ai_code_test.go:101:   [PASS] AIC04d hardRules=7                                       map[count:7]
+    ai_code_test.go:102:   [PASS] AIC04e tables 非空                                         map[count:45]
+    ai_code_test.go:103:   [PASS] AIC04f migrations.latestNumber>=18                       map[latest:18 next:p19_]
+    ai_code_test.go:112:   [PASS] AIC04g PlatformOnlyModules 含 /aiCode/                    
+    ai_code_test.go:115:   [PASS] AIC04h dicts 非空                                          map[count:22]
+    ai_code_test.go:121:   [PASS] AIC05 Doctor passed=true / 0 ERROR                       map[errors:0 passed:true rules:7]
+    ai_code_test.go:181:   [PASS] AIC06a p18 双次执行页面菜单唯一                                    map[count:1]
+    ai_code_test.go:182:   [PASS] AIC06b 按钮权限 2 条                                          map[count:2]
+    ai_code_test.go:183:   [PASS] AIC06c super 授权全覆盖                                       map[count:3]
+    ai_code_test.go:218:   [PASS] AIC07a 菜单夹具就绪                                            map[btn:2459 page:2458]
+    ai_code_test.go:221:   [PASS] AIC07b 套餐拒绝 develop_ai_code                              菜单「develop_ai_code」为平台专属功能，不能纳入套餐授权
+    ai_code_test.go:224:   [PASS] AIC07c 套餐拒绝 /aiCode/inspect                              菜单「develop_ai_code_inspect」为平台专属功能，不能纳入套餐授权
+    ai_code_test.go:231:   [PASS] AIC08 开通裁剪剔除 AI 工作台                                      map[resolved:[]]
+    ai_code_test.go:240:   [PASS] AIC09a Develops 可见                                       
+    ai_code_test.go:241:   [PASS] AIC09b 代码生成 与 AI 代码 同时可见                                 map[menus:map[/about:true /package:true Applys:true Dashboard:true Develops:true Logs:true Monitors:true Org:true Permission:true System:true about:true about_index:true apidocs:true apply_attachment:true apply_notice:true apply_provinces:true asset:true asset_cash:true asset_recharge:true creditsLogIndex:true curdDemo:true dashboard_console:true dashboard_workplace:true develop_ai_code:true develop_code:true develop_code_deploy:true doc:true generateDemo:true home:true home_account:true home_message:true log:true log_view:true login_log:true monitor_netconn:true monitor_online:true monitor_serve_log:true monitor_serve_monitor:true normalTreeDemo:true optionTreeDemo:true org_dept:true org_post:true permission_menu:true permission_role:true sms_log:true system_blacklist:true system_config:true system_cron:true system_dict:true system_module:true system_tenant:true testCategory:true user:true]]
+
+## 3. Gate A1-C：bash scripts/test-tenant.sh --fresh（独立验证库）
+环境说明：本机 PostgreSQL 为复用容器 yusponge-postgres（库/用户非默认值），
+故以 PGUSER/PGPASSWORD/PG_CONTAINER 覆盖官方默认后执行；验证库 hotgo_ci_verify 独立创建。
+断言 PASS=864  FAIL=0  (go test exit=0)
+ok  	hotgo/internal/consts	0.440s
+ok  	hotgo/internal/library/addons	0.551s
+ok  	hotgo/internal/library/hgorm	0.806s
+ok  	hotgo/internal/library/hgorm/handler	0.478s
+ok  	hotgo/internal/library/hgorm/hook	0.564s
+ok  	hotgo/internal/library/casbin	0.682s
+ok  	hotgo/internal/library/tenantconf	1.884s
+ok  	hotgo/internal/library/hggen/views	0.528s
+ok  	hotgo/internal/library/migrate	0.452s
+ok  	hotgo/internal/library/cache	0.440s
+ok  	hotgo/internal/library/hgrds/pubsub	0.433s
+ok  	hotgo/internal/websocket	0.472s
+ok  	hotgo/internal/logic/admin	2.101s
+ok  	hotgo/internal/logic/sys	1.237s
+ok  	hotgo/internal/logic/middleware	0.517s
+ok  	hotgo/internal/global	0.802s
+ok  	hotgo/internal/library/storager	0.431s
+全部通过。完整日志: /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T//tenant-reg-EhX1oZ
+EXIT=0（PASS=864 FAIL=0，较基线 842 增加 22 条）
+
+## 4. p1~p17 零修改校验
+$ git status --porcelain server/storage/data/migrate/ ; git diff --name-only server/storage/data/migrate/
+?? server/storage/data/migrate/p16_addons_config_tenant_mysql.sql
+?? server/storage/data/migrate/p16_addons_config_tenant_pgsql.sql
+?? server/storage/data/migrate/p17_module_center_menu_mysql.sql
+?? server/storage/data/migrate/p17_module_center_menu_pgsql.sql
+?? server/storage/data/migrate/p18_ai_code_menu_mysql.sql
+?? server/storage/data/migrate/p18_ai_code_menu_pgsql.sql
+说明：已跟踪的 p1~p15 迁移 git diff 为空（零修改）；p16/p17 为 UPG-M1 先前交付的未跟踪新增文件（??），
+本次 A1-04 未触碰；本次仅新增 p18_ai_code_menu_{pgsql,mysql}.sql。
+
+## 5. §6.2 安全自查清单（A1-04）
+- [x] 未连接开发库执行写测试：全部写库断言仅在 scripts/test-tenant.sh --fresh 的 hotgo_ci_verify 执行
+- [x] 已发布迁移 p1~p17 与 server/resource/generate/default/** 零修改（仅新增 p18 与 hotgo-pg.sql 末尾追加）
+- [x] 无新增 HTTP 写源码接口：/aiCode/* 仅 GET，logic 仅调用 aikit 只读聚合/静态扫描
+- [x] /aiCode/* 受 RequirePlatformIdentity 保护，且登记 PlatformOnlyModules（套餐/开通双重拒绝，AIC07/AIC08 验证）
+- [x] 生成器与体检器测试均使用 t.TempDir()；HTTP 接口不写文件
+- [x] doctor 7 条规则基线 0 ERROR（AIC05）
+- [x] 无 t.Skip、无注释断言、无新增第三方依赖
+- [x] Gate A1-C：断言 864 ≥ 842 且 FAIL=0
+
+## 6. 验收结论
+- 负向：租户/无身份 Inspect+Doctor 被拒；套餐 UpdateMenuIds 拒绝 develop_ai_code 与 /aiCode/inspect；resolveOpenMenuIds 自动裁剪 ✓
+- 正向：平台 Inspect 返回 modules=2/sharedTables=14/dicts=22/cliCommands=6/tables=45，latestNumber=18、nextPrefix=p19_ ✓
+- Doctor：passed=true、errorCount=0、ruleCount=7 ✓
+- p18 双端迁移双次执行幂等：页面菜单 1 条、按钮 2 条、super 授权齐备 ✓
+- GetMenuList：非生产模式下 Develops 下同时可见 develop_code 与 develop_ai_code ✓
+
+## 7. 路由契约测试（补充）
+$ cd server && go test ./internal/logic/sys/ -run TestAiCodeRouteContract -count=1 -v
+=== RUN   TestAiCodeRouteContract
+--- PASS: TestAiCodeRouteContract (0.00s)
+- /aiCode/inspect → path=/aiCode/inspect、method=get
+- /aiCode/doctor  → path=/aiCode/doctor、method=get
+断言两个工作台接口均为只读 GET（防止误改成写接口），且 SysAiCode 已注册。
+
+## 8. 双端迁移验证口径说明
+- PostgreSQL（验收库）：p18 脚本在 AIC06 中实际连续执行两次，页面/按钮/super 授权数量正确且无重复，幂等成立。
+- MySQL（同步维护）：本机无 MySQL 实例；p18_mysql 通过 migrate.SplitStatements 实脚本解析测试
+  （TestSplitRealMysqlScripts，跑在 Gate A1-C/E 的 ./internal/library/migrate/ 包）保证语句可切分执行，
+  幂等守卫与 p17_module_center_menu_mysql.sql 完全同构（派生表 NOT EXISTS）。
+
+## 9. AIC09 强化（父级断言）
+$ 最终 Gate A1-E 日志（tenant-reg-auQja0）：
+[PASS] AIC09b Develops 下同时可见 代码生成 与 AI 代码 map[children:map[develop_ai_code:true develop_code:true develop_code_deploy:true generateDemo:true]]
+断言从“树中存在”强化为“Develops 的直接子节点同时包含 develop_code 与 develop_ai_code”。

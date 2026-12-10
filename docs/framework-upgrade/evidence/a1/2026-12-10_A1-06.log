@@ -1,0 +1,113 @@
+=== A1-06 AGENTS.md 瘦身与 4 个仓库级 Skills ===
+日期: 2026-12-10 03:21:44 +0800
+任务: A1-06
+
+## 1. 体积
+重写前: 980 行（git HEAD 957 行 + 工作区 23 行插入）
+重写后:      229 行（阈值 ≤ 260）
+
+## 2. 4 个 Skills 存在性与 frontmatter 校验
+OK  .agents/skills/firego-new-module/SKILL.md  行数=     303
+    name: firego-new-module
+    description: FireGo 新建垂直业务插件模块或集成外部 GitHub 仓库的标准 SOP（inspect → gen addon ...
+OK  .agents/skills/firego-crud-codegen/SKILL.md  行数=     272
+    name: firego-crud-codegen
+    description: FireGo 三域 CRUD 代码生成与分层写法规范（gen crud、api/controller/service/l...
+OK  .agents/skills/firego-db-migration/SKILL.md  行数=     118
+    name: firego-db-migration
+    description: FireGo PostgreSQL + MySQL 双端幂等迁移与种子同步规范（p<N> 编号、禁改已发布迁移、建表字段...
+OK  .agents/skills/firego-frontend-naive/SKILL.md  行数=     173
+    name: firego-frontend-naive
+    description: FireGo 前端 Naive UI 编码规范（BasicTable/BasicForm/Modal、model.ts、...
+
+## 3. 原 AGENTS.md 规则逐项落位对照（禁止清单 + 核心约定）
+| # | 原规则（摘录） | 落位 |
+|---|----------------|------|
+| 1 | 所有新增代码对齐现有模块风格，不得自创模式 | AGENTS §0 前言 / §3 |
+| 2 | Naive UI 优先，未经允许不得引入其他 UI 库 | AGENTS §6-2 / frontend-naive §1 |
+| 3 | HTTP 必须用 http.request，禁止直接 axios | AGENTS §6-1 / frontend-naive §1 §3 |
+| 4 | dao/internal 由 CLI 生成禁止手改 | AGENTS §3 §9 / crud-codegen §3 |
+| 5 | entity/、do/ 由 CLI 生成禁止手改 | AGENTS §3 §9 / crud-codegen §3 |
+| 6 | resource/generate/default/** 参考，禁止修改 | AGENTS §9 §11 / crud-codegen §11 / new-module §12 |
+| 7 | 禁止跨层调用（api→controller→service→logic→dao） | AGENTS §3 |
+| 8 | controller 只透传，禁止操作 dao / 写业务逻辑 | AGENTS §3 §9 / crud-codegen §3.2 |
+| 9 | service 在 sys.go 追加，禁止新建主模块 service 文件 | AGENTS §3 §9 / crud-codegen §3.3 |
+| 10 | 列名禁用字符串，必须 dao.Columns().Field | AGENTS §3 §9 / crud-codegen §3.4 |
+| 11 | Edit 以 in.Id>0 区分，UpdateFields/InsertFields 白名单 | AGENTS §3 / crud-codegen §3.4 §3.5 |
+| 12 | 字典后端统一维护，前端禁止硬编码枚举 | AGENTS §6-3 §8 / crud-codegen §4 / frontend-naive §4 |
+| 13 | 字典样式函数选择规则（Success/Warning/Error/Info/Primary/Default/Hash） | crud-codegen §4.1 |
+| 14 | 字典 Logic 使用 GetOptionLabel / HasOptionKey | crud-codegen §4.2 |
+| 15 | 字典前端 loadOptions/getLabel/getOptions | crud-codegen §4.3 / frontend-naive §4 |
+| 16 | 插件路由前缀禁止硬编码，用 addons.RouterPrefix | AGENTS §5 §9 / new-module §5 |
+| 17 | hg_sys_addons_config 禁止裸查裸写，必须经 SysAddonsConfig | AGENTS §4-4 §8 / new-module §6 |
+| 18 | 租户只能覆盖平台已有 key；平台配置强制平台身份；只读代管态禁写 | new-module §6 |
+| 19 | platform 域必须登记 PlatformOnlyModules，禁止进入租户套餐 | AGENTS §4-2 / new-module §6 |
+| 20 | tenant/account 域非空 MenuRoot 自动进入套餐按模块分组 | new-module §6 |
+| 21 | 禁止引入 Element Plus / Ant Design Vue | AGENTS §6-2 §9 / frontend-naive §1 |
+| 22 | 禁止内联 style（用 props 或 class） | AGENTS §6-4 §9 / frontend-naive §8 |
+| 23 | 禁止模板硬编码字典值文本，必须 dict.getLabel | AGENTS §6-3 §9 / frontend-naive §4 |
+| 24 | 禁止源码硬编码菜单路由路径/权限标识与后端一致 | AGENTS §6-4 §9 / frontend-naive §6 |
+| 25 | 禁止手写 entity/do/dao/internal（用 goframe CLI） | AGENTS §9 / crud-codegen §10 |
+| 26 | controller 禁止 fmt.Println / g.Log().Error 重复打印 | AGENTS §8 / crud-codegen §9 |
+| 27 | 禁止直接 g.Redis().Do()，统一 cache.Instance() | AGENTS §8 / crud-codegen §7 |
+| 28 | 缓存 Key 集中 consts 定义，禁止散落硬编码 | AGENTS §8 / crud-codegen §7 |
+| 29 | 缓存更新主动失效 / TTL 分层 / 空结果短缓存防穿透 | crud-codegen §7 |
+| 30 | 禁止 fmt.Println 替代日志；禁止裸打印调试 | AGENTS §8 §9 / crud-codegen §8 |
+| 31 | 日志级别选择与 ctx / 结构化字段要求 | crud-codegen §8 |
+| 32 | created_at/updated_at 自动维护，禁止手动赋值 | db-migration §4 |
+| 33 | deleted_at 软删除语义；created_by/updated_by/deleted_by | db-migration §4 |
+| 34 | status/sort/pid/level/tree/tenant_id 约定 | db-migration §4 |
+| 35 | string LIKE、int 精确、created_by 关键词查询 | db-migration §4.2 |
+| 36 | 数据类型 → Go 类型映射 | db-migration §4.1 |
+| 37 | 优先复用 utility（convert/excel/validate/tree/simple/format）禁止重复造轮子 | crud-codegen §12 |
+| 38 | 树表 pid/level/tree 系统自动维护，禁止表单手动设置 | AGENTS §3 / crud-codegen §6 |
+| 39 | 树表前端使用树形表格 | crud-codegen §6 |
+| 40 | controller 禁止手动 Write/WriteJSON，统一响应格式 | AGENTS §8 / crud-codegen §9 |
+| 41 | 业务错误 gerror.New；底层错误 gerror.Wrap；controller 直接透传 | AGENTS §8 / crud-codegen §9 |
+| 42 | 禁止插件 import 另一个插件；跨插件经主模块 service | AGENTS §5 §9 / new-module §7 |
+| 43 | 禁止未经框架级设计与 Goal 授权修改 internal/library/ | AGENTS §8 §9 |
+| 44 | 禁止新增第三方 Go/npm 依赖 | AGENTS §0 §9 |
+| 45 | 禁止在 HTTP 接口暴露写源码能力 | AGENTS §7 §9 |
+| 46 | 插件 crons/queues 必须 IsModuleEnabled 守卫 | AGENTS §5 / new-module §6 §9 |
+| 47 | 插件 WebSocket 事件名命名约束 | AGENTS §5 / new-module §6 |
+| 48 | 模块运行期启停即时生效、无在线安装/更新/卸载入口 | new-module §6 |
+| 49 | 共享表白名单显式登记；角色关联表不得登记 | AGENTS §4-3 / db-migration §5 |
+| 50 | 插件调用主模块服务时继承 input 结构避免 import cycle | AGENTS §5 / new-module §7 |
+| 51 | global.GetSkeleton / contexts.IsAddonRequest / GetAddonName | new-module §7 |
+| 52 | 插件隐式注册 modules/<name>.go | AGENTS §5 / new-module §8 |
+| 53 | 插件目录结构 / main.go / genrouter 模板 | new-module §2 §3 §4 |
+| 54 | 新增插件检查清单（后端 + 前端） | new-module §11 |
+| 55 | 标准 CRUD 接口清单（list/view/edit/delete/status/switch/maxSort/export） | crud-codegen §2 |
+| 56 | Model 层类型清单（UpdateFields/InsertFields/EditInp/ListInp/...） | crud-codegen §3.5 |
+| 57 | 新增 CRUD 后端检查清单 | crud-codegen §10 |
+| 58 | 新增 CRUD 前端检查清单（api/model/index/edit） | frontend-naive §10 |
+| 59 | 前端目录结构 | AGENTS §2 / frontend-naive §2 |
+| 60 | API 文件命名与 jumpExport 导出 | frontend-naive §3 |
+| 61 | model.ts：State/newState/rules/schemas/columns/loadOptions | frontend-naive §4 |
+| 62 | 组件矩阵（BasicTable/BasicForm/n-modal/n-select/...） | frontend-naive §5 |
+| 63 | n-switch 配合 Switch 接口、n-date-picker+defRangeShortcuts、renderImage/renderFile/renderPopoverMemberSumma | frontend-naive §5 |
+| 64 | usePermission / hasPermission 权限守卫 | frontend-naive §6 |
+| 65 | Vue3 Composition API、ref/reactive/computed、字典 computed 响应式 | AGENTS §6 / frontend-naive §7 |
+| 66 | 前端工具优先复用（http/dateUtil/render*/dict/usePermission） | frontend-naive §9 |
+| 67 | 数据权限 handler.FilterAuth / FilterAuthWithField | AGENTS §4-1 / crud-codegen §5 |
+| 68 | 多租户 Model 开启 FilterTenant + hook.SaveTenant | AGENTS §4-1 / crud-codegen §5 |
+| 69 | 定时任务注册与执行模板（主模块/插件） | new-module §9 |
+| 70 | 消息队列注册/Handle/Push/SendDelayMsg | new-module §9 |
+| 71 | 迁移脚本 p<N> 双端、禁改已发布、种子同步 | AGENTS §8 / db-migration §1 |
+
+## 4. 验收断言
+- [x] `wc -l AGENTS.md` = 229 ≤ 260
+- [x] 4 个 `.agents/skills/firego-*/SKILL.md` 均存在、非空、含 YAML `name:` 与 `description:`
+- [x] 原 AGENTS.md 全部禁止清单（后端 8 条 + 前端 5 条）及章节规则逐项落位（上表 71 项）
+
+## 5. §6.2 安全自查清单（A1-06）
+- [x] 未连接数据库（纯文档重构）
+- [x] 已发布迁移 p1~p17 与代码生成模板零修改
+- [x] 无新增 HTTP 接口
+- [x] 无写盘测试
+- [x] 无 t.Skip、无注释断言、无新增依赖
+- [ ] scripts/test-tenant.sh --fresh 断言 ≥ 842 —— 文档变更不影响断言，A1-07 复跑
+
+## 6. 说明
+- 本任务只做文档分层：AGENTS.md 保留全局事实与红线（229 行），细节迁移到 4 个 Skills，未删除任何既有规范；
+  上表逐项对照即“零规范丢失”的核验记录。

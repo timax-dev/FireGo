@@ -1,0 +1,121 @@
+M1-01 TDD RED
+Date: 2026-12-10
+Command: cd server && go test ./internal/consts/... ./internal/library/addons/... -count=1 -v
+
+# hotgo/internal/library/addons_test [hotgo/internal/library/addons.test]
+internal/library/addons/module_meta_test.go:29:23: undefined: addons.NormalizeScope
+internal/library/addons/module_meta_test.go:47:23: undefined: addons.TryGetModule
+=== RUN   TestIsPlatformOnlyPermission_ExistingPrefixesUnchanged
+--- PASS: TestIsPlatformOnlyPermission_ExistingPrefixesUnchanged (0.00s)
+=== RUN   TestIsPlatformOnlyPermission_TenantAllowed
+--- PASS: TestIsPlatformOnlyPermission_TenantAllowed (0.00s)
+=== RUN   TestIsPlatformOnlyMenuName
+    tenant_platform_only_test.go:71: IsPlatformOnlyMenuName("system_module") = false, want true
+    tenant_platform_only_test.go:71: IsPlatformOnlyMenuName("develop_addons") = false, want true
+--- FAIL: TestIsPlatformOnlyMenuName (0.00s)
+=== RUN   TestPlatformOnlyModules_Registered
+--- PASS: TestPlatformOnlyModules_Registered (0.00s)
+=== RUN   TestPlatformOnlyPermissionPrefixes_BackCompat
+--- PASS: TestPlatformOnlyPermissionPrefixes_BackCompat (0.00s)
+FAIL
+FAIL	hotgo/internal/consts	0.408s
+FAIL	hotgo/internal/library/addons [build failed]
+FAIL
+
+M1-01 IMPLEMENTATION / Gate M1-A
+Command: cd server && go test ./internal/consts/... ./internal/library/addons/... -count=1 -v
+
+=== RUN   TestIsPlatformOnlyPermission_ExistingPrefixesUnchanged
+--- PASS: TestIsPlatformOnlyPermission_ExistingPrefixesUnchanged (0.00s)
+=== RUN   TestIsPlatformOnlyPermission_TenantAllowed
+--- PASS: TestIsPlatformOnlyPermission_TenantAllowed (0.00s)
+=== RUN   TestIsPlatformOnlyMenuName
+--- PASS: TestIsPlatformOnlyMenuName (0.00s)
+=== RUN   TestPlatformOnlyModules_Registered
+--- PASS: TestPlatformOnlyModules_Registered (0.00s)
+=== RUN   TestPlatformOnlyPermissionPrefixes_BackCompat
+--- PASS: TestPlatformOnlyPermissionPrefixes_BackCompat (0.00s)
+PASS
+ok  	hotgo/internal/consts	0.690s
+=== RUN   TestNormalizeScope
+=== RUN   TestNormalizeScope/empty_defaults_to_tenant
+=== RUN   TestNormalizeScope/platform
+=== RUN   TestNormalizeScope/tenant
+=== RUN   TestNormalizeScope/account
+=== RUN   TestNormalizeScope/unknown
+=== RUN   TestNormalizeScope/case_sensitive
+=== RUN   TestNormalizeScope/whitespace_is_invalid
+--- PASS: TestNormalizeScope (0.00s)
+    --- PASS: TestNormalizeScope/empty_defaults_to_tenant (0.00s)
+    --- PASS: TestNormalizeScope/platform (0.00s)
+    --- PASS: TestNormalizeScope/tenant (0.00s)
+    --- PASS: TestNormalizeScope/account (0.00s)
+    --- PASS: TestNormalizeScope/unknown (0.00s)
+    --- PASS: TestNormalizeScope/case_sensitive (0.00s)
+    --- PASS: TestNormalizeScope/whitespace_is_invalid (0.00s)
+=== RUN   TestTryGetModuleNotExists
+--- PASS: TestTryGetModuleNotExists (0.00s)
+=== RUN   TestTenantOrderOwnershipFields
+=== RUN   TestTenantOrderOwnershipFields/TenantOrderListInp_hides_ownership_filters
+=== RUN   TestTenantOrderOwnershipFields/TenantOrderExportModel_hides_ownership_filters
+=== RUN   TestTenantOrderOwnershipFields/TenantOrderInsertFields_retains_ORM_ownership_whitelist
+=== RUN   TestTenantOrderOwnershipFields/TenantOrderUpdateFields_retains_ORM_ownership_whitelist
+--- PASS: TestTenantOrderOwnershipFields (0.00s)
+    --- PASS: TestTenantOrderOwnershipFields/TenantOrderListInp_hides_ownership_filters (0.00s)
+    --- PASS: TestTenantOrderOwnershipFields/TenantOrderExportModel_hides_ownership_filters (0.00s)
+    --- PASS: TestTenantOrderOwnershipFields/TenantOrderInsertFields_retains_ORM_ownership_whitelist (0.00s)
+    --- PASS: TestTenantOrderOwnershipFields/TenantOrderUpdateFields_retains_ORM_ownership_whitelist (0.00s)
+PASS
+ok  	hotgo/internal/library/addons	0.476s
+
+M1-01 §6.2 安全自查
+- [x] 测试未连接开发库：本任务均为纯函数/反射测试，无数据库连接
+- [x] 无 DROP / TRUNCATE 作用于非测试库：本任务无 SQL
+- [x] 已发布迁移 p1～p15 未被修改：基线 SHA-256 校验通过
+- [x] 负向越权测试已验证：system_module/develop_addons 均登记为平台专属；其余越权用例在 M1-02～M1-06 执行
+- [x] hg_sys_addons_config 隔离测试：本任务不涉及，M1-04 专项执行
+- [x] 同步存量租户测试：本任务不涉及，M1-05 专项执行
+- [x] 全链路停用测试：本任务不涉及，M1-03 专项执行
+- [x] 无 t.Skip、无注释断言、无恒真断言
+- [x] scripts/test-tenant.sh --fresh ≥754：本任务门禁为 Gate M1-A，全量断言在 M1-05/M1-08 执行
+
+Published migration hash check:
+server/storage/data/migrate/p1_multi_tenant_mysql.sql: OK
+server/storage/data/migrate/p1_multi_tenant_pgsql.sql: OK
+server/storage/data/migrate/p1_tenant_menu_mysql.sql: OK
+server/storage/data/migrate/p1_tenant_menu_pgsql.sql: OK
+server/storage/data/migrate/p2_tenant_columns_mysql.sql: OK
+server/storage/data/migrate/p2_tenant_columns_pgsql.sql: OK
+server/storage/data/migrate/p3_tenant_columns_mysql.sql: OK
+server/storage/data/migrate/p3_tenant_columns_pgsql.sql: OK
+server/storage/data/migrate/p3_tenant_open_menu_mysql.sql: OK
+server/storage/data/migrate/p3_tenant_open_menu_pgsql.sql: OK
+server/storage/data/migrate/p4_serve_log_tenant_mysql.sql: OK
+server/storage/data/migrate/p4_serve_log_tenant_pgsql.sql: OK
+server/storage/data/migrate/p5_member_unique_mysql.sql: OK
+server/storage/data/migrate/p5_member_unique_pgsql.sql: OK
+server/storage/data/migrate/p6_tenant_soft_delete_mysql.sql: OK
+server/storage/data/migrate/p6_tenant_soft_delete_pgsql.sql: OK
+server/storage/data/migrate/p7_tenant_audit_mysql.sql: OK
+server/storage/data/migrate/p7_tenant_audit_pgsql.sql: OK
+server/storage/data/migrate/p8_tenant_stats_menu_mysql.sql: OK
+server/storage/data/migrate/p8_tenant_stats_menu_pgsql.sql: OK
+server/storage/data/migrate/p9_account_membership_mysql.sql: OK
+server/storage/data/migrate/p9_account_membership_pgsql.sql: OK
+server/storage/data/migrate/p10_account_multi_member_mysql.sql: OK
+server/storage/data/migrate/p10_account_multi_member_pgsql.sql: OK
+server/storage/data/migrate/p10_menu_type_fix_mysql.sql: OK
+server/storage/data/migrate/p10_menu_type_fix_pgsql.sql: OK
+server/storage/data/migrate/p11_brand_assets_mysql.sql: OK
+server/storage/data/migrate/p11_brand_assets_pgsql.sql: OK
+server/storage/data/migrate/p12_package_mysql.sql: OK
+server/storage/data/migrate/p12_package_pgsql.sql: OK
+server/storage/data/migrate/p13_package_menu_mysql.sql: OK
+server/storage/data/migrate/p13_package_menu_pgsql.sql: OK
+server/storage/data/migrate/p14_tenant_invite_cron_mysql.sql: OK
+server/storage/data/migrate/p14_tenant_invite_cron_pgsql.sql: OK
+server/storage/data/migrate/p15_package_menu_auth_mysql.sql: OK
+server/storage/data/migrate/p15_package_menu_auth_pgsql.sql: OK
+
+Forbidden test bypass scan:
+none

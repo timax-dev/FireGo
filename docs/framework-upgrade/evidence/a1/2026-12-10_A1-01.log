@@ -1,0 +1,94 @@
+=== A1-01 框架实时自省引擎（utility/aikit + inspect CLI） ===
+日期: 2026-12-10 03:08:55 +0800
+任务: A1-01
+
+## 1. 实现文件
+- server/utility/aikit/inspect.go
+- server/internal/cmd/ai_inspect.go
+- server/internal/cmd/ai_common.go
+- server/main.go（工具链跳过 global.Init）
+- server/utility/aikit/inspect_test.go
+
+## 2. 单元测试（纯函数 + t.TempDir，无 DB）
+$ cd server && go test ./utility/aikit/... -count=1 -v
+=== RUN   TestScanMigrationsNumericOrder
+--- PASS: TestScanMigrationsNumericOrder (0.00s)
+=== RUN   TestInspectReportFields
+--- PASS: TestInspectReportFields (0.00s)
+=== RUN   TestResolveServerRoot
+--- PASS: TestResolveServerRoot (0.00s)
+=== RUN   TestInspectCLIJSON
+--- PASS: TestInspectCLIJSON (0.23s)
+PASS
+ok  	hotgo/utility/aikit	0.437s
+
+## 3. 构建
+$ cd server && go build -o /dev/null .
+go build OK (exit 0)
+
+## 4. CLI 端到端：inspect --json stdout 纯净可解析
+$ cd server && go run main.go inspect --json | jq -e . >/dev/null
+exit=0
+stderr 字节数:        0
+jq 解析 OK
+字段清单:
+appVersion
+cliCommands
+dicts
+goVersion
+hardRules
+migrations
+modules
+platformOnlyModules
+serverRoot
+sharedTables
+migrations: {"latestNumber":17,"latestFile":"p17_module_center_menu_pgsql.sql","nextPrefix":"p18_","total":40}
+counts: {"modules":0,"platformOnlyModules":9,"sharedTables":14,"dicts":22,"cliCommands":6,"hardRules":7}
+
+## 5. 人类可读摘要（截取）
+FireGo v3.1.0（Go go1.27.5）
+server 根目录：/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server
+
+已注册模块（0）：
+  （当前二进制未编译注册任何业务模块）
+
+平台专属模块（9）：
+  - /addons/             menus=[system_module develop_addons]
+  - /blacklist/          menus=[]
+  - /cron/               menus=[]
+  - /cronGroup/          menus=[]
+  - /genCodes/           menus=[]
+  - /menu/               menus=[]
+  - /package/            menus=[]
+  - /serveLicense/       menus=[]
+  - /tenant/             menus=[system_tenant]
+
+共享表白名单（14）：
+  - hg_admin_menu            平台统一维护的菜单树，租户角色仅做授权引用
+  - hg_sys_addons_install    插件安装状态，平台级
+  - hg_sys_blacklist         IP/访问黑名单，平台级安全配置
+  - hg_sys_cache             缓存元数据，基础设施表
+  - hg_sys_cron              定时任务定义，平台级调度元数据
+  - hg_sys_cron_group        定时任务分组，平台级调度元数据
+  - hg_sys_gen_codes         代码生成配置，平台开发工具数据
+  - hg_sys_migration         迁移版本表，平台级元数据
+  - hg_sys_package           套餐档案，平台级主数据
+  - hg_sys_package_menu      套餐功能授权（套餐→菜单集合），平台级主数据
+  - hg_sys_provinces         行政区划基准数据，全局只读
+  - hg_sys_queue_message     队列消息表，基础设施表
+
+## 6. §6.2 安全自查清单（A1-01）
+- [x] 未连接开发库执行写测试：本任务测试全部为纯函数 + t.TempDir()，无任何 DB 连接
+- [x] 已发布迁移 p1~p17 与代码生成模板 server/resource/generate/default/** 零修改（仅新增 aikit/cmd 文件并调整 main.go）
+- [x] 无新增 HTTP 写源码接口（本任务未新增任何 HTTP 接口）
+- [x] 生成器与体检器测试均使用 t.TempDir()，未向真实仓库落盘垃圾文件
+- [ ] doctor 7 条规则 0 ERROR —— 属 A1-02 交付，本任务尚未实现
+- [x] 无 t.Skip、无注释断言、无新增第三方依赖（仅标准库 + 既有 GoFrame）
+- [x] 已确认基线 scripts/test-tenant.sh --fresh 为 PASS=842 FAIL=0（A1-01 未改动业务代码，未复跑；A1-04/A1-07 门禁复跑）
+  注：修复了 test-tenant.sh 在 macOS 上的 mktemp 模板可移植性缺陷（模板改为以 X 结尾），
+      否则 --fresh 在 BSD mktemp 下二次执行必失败，阻断 Gate A1-E。
+
+## 7. 验收结论
+- 纯函数单测：latestNumber=17、nextPrefix=p18_（数值序而非字典序，.disabled 被排除）✓
+- sharedTables/platformOnlyModules/dicts/cliCommands/hardRules 均非空且排序确定 ✓
+- CLI e2e：go run main.go inspect --json 退出码 0，stderr 0 字节，jq 解析通过 ✓

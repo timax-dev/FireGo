@@ -1,0 +1,457 @@
+IA1-05 全量门禁验收与文档收口
+日期：2026-12-10
+状态：DONE
+
+[文档改动]
+- README.md：M1/A1 当前菜单归属改为组织权限/系统运维；UPG-IA1 状态待门禁通过后更新。
+- 01-module-center-design.md：增加 UPG-IA1 后续菜单口径备注。
+- 05-ai-native-foundation-design.md：增加 UPG-IA1 后续菜单口径及生产精准过滤备注。
+
+[Gate IA1-C]
+按顺序真实执行：
+1. bash scripts/check-arch.sh
+2. PGUSER=yudao PGPASSWORD='Yudao@123456' PG_CONTAINER=yusponge-postgres bash scripts/test-tenant.sh --fresh
+3. cd server && go build -o /dev/null .
+4. cd web && pnpm build
+
+实际输出：
+
+===== 1/4 check-arch =====
+架构体检：7 条规则，0 个 ERROR
+
+[PASS] ARCH-01 内核单向依赖（0）
+[PASS] ARCH-02 插件完全隔离（0）
+[PASS] ARCH-03 薄控制器分层（0）
+[PASS] ARCH-04 模块运行期熔断（0）
+[PASS] ARCH-05 归属域显式声明（0）
+[PASS] ARCH-06 前端 HTTP/UI 规范（0）
+[PASS] ARCH-07 双端迁移成对（0）
+
+全绿：当前仓库基线 0 ERROR
+
+===== 2/4 test-tenant --fresh =====
+==> 从种子新建验证库 hotgo_ci_verify
+NOTICE:  database "hotgo_ci_verify" does not exist, skipping
+NOTICE:  operator ~~ does not exist, skipping
+NOTICE:  operator !~~ does not exist, skipping
+NOTICE:  已新增菜单按钮 /tenant/open
+NOTICE:  已新增菜单按钮 /tenant/renew
+NOTICE:  已新增菜单按钮 /tenant/stats
+NOTICE:  column "tenant_id" of relation "hg_sys_addons_config" already exists, skipping
+NOTICE:  index "hg_sys_addons_config_addon_name_key_idx" does not exist, skipping
+NOTICE:  index "uk_sys_addons_config_addon_key" does not exist, skipping
+NOTICE:  relation "uk_sys_addons_config_tenant_addon_group_key" already exists, skipping
+    种子导入完成
+    服务端副本: /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T//tenant-ci-server-9wRCV3
+==> 运行回归测试
+
+================ 结果 ================
+断言 PASS=877  FAIL=0  (go test exit=0)
+ok  	hotgo/internal/consts	0.646s
+ok  	hotgo/internal/library/addons	0.561s
+ok  	hotgo/internal/library/hgorm	0.854s
+ok  	hotgo/internal/library/hgorm/handler	0.478s
+ok  	hotgo/internal/library/hgorm/hook	0.508s
+ok  	hotgo/internal/library/casbin	0.677s
+ok  	hotgo/internal/library/tenantconf	3.044s
+ok  	hotgo/internal/library/hggen/views	0.468s
+ok  	hotgo/internal/library/migrate	0.395s
+ok  	hotgo/internal/library/cache	0.389s
+ok  	hotgo/internal/library/hgrds/pubsub	0.840s
+ok  	hotgo/internal/websocket	0.900s
+ok  	hotgo/internal/logic/admin	2.658s
+ok  	hotgo/internal/logic/sys	2.365s
+ok  	hotgo/internal/logic/middleware	0.507s
+ok  	hotgo/internal/global	1.121s
+ok  	hotgo/internal/library/storager	0.429s
+ok  	hotgo/utility/aikit	11.305s
+全部通过。完整日志: /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T//tenant-reg-RGIrcW
+
+===== 3/4 go build =====
+go build -o /dev/null .: PASS
+
+===== 4/4 pnpm build =====
+$ vite build && esno ./build/script/postBuild.ts
+vite v6.4.6 building for production...
+
+ WARN  <script src="/admin/app.config.js?v=3.1.0-1796848983957"> in "/index.html" can't be bundled without type="module" attribute
+
+transforming...
+✓ 6569 modules transformed.
+rendering chunks...
+dist/index.html                                                                    2.56 kB
+dist/assets/login-BJnRyGHB.svg                                                    10.29 kB
+dist/assets/403-D95TFNW_.svg                                                      20.14 kB
+dist/assets/404-DolKQDEq.svg                                                      32.57 kB
+dist/assets/500-D0QjeQXA.svg                                                      34.78 kB
+dist/assets/Business-CGx-oeqv.svg                                                 49.46 kB
+dist/assets/onerror-vlZoEes2.png                                                  54.91 kB
+dist/assets/logo-Bs5PbVvc.png                                                    220.25 kB
+dist/assets/Column-BnaR2RaV.css                                                    0.04 kB
+dist/assets/agreement-Dg505zHi.css                                                 0.04 kB
+dist/assets/view-XSJCpXO8.css                                                      0.06 kB
+dist/assets/register-BvZG4ayp.css                                                  0.07 kB
+dist/assets/DataItem-BniImaXT.css                                                  0.07 kB
+dist/assets/EditMasterCell-EhjH8mE9.css                                            0.08 kB
+dist/assets/list-Dfm6FGg-.css                                                      0.10 kB
+dist/assets/workplace-Crp1vuGc.css                                                 0.12 kB
+dist/assets/editForm-Dpk0bA_7.css                                                  0.13 kB
+dist/assets/iframe-CVolC64H.css                                                    0.15 kB
+dist/assets/useForm-DSGuawq8.css                                                   0.16 kB
+dist/assets/BaseInfo-BxIu4arA.css                                                  0.16 kB
+dist/assets/cron-CibbUuaU.css                                                      0.18 kB
+dist/assets/404-C6-1tBHb.css                                                       0.23 kB
+dist/assets/403-Car6kZPP.css                                                       0.23 kB
+dist/assets/500-Er-d67NB.css                                                       0.23 kB
+dist/assets/FullYearSalesChart-uE3Afaao.css                                        0.25 kB
+dist/assets/serve-monitor-CR0HIw2i.css                                             0.27 kB
+dist/assets/deploy-DyX8cVR5.css                                                    0.28 kB
+dist/assets/Move-B7nwuJ-b.css                                                      0.30 kB
+dist/assets/account-CNpEI0Io.css                                                   0.36 kB
+dist/assets/system-D2srPRPS.css                                                    0.36 kB
+dist/assets/recharge-DhDVgP9h.css                                                  0.39 kB
+dist/assets/module-DlApPwQW.css                                                    0.39 kB
+dist/assets/PreviewTab-CnZ3peZS.css                                                0.58 kB
+dist/assets/style-ybbjgYyD.css                                                     0.75 kB
+dist/assets/aiCode-C_pU7wAi.css                                                    0.90 kB
+dist/assets/edit-DK3UVHLI.css                                                      1.10 kB
+dist/assets/login-Cn_atZOM.css                                                     1.30 kB
+dist/assets/edit-CGoEHFfA.css                                                      1.45 kB
+dist/assets/index-gOADdC7Z.css                                                     1.74 kB
+dist/assets/Table-DVK4lCQV.css                                                     1.93 kB
+dist/assets/vue3-json-viewer-CheowiWp.css                                          4.78 kB
+dist/assets/layout-D2KmpnAS.css                                                   16.26 kB
+dist/assets/index-Cus0pWvq.css                                                    21.00 kB
+dist/assets/editor-B9VheQmw.css                                                   23.02 kB
+dist/assets/logo-CKM9ZyD5.js                                                       0.06 kB
+dist/assets/isEqual-D_4rimEE.js                                                    0.09 kB
+dist/assets/optionsiEnum-GgKlsSsc.js                                               0.09 kB
+dist/assets/SetFuncDict-M18_foGM.js                                                0.13 kB
+dist/assets/urlModal-Cb4PW0d8.js                                                   0.16 kB
+dist/assets/TenantSetting-uJ4fstw-.js                                              0.16 kB
+dist/assets/console_tenant-C1j9FW_1.js                                             0.16 kB
+dist/assets/ThirdBind-GyhZ753C.js                                                  0.16 kB
+dist/assets/form-other-DkLnkzmu.js                                                 0.16 kB
+dist/assets/SafetySetting-CFC_RicC.js                                              0.17 kB
+dist/assets/parentLayout-C8RdupZX.js                                               0.18 kB
+dist/assets/use-notification-CmArYs-0.js                                           0.19 kB
+dist/assets/use-loading-bar-oSImalum.js                                            0.19 kB
+dist/assets/TenantStats-D_EwCwTR.js                                                0.19 kB
+dist/assets/useDesignSetting-BTdWWVWe.js                                           0.21 kB
+dist/assets/edit-CSgiNnuW.js                                                       0.22 kB
+dist/assets/edit-DSp97eki.js                                                       0.22 kB
+dist/assets/applyRefund-MgIaYjVS.js                                                0.22 kB
+dist/assets/acceptRefund-CkFHrL96.js                                               0.22 kB
+dist/assets/edit-C0K6NjFJ.js                                                       0.22 kB
+dist/assets/CreateDrawer-Cq-NSUKy.js                                               0.23 kB
+dist/assets/renew-BvVb1hXc.js                                                      0.25 kB
+dist/assets/edit-BcRTyIYu.js                                                       0.25 kB
+dist/assets/edit-C2AyW4vi.js                                                       0.25 kB
+dist/assets/editMenuAuth-D-GGk7BK.js                                               0.25 kB
+dist/assets/editDataAuth-DuIQBuPx.js                                               0.28 kB
+dist/assets/redirect-D67eSdPa.js                                                   0.29 kB
+dist/assets/log-B8qjo7jx.js                                                        0.29 kB
+dist/assets/edit-SV68ej3x.js                                                       0.31 kB
+dist/assets/editRole-Bvo27QvX.js                                                   0.32 kB
+dist/assets/post-B9VbhkQu.js                                                       0.33 kB
+dist/assets/charset-DlGTzDlV.js                                                    0.38 kB
+dist/assets/edit-BeKRPTKy.js                                                       0.39 kB
+dist/assets/open-C0UZ9xnX.js                                                       0.40 kB
+dist/assets/set-DLOlqVFi.js                                                        0.40 kB
+dist/assets/edit-CqsS0lnd.js                                                       0.41 kB
+dist/assets/attachment-BpSWM7GL.js                                                 0.42 kB
+dist/assets/form-AIsTXsmI.js                                                       0.43 kB
+dist/assets/addBalance-Gae6Y7HP.js                                                 0.44 kB
+dist/assets/addIntegral-DNUxr9d6.js                                                0.44 kB
+dist/assets/console_merchant-TPLWIS3_.js                                           0.46 kB
+dist/assets/console_user-CMq5lYTp.js                                               0.47 kB
+dist/assets/login-rsXHKdxP.js                                                      0.49 kB
+dist/assets/index-jRspmHRb.js                                                      0.49 kB
+dist/assets/monitor-Dmf7UIO6.js                                                    0.49 kB
+dist/assets/model-DtB6MnA_.js                                                      0.52 kB
+dist/assets/console_company-Cp2c8fa7.js                                            0.53 kB
+dist/assets/Preview.vue_vue_type_script_setup_true_lang-BvX1Vz63.js                0.53 kB
+dist/assets/config-9tM33Hy0.js                                                     0.54 kB
+dist/assets/CheckmarkCircle-BA5W-7GY.js                                            0.56 kB
+dist/assets/edit-BRm0_nHC.js                                                       0.57 kB
+dist/assets/modal.vue_vue_type_script_setup_true_lang-C6NuQFxU.js                  0.57 kB
+dist/assets/dept-B-dy1xBx.js                                                       0.62 kB
+dist/assets/modal.vue_vue_type_script_setup_true_lang-BJx7zhwW.js                  0.65 kB
+dist/assets/editForm-7jHf6Z7q.js                                                   0.65 kB
+dist/assets/index.vue_vue_type_script_setup_true_lang-Dywvtp4Z.js                  0.67 kB
+dist/assets/modal-CS3F6A7u.js                                                      0.67 kB
+dist/assets/model-BaQj8UDt.js                                                      0.68 kB
+dist/assets/role-QrcbTGD7.js                                                       0.70 kB
+dist/assets/500-bE1aB_Tc.js                                                        0.70 kB
+dist/assets/403-DOIljaPA.js                                                        0.71 kB
+dist/assets/addModal-BInMK_1q.js                                                   0.72 kB
+dist/assets/user-ngL-OBdo.js                                                       0.72 kB
+dist/assets/404-BGCvJoqx.js                                                        0.73 kB
+dist/assets/EditSlaveCell-CJm5pl_E.js                                              0.73 kB
+dist/assets/modal-ABWMgrCL.js                                                      0.73 kB
+dist/assets/provinces-CeVtb6Fe.js                                                  0.74 kB
+dist/assets/CashSetting-EoNTuTAc.js                                                0.74 kB
+dist/assets/list-M-CfuhgD.js                                                       0.75 kB
+dist/assets/menuModal.vue_vue_type_script_setup_true_lang-DgOPfnR6.js              0.78 kB
+dist/assets/iframe-C21q2SmR.js                                                     0.78 kB
+dist/assets/menu-DBai1fLj.js                                                       0.78 kB
+dist/assets/HelpCircleOutline-PfSfPaCz.js                                          0.80 kB
+dist/assets/componentSetting-BVm6t0gi.js                                           0.80 kB
+dist/assets/list-CCsKaO1O.js                                                       0.81 kB
+dist/assets/tenant-Bqm00iZG.js                                                     0.84 kB
+dist/assets/list-C-7P0Jc5.js                                                       0.85 kB
+dist/assets/menuModal-DMEpo5d0.js                                                  0.85 kB
+dist/assets/list-BDEH9Zyw.js                                                       0.85 kB
+dist/assets/modal-D-cwDKXO.js                                                      0.91 kB
+dist/assets/BasicSetting-BISz57SU.js                                               0.91 kB
+dist/assets/VisitAmount-1lQ2ZnQG.js                                                0.94 kB
+dist/assets/index.vue_vue_type_script_setup_true_lang-Cwjzbf0c.js                  0.94 kB
+dist/assets/list-Cy6SmMLJ.js                                                       0.95 kB
+dist/assets/RadioButton-B7nx3Ror.js                                                0.96 kB
+dist/assets/modal-CNo08ZxW.js                                                      0.97 kB
+dist/assets/propTypes-y_Ao8ZUi.js                                                  0.99 kB
+dist/assets/agreement-B26bidUI.js                                                  0.99 kB
+dist/assets/rechargeLog-DchhfoKu.js                                                1.02 kB
+dist/assets/index-GwMDl1BH.js                                                      1.03 kB
+dist/assets/Scrollbar-CdJOTaup.js                                                  1.04 kB
+dist/assets/VisiTab-G4n9-qVN.js                                                    1.09 kB
+dist/assets/list-BIMOsSKD.js                                                       1.11 kB
+dist/assets/useSendCode-B-vp31j_.js                                                1.11 kB
+dist/assets/message--n6caw7C.js                                                    1.25 kB
+dist/assets/PersonOutline-wxkemoni.js                                              1.26 kB
+dist/assets/LoadChart-9gKTw2ht.js                                                  1.28 kB
+dist/assets/console-7ny-UYA4.js                                                    1.31 kB
+dist/assets/form-other.vue_vue_type_script_setup_true_lang-DHUggOpt.js             1.34 kB
+dist/assets/FluxTrend-iuHtmdvu.js                                                  1.41 kB
+dist/assets/ArrowUpCircleOutline-BIcxchBA.js                                       1.45 kB
+dist/assets/QrCodeOutline-Cj5KJIeN.js                                              1.46 kB
+dist/assets/Move-S1Ccm0Dq.js                                                       1.48 kB
+dist/assets/IconWrapper-vk3LVI4t.js                                                1.59 kB
+dist/assets/index-UUiyKSzn.js                                                      1.76 kB
+dist/assets/cash-Ckvcb7ro.js                                                       1.79 kB
+dist/assets/GeoSetting-Dk9t5gQS.js                                                 1.81 kB
+dist/assets/addModal.vue_vue_type_script_setup_true_lang-Bgr7JO2X.js               1.86 kB
+dist/assets/user-aNKjph7j.js                                                       1.90 kB
+dist/assets/creditsLog-BDkK92_c.js                                                 1.91 kB
+dist/assets/urlModal.vue_vue_type_script_setup_true_lang-BFfURneP.js               1.95 kB
+dist/assets/GlassesOutline-CMJlZpJJ.js                                             1.96 kB
+dist/assets/DataItem-j2cN2S1C.js                                                   2.00 kB
+dist/assets/datePicker-CpetC9Da.js                                                 2.01 kB
+dist/assets/RemoveCircleOutline-CAQyNB7_.js                                        2.02 kB
+dist/assets/Column-DazokZyV.js                                                     2.09 kB
+dist/assets/CashSetting.vue_vue_type_script_setup_true_lang-BWbEZ5WI.js            2.14 kB
+dist/assets/ThemeSetting-91C7PMNO.js                                               2.15 kB
+dist/assets/code-CscvHq-k.js                                                       2.26 kB
+dist/assets/SetFuncDict.vue_vue_type_script_setup_true_lang-BYkqG_Nr.js            2.27 kB
+dist/assets/citySelector.vue_vue_type_script_setup_true_lang-1rn9G211.js           2.36 kB
+dist/assets/applyRefund.vue_vue_type_script_setup_true_lang-CYskrxt9.js            2.38 kB
+dist/assets/model-B9yKy6l-.js                                                      2.42 kB
+dist/assets/Sync-Cu4Y6FIw.js                                                       2.47 kB
+dist/assets/useForm-d99sKANk.js                                                    2.54 kB
+dist/assets/console_tenant.vue_vue_type_script_setup_true_lang-Dyttb457.js         2.56 kB
+dist/assets/LogoWechat-DaP8tvEQ.js                                                 2.60 kB
+dist/assets/list-B8JAK6dm.js                                                       2.67 kB
+dist/assets/renew.vue_vue_type_script_setup_true_lang-B0SDPn1l.js                  2.78 kB
+dist/assets/CashSetting-BGSm4T30.js                                                2.80 kB
+dist/assets/model-DJKxwTiJ.js                                                      2.88 kB
+dist/assets/TableAction-S1L86oUZ.js                                                2.93 kB
+dist/assets/editDataAuth.vue_vue_type_script_setup_true_lang-Cj2ebMuC.js           2.95 kB
+dist/assets/dateUtil-B-Wd-HwX.js                                                   3.03 kB
+dist/assets/Statistic-DcLhP6J8.js                                                  3.14 kB
+dist/assets/addBalance.vue_vue_type_script_setup_true_lang-CN-qUVzV.js             3.18 kB
+dist/assets/addIntegral.vue_vue_type_script_setup_true_lang-DN-0mWF8.js            3.19 kB
+dist/assets/account-CCWsMzgE.js                                                    3.21 kB
+dist/assets/model-DjwGBxi-.js                                                      3.23 kB
+dist/assets/acceptRefund.vue_vue_type_script_setup_true_lang-CYnpxeG0.js           3.28 kB
+dist/assets/CreateDrawer.vue_vue_type_script_setup_true_lang-jW29Tq-5.js           3.28 kB
+dist/assets/TenantSetting.vue_vue_type_script_setup_true_lang-DB5Pxcw8.js          3.42 kB
+dist/assets/viewTenant-DEFZG-4J.js                                                 3.51 kB
+dist/assets/view-DXmBmhfj.js                                                       3.57 kB
+dist/assets/editRole.vue_vue_type_script_setup_true_lang-DvFDChdf.js               3.63 kB
+dist/assets/PieChart-D5RRoczm.js                                                   3.64 kB
+dist/assets/SunnySharp-DSHgUDMD.js                                                 3.83 kB
+dist/assets/view-BMWdHeaA.js                                                       3.84 kB
+dist/assets/Upload.vue_vue_type_script_setup_true_lang-BcvuU3Nt.js                 3.92 kB
+dist/assets/list.vue_vue_type_script_setup_true_lang-DHZROqH3.js                   3.92 kB
+dist/assets/role-bRyt2SYd.js                                                       4.03 kB
+dist/assets/FullYearSalesChart-DRIwldzn.js                                         4.27 kB
+dist/assets/list.vue_vue_type_script_setup_true_lang-BMRoe16c.js                   4.41 kB
+dist/assets/menu.vue_vue_type_script_setup_true_lang-D_AGhGz1.js                   4.43 kB
+dist/assets/log-CGmjcN-w.js                                                        4.47 kB
+dist/assets/list.vue_vue_type_script_setup_true_lang-9nYn8YB8.js                   4.49 kB
+dist/assets/online-7pprmieg.js                                                     4.52 kB
+dist/assets/TenantStats.vue_vue_type_script_setup_true_lang-2BzHg1-c.js            4.57 kB
+dist/assets/testCategory-BdjWfSPG.js                                               4.66 kB
+dist/assets/editMenuAuth.vue_vue_type_script_setup_true_lang-C0nwv-Nj.js           4.68 kB
+dist/assets/Popconfirm-xVFc7-EV.js                                                 4.75 kB
+dist/assets/index-CjVk8edI.js                                                      4.76 kB
+dist/assets/login-DnnKCH6y.js                                                      4.87 kB
+dist/assets/LogoVue-Th5zcV9H.js                                                    4.96 kB
+dist/assets/WechatSetting-C37GSvVt.js                                              4.98 kB
+dist/assets/RevealSetting-DfJ2aKFb.js                                              5.04 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-D4oT-p8-.js                   5.08 kB
+dist/assets/BasicSetting-DuaoA3tX.js                                               5.14 kB
+dist/assets/dept-DzHVRxNm.js                                                       5.16 kB
+dist/assets/normalTreeDemo-C2Cshk1l.js                                             5.16 kB
+dist/assets/payRefund-B_vFQI1J.js                                                  5.19 kB
+dist/assets/curdDemo-DqLAx04a.js                                                   5.26 kB
+dist/assets/Code-BwFDT4_t.js                                                       5.41 kB
+dist/assets/dict-CIuIRBoU.js                                                       5.47 kB
+dist/assets/sms-log-DTWgqJUe.js                                                    5.51 kB
+dist/assets/BasicSetting.vue_vue_type_script_setup_true_lang-BCBcEQF0.js           5.60 kB
+dist/assets/serve-monitor-_6hGv9AA.js                                              5.75 kB
+dist/assets/provinces-AGCwLKon.js                                                  5.79 kB
+dist/assets/ems-log-C3fjtQ_h.js                                                    5.97 kB
+dist/assets/login-log-D0Ez6lLl.js                                                  6.02 kB
+dist/assets/EditSlaveCell.vue_vue_type_script_setup_true_lang-F9BhNOTs.js          6.11 kB
+dist/assets/EmailSetting-B4nBXZyH.js                                               6.12 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-CoXtCFQC.js                   6.13 kB
+dist/assets/system-fD0j9UWI.js                                                     6.30 kB
+dist/assets/package-no9VBvZl.js                                                    6.33 kB
+dist/assets/index.vue_vue_type_script_setup_true_lang-CxAWJtzV.js                  6.46 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-CFZXlwxm.js                   6.53 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-CCXIpw-b.js                   6.53 kB
+dist/assets/register-BlNVDFpV.js                                                   6.59 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-CG2mQHf9.js                   6.73 kB
+dist/assets/netconn-CS_BK_ED.js                                                    6.79 kB
+dist/assets/ThirdBind.vue_vue_type_script_setup_true_lang--dDNqLJR.js              6.87 kB
+dist/assets/module-DNsj68-4.js                                                     7.00 kB
+dist/assets/tenant-DqT5ILPg.js                                                     7.04 kB
+dist/assets/SafetySetting.vue_vue_type_script_setup_true_lang-NHLp4b0s.js          7.43 kB
+dist/assets/post-HT6qxrEM.js                                                       7.49 kB
+dist/assets/props-CqNRV5Sv.js                                                      7.51 kB
+dist/assets/LoginSetting-C311LHtq.js                                               7.56 kB
+dist/assets/blacklist-D6y3inLe.js                                                  7.57 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-BOAi_84G.js                   7.63 kB
+dist/assets/serve-log-D83LjF4f.js                                                  7.66 kB
+dist/assets/list.vue_vue_type_script_setup_true_lang-CLXqbW0S.js                   7.70 kB
+dist/assets/deploy-CZkoggbS.js                                                     7.81 kB
+dist/assets/form.vue_vue_type_script_setup_true_lang-CKmKYunY.js                   7.99 kB
+dist/assets/optionTreeDemo-Cxd11Zyo.js                                             8.02 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-Dc-aASWt.js                   8.17 kB
+dist/assets/notice-DCpe2SRu.js                                                     8.71 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-DPRZqBEC.js                   8.80 kB
+dist/assets/PaySetting-DTXzGDiq.js                                                 8.85 kB
+dist/assets/vue-types.modern-CYzNv_Al.js                                           8.90 kB
+dist/assets/code-jRvPnJhZ.js                                                       9.65 kB
+dist/assets/console_company.vue_vue_type_script_setup_true_lang-EFwTmLtQ.js        9.73 kB
+dist/assets/SmsSetting-BRbIhg2P.js                                                10.09 kB
+dist/assets/BasicForm-CvPZsWGc.js                                                 10.13 kB
+dist/assets/EditMasterCell-BxzTbjE9.js                                            10.29 kB
+dist/assets/workplace-DmA48jv2.js                                                 10.40 kB
+dist/assets/edit-Co2WNBUH.js                                                      11.10 kB
+dist/assets/index.vue_vue_type_style_index_0_lang-CTMEPVIU.js                     11.62 kB
+dist/assets/open.vue_vue_type_script_setup_true_lang-1V1pN3jG.js                  11.68 kB
+dist/assets/DynamicInput-CA-6lmNq.js                                              11.82 kB
+dist/assets/Table.vue_vue_type_style_index_0_scoped_e84c3fe5_lang-BIJiiboG.js     12.03 kB
+dist/assets/addons-DufM_6G4.js                                                    12.32 kB
+dist/assets/list.vue_vue_type_script_setup_true_lang-xPdgHFLr.js                  12.70 kB
+dist/assets/cron-sOfno8PK.js                                                      12.78 kB
+dist/assets/UploadSetting-5y1ch-44.js                                             15.01 kB
+dist/assets/qrcode.vue.esm-ByVO3FNH.js                                            15.21 kB
+dist/assets/Table-CDpq-Ppe.js                                                     15.44 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-DpuBwQVG.js                  16.08 kB
+dist/assets/TreeSelect-WzjG8lDm.js                                                16.47 kB
+dist/assets/BaseInfo-C1Bt_wk9.js                                                  17.93 kB
+dist/assets/vue3-json-viewer-158Otfv5.js                                          18.28 kB
+dist/assets/attachment-pxdoEPoW.js                                                18.95 kB
+dist/assets/recharge-Sg9V84_k.js                                                  19.75 kB
+dist/assets/format-omcM2ekM.js                                                    20.47 kB
+dist/assets/aiCode-CzXEQSLd.js                                                    22.16 kB
+dist/assets/index.vue_vue_type_script_setup_true_lang-r2zMwiGM.js                 26.41 kB
+dist/assets/Cascader-BDIPPOaS.js                                                  30.69 kB
+dist/assets/list.vue_vue_type_script_setup_true_lang-C2Gn4YfF.js                  31.25 kB
+dist/assets/PreviewTab-_9oz1K-v.js                                                41.10 kB
+dist/assets/validateUtil-BbYf58LQ.js                                              49.08 kB
+dist/assets/layout-BuXlZNlZ.js                                                    90.47 kB
+dist/assets/vuedraggable.umd-CT9RZfdA.js                                         179.74 kB
+dist/assets/editor-DoVW7wJA.js                                                   251.01 kB
+dist/assets/useEcharts-DbRNYTO3.js                                               272.28 kB
+dist/assets/installSVGRenderer-ChyyT4i1.js                                       770.84 kB
+dist/assets/editForm.vue_vue_type_script_setup_true_lang-B5c07M6g.js           1,081.54 kB
+dist/assets/index-BEudOfVx.js                                                  2,309.46 kB
+✓ built in 7.33s
+(node:99244) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+✨ [firego] - configuration file is build successfully:
+dist/app.config.js
+
+✨ [firego] - build successfully!
+
+[最终完成审计：静态、构建产物、迁移与测试证据]
+DoD-3 about 目录物理删除: PASS
+DoD-3 web/src 与 vite 残留引用为零: PASS
+74:    onPackage: () => router.push({ name: '/package' }),
+DoD-3 dist 无依赖清单及 about 产物: PASS
+=== RUN   TestFilterProductMenus
+=== RUN   TestFilterProductMenus/development_keeps_operations_and_development_menus
+=== RUN   TestFilterProductMenus/production_hides_only_development_menus
+--- PASS: TestFilterProductMenus (0.00s)
+    --- PASS: TestFilterProductMenus/development_keeps_operations_and_development_menus (0.00s)
+    --- PASS: TestFilterProductMenus/production_hides_only_development_menus (0.00s)
+PASS
+ok  	hotgo/internal/logic/admin	0.596s
+
+[Gate C 独立库 IA01～IA08 明细]
+    ai_code_test.go:257:   [PASS] AIC09a Monitors 可见且顶层无 Develops                          map[menus:map[/package:true Dashboard:true Logs:true Monitors:true Org:true System:true apidocs:true apply_attachment:true apply_notice:true apply_provinces:true curdDemo:true dashboard_console:true dashboard_workplace:true develop_ai_code:true develop_code:true develop_code_deploy:true generateDemo:true home:true home_account:true home_message:true log:true log_view:true login_log:true monitor_netconn:true monitor_online:true monitor_serve_log:true monitor_serve_monitor:true normalTreeDemo:true optionTreeDemo:true org_dept:true org_post:true permission_menu:true permission_role:true sms_log:true system_blacklist:true system_config:true system_cron:true system_dict:true system_module:true system_tenant:true testCategory:true user:true]]
+    ai_code_test.go:258:   [PASS] AIC09b Monitors 下同时可见 代码生成 与 AI 代码                       map[children:map[apidocs:true develop_ai_code:true develop_code:true develop_code_deploy:true generateDemo:true monitor_netconn:true monitor_online:true monitor_serve_monitor:true system_blacklist:true system_cron:true]]
+    menu_ia_reorg_test.go:135:   [PASS] IA01 顶层菜单恰好四组且标题正确                                         map[product:false titlesOK:true top:[Dashboard Org System Monitors]]
+    menu_ia_reorg_test.go:142:   [PASS] IA02 关于菜单及角色/套餐关联彻底清除                                      map[packageRefs:0 roleRefs:0 rows:0]
+    menu_ia_reorg_test.go:155:   [PASS] IA03 旧空壳/插件菜单全隐藏且保留停用行                                     map[disabled:6 visible:[]]
+    menu_ia_reorg_test.go:179:   [PASS] IA04 资金管理一级默认隐藏且子树无断链                                      map[assetOK:true children:10 childrenOK:true]
+    menu_ia_reorg_test.go:192:   [PASS] IA05 核心子菜单与隐藏路由齐全                                          map[groupsOK:true hiddenOK:true monitors:map[apidocs:true develop_ai_code:true develop_code:true develop_code_deploy:true generateDemo:true monitor_netconn:true monitor_online:true monitor_serve_monitor:true system_blacklist:true system_cron:true] org:map[/package:true org_dept:true org_post:true permission_menu:true permission_role:true system_module:true system_tenant:true user:true] system:map[Logs:true apply_attachment:true apply_notice:true apply_provinces:true home:true system_config:true system_dict:true]]
+    menu_ia_reorg_test.go:214:   [PASS] IA06 全表 tree/level 零断链                                     map[broken:[] rows:204]
+    menu_ia_reorg_test.go:225:   [PASS] IA07a 平台专属页面登记完整                                           map[missing:[]]
+    menu_ia_reorg_test.go:252:   [PASS] IA07b resolveOpenMenuIds 剔除全部平台专属子树                        map[blocked:56 err:<nil> resolved:[]]
+    menu_ia_reorg_test.go:269:   [PASS] IA07c UpdateMenuIds 拒绝全部平台专属菜单                             map[allowed:[] blocked:56]
+    menu_ia_reorg_test.go:273:   [PASS] IA07d 多租户防泄漏夹具事务回滚                                         menu ia reorg test rollback
+    menu_ia_reorg_test.go:304:   [PASS] IA08 p19 二次执行幂等且事务回滚                                       menu ia reorg test rollback
+    package_module_sync_test.go:248:   [PASS] MC05 Org 下展示模块中心                                     err=<nil>
+
+[迁移与种子完整性]
+ff6dfc820907a377f4c54c0d4b8f286aefa15babe69cbadf54001d396073ba39  -
+hotgo-pg.sql p19 tail exact match: PASS
+hotgo.sql p19 tail exact match: PASS
+IA 新测试无 t.Skip: PASS
+server/internal/consts/tenant_platform_only_test.go:171: new blank line at EOF.
+
+[完成审计补充]
+说明：全工作区 git diff --check 仅命中会话开始前已修改的 server/internal/consts/tenant_platform_only_test.go:171 空行；未为 IA1 扩大改动范围。以下对 IA1 触及的 tracked 文件复核。
+IA1 tracked files diff --check: PASS
+第三方依赖清单变更状态如上（空=无变更）。
+      49 docs/framework-upgrade/evidence/ia1/2026-12-10_IA1-01.log
+    1270 docs/framework-upgrade/evidence/ia1/2026-12-10_IA1-02.log
+     204 docs/framework-upgrade/evidence/ia1/2026-12-10_IA1-03.log
+     155 docs/framework-upgrade/evidence/ia1/2026-12-10_IA1-04.log
+     421 docs/framework-upgrade/evidence/ia1/2026-12-10_IA1-05.log
+    2099 total
+
+[最终 DoD 对照审计]
+- DoD-1 PASS：§6 IA1-01～IA1-05 全为 DONE，五份 evidence 均存在；IA1-01～IA1-04 均含“IA1-05 终验回填：§5.2 全项”。
+- DoD-2 PASS：filterProductMenus 按 name 精准过滤；最终 TestFilterProductMenus dev/prod 两个子测试均 PASS。
+- DoD-3 PASS：about 目录不存在；web/src/vite 无目标残留；路由 name=/package；最终 dist 无 about 产物、dependencies/devDependencies 清单。
+- DoD-4 PASS：p19 双端在独立 PostgreSQL/MySQL 8 各连续执行两次且结构快照一致；hotgo-pg.sql 尾段逐字匹配；hotgo.sql 不属于本 Goal 同步对象，已恢复任务前尾段并通过直接导入复验；p1～p18 聚合 SHA-256 始终为 ff6dfc820907a377f4c54c0d4b8f286aefa15babe69cbadf54001d396073ba39。
+- DoD-5 PASS：Gate C fresh 日志中 IA01～IA08 全绿；4 个顶层菜单、about 0 行/0 关联、asset 一级隐藏及 10 个子节点、home/home_message、Logs redirect、旧目录隐藏、全表 204 行 tree/level、56 个平台专属菜单安全裁剪均有逐项输出。
+- DoD-6 PASS：check-arch 7 规则 0 ERROR；fresh PASS=877/FAIL=0/go exit=0（>=864）；go build PASS；pnpm build 6569 modules、built in 7.33s、build successfully。
+- DoD-7 PASS：07 文档头部状态、§2 DoD-1～7、§6 五行及 README 的 UPG-IA1 均已更新 DONE；01/05 设计文档均含 UPG-IA1 后续菜单口径。
+
+[§5.2 最终安全清单]
+- [x] 写库终验只使用独立临时库或 --fresh 验证库。初次 Gate A 默认 firego 偏差已完整留痕，并通过 hotgo_ci_verify 后端 admin 全量 + pnpm build 合规复验纠正；临时资源已清理。
+- [x] p1～p18 已发布迁移零修改。
+- [x] web/src/views/about 物理删除，vite 不注入 dependencies/devDependencies，数据库 about/about_index 与角色/套餐关联为 0。
+- [x] asset 独立一级 status=2；generateDemo 在 Monitors；生产精准隐藏开发子项。
+- [x] home/home_message 隐藏路由完好挂载 System。
+- [x] 全表菜单及按钮 tree/level 零断链。
+- [x] check-arch 0 ERROR、fresh 877/0、go build/pnpm build 全绿。
+
+[补充说明]
+全工作区 git diff --check 的既有 tenant_platform_only_test.go:171 空行属于会话开始前改动，未纳入本 Goal；IA1 触及的 tracked 文件 scoped diff --check PASS。Go/npm 依赖清单均无变更。
+
+[结论]
+IA1-05 完成；Gate IA1-C 与 DoD-1～DoD-7 全部通过，文档及五份 evidence 已收口。
+
+[MySQL 种子回归纠正复验]
+说明：UPG-IA1 只要求同步 hotgo-pg.sql；hotgo.sql 已恢复本任务前的未发布尾段，避免直接导入时因既有种子未含 p12 而失败。p19 MySQL 迁移文件保留并已独立双次验证。
+mysql: [Warning] Using a password on the command line interface can be insecure.
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Direct import hotgo.sql: PASS

@@ -1,0 +1,151 @@
+=== A1-03 面向 AI 的无头代码生成 CLI（gen） ===
+日期: 2026-12-10 03:15:23 +0800
+任务: A1-03
+
+## 1. 实现文件
+- server/utility/aikit/gen_addon.go（纯生成逻辑，repoRoot 可指定）
+- server/utility/aikit/gen_crud.go（内存构造 GenCodes，不写 hg_sys_gen_codes）
+- server/internal/cmd/ai_gen.go（gen addon/crud/dao/service 子命令）
+- server/utility/aikit/gen_addon_test.go / gen_crud_test.go
+- server/internal/cmd/ai_gen_test.go
+
+## 2. Gate A1-B
+$ cd server && go test ./utility/aikit/... ./internal/cmd/... -count=1 -v && go build -o /dev/null .
+=== RUN   TestArch01InternalImportAddons
+--- PASS: TestArch01InternalImportAddons (0.00s)
+=== RUN   TestArch02AddonIsolation
+--- PASS: TestArch02AddonIsolation (0.00s)
+=== RUN   TestArch03ThinController
+--- PASS: TestArch03ThinController (0.00s)
+=== RUN   TestArch04ModuleEnabledGuard
+--- PASS: TestArch04ModuleEnabledGuard (0.00s)
+=== RUN   TestArch05AddonScopeDeclared
+--- PASS: TestArch05AddonScopeDeclared (0.00s)
+=== RUN   TestArch06FrontendConvention
+--- PASS: TestArch06FrontendConvention (0.00s)
+=== RUN   TestArch07MigrationPair
+--- PASS: TestArch07MigrationPair (0.00s)
+=== RUN   TestDoctorReportShape
+--- PASS: TestDoctorReportShape (0.00s)
+=== RUN   TestDoctorRealRepoBaseline
+--- PASS: TestDoctorRealRepoBaseline (0.04s)
+=== RUN   TestDoctorCLIJSON
+--- PASS: TestDoctorCLIJSON (0.39s)
+=== RUN   TestGenAddonDryRun
+--- PASS: TestGenAddonDryRun (0.00s)
+=== RUN   TestGenAddonWritesValidSkeleton
+--- PASS: TestGenAddonWritesValidSkeleton (0.00s)
+=== RUN   TestGenAddonRejectsDuplicate
+--- PASS: TestGenAddonRejectsDuplicate (0.00s)
+=== RUN   TestGenAddonValidates
+--- PASS: TestGenAddonValidates (0.00s)
+=== RUN   TestDeriveTableNames
+--- PASS: TestDeriveTableNames (0.00s)
+=== RUN   TestSelectCrudTemplateIndex
+--- PASS: TestSelectCrudTemplateIndex (0.00s)
+=== RUN   TestBuildCrudGenCodes
+--- PASS: TestBuildCrudGenCodes (0.00s)
+=== RUN   TestBuildCrudGenCodesScopeAuto
+--- PASS: TestBuildCrudGenCodesScopeAuto (0.00s)
+=== RUN   TestScanMigrationsNumericOrder
+--- PASS: TestScanMigrationsNumericOrder (0.00s)
+=== RUN   TestInspectReportFields
+--- PASS: TestInspectReportFields (0.00s)
+=== RUN   TestResolveServerRoot
+--- PASS: TestResolveServerRoot (0.00s)
+=== RUN   TestInspectCLIJSON
+--- PASS: TestInspectCLIJSON (0.24s)
+PASS
+ok  	hotgo/utility/aikit	0.865s
+=== RUN   TestIsLocalToolCommand
+--- PASS: TestIsLocalToolCommand (0.00s)
+=== RUN   TestAIOptionParsing
+--- PASS: TestAIOptionParsing (0.00s)
+PASS
+ok  	hotgo/internal/cmd	0.359s
+?   	hotgo/internal/cmd/upgrade/fix	[no test files]
+$ cd server && go build -o /dev/null .
+go build OK
+
+## 3. CLI 实测（真实仓库，dry-run 零落盘）
+$ cd server && go run main.go gen addon --name blogdemo --label 博客 --scope tenant --dry-run --json
+{"success":true,"name":"blogdemo","scope":"tenant","dryRun":true,"fileCount":10,"files":["server/addons/blogdemo/main.go","server/addons/blogdemo/global/global.go","server/addons/blogdemo/global/init.go","server/addons/blogdemo/router/admin.go","server/addons/blogdemo/router/genrouter/init.go","server/addons/blogdemo/logic/logic.go","server/addons/blogdemo/service/doc.go","server/addons/modules/blogdemo.go","web/src/api/addons/blogdemo/.gitkeep","web/src/views/addons/blogdemo/.gitkeep"]}
+
+$ cd server && go run main.go gen crud --table hg_admin_notice --scope tenant --dry-run --json
+（数据库仅执行 SELECT 读取表结构；未写入 hg_sys_gen_codes，也未落盘任何文件）
+{"success":true,"dryRun":true,"table":"hg_admin_notice","scope":"tenant","genTemplate":0,"varName":"AdminNotice","daoName":"AdminNotice","fileCount":11,"files":["server/api/admin/adminnotice/adminnotice.go","server/internal/controller/admin/sys/admin_notice.go","server/internal/model/input/sysin/admin_notice.go","server/internal/logic/sys/admin_notice.go","server/internal/router/genrouter/admin_notice.go","server/storage/data/generate/admin_notice_menu.sql","web/src/api/adminNotice/index.ts","web/src/views/adminNotice/edit.vue","web/src/views/adminNotice/index.vue","web/src/views/adminNotice/model.ts","web/src/views/adminNotice/view.vue"]}
+
+零落盘校验（真实仓库无任何生成文件）：
+$ git status --porcelain | grep -E "adminnotice|a1demo|blogdemo" ; echo count
+0 matches（见上：无 adminnotice/a1demo/blogdemo 任何路径）
+
+## 4. 真实落盘产物编译验证（隔离临时副本，不污染仓库）
+$ rsync -a --exclude .git --exclude node_modules ... ./ /tmp/a1_gen_repo/
+$ cd /tmp/a1_gen_repo/server && go run main.go gen addon --name a1demo --label 演示模块 --scope tenant --group 4 --json
+{"success":true,"name":"a1demo","scope":"tenant","dryRun":false,"fileCount":10}
+$ cd /tmp/a1_gen_repo/server && go build ./...
+BUILD_EXIT=0（生成的插件骨架完整编译通过）
+$ cd /tmp/a1_gen_repo/server && go run main.go doctor --json
+{"passed":true,"errorCount":0,"ruleCount":7}
+
+生成文件清单（10 项）：
+server/addons/a1demo/main.go
+server/addons/a1demo/global/{global.go,init.go}
+server/addons/a1demo/router/{admin.go,genrouter/init.go}
+server/addons/a1demo/logic/logic.go
+server/addons/a1demo/service/doc.go
+server/addons/modules/a1demo.go
+web/src/api/addons/a1demo/.gitkeep
+web/src/views/addons/a1demo/.gitkeep
+
+## 5. §6.2 安全自查清单（A1-03）
+- [x] 未连接开发库执行写测试：gen crud --dry-run 仅 SELECT 读表结构；单元测试全部 t.TempDir()
+- [x] 已发布迁移 p1~p17 与 server/resource/generate/default/** 零修改（生成逻辑完全自写，不依赖模板）
+- [x] 无新增 HTTP 写源码接口（写盘仅本地 CLI）
+- [x] 生成器测试均使用 t.TempDir()，真实仓库零落盘（git status 无 adminnotice/a1demo/blogdemo）
+- [x] 未向 hg_sys_gen_codes 写入任何配置行（内存构造 SysGenCodes）
+- [x] 无 t.Skip、无注释断言、无新增第三方依赖
+- [ ] scripts/test-tenant.sh --fresh 断言 ≥ 842 —— 属 Gate A1-C/A1-E（A1-03 未改业务逻辑）
+
+## 6. 验收结论
+- GenAddon：dry-run 不落盘且清单完整；落盘骨架编译通过且 doctor 0 ERROR；同名/非法参数 fail-closed ✓
+- gen crud：参数组装纯函数测试通过；--dry-run --json 返回合法 JSON 且零仓库改动 ✓
+- Gate A1-B（aikit + internal/cmd 测试 + go build）全绿 ✓
+
+## 7. gen dao / gen service 实测（隔离临时副本，不污染仓库）
+说明：临时副本 /tmp/a1_gen_repo 中已生成 a1demo 插件；副本 hack/config.yaml 被临时改指本机
+firego 数据库（仅副本），用于验证 gen dao 的完整落盘链路。
+$ cd /tmp/a1_gen_repo/server && go run main.go gen dao --json
+{"command":"gen dao","dryRun":false,"success":true}      # stdout 纯净，jq 解析通过
+$ go run main.go gen service --json
+{"addon":"","command":"gen service","dryRun":false,"success":true}
+$ go run main.go gen service --addon a1demo --json
+{"addon":"a1demo","command":"gen service","dryRun":false,"success":true}
+$ go build ./...
+BUILD_EXIT=0（dao 重新生成后整仓编译通过）
+
+发现并修复：GoFrame 生成器通过独立 logger 直接打印进度（mlog），不受 SetStdoutPrint 控制，
+会污染 `gen dao --json` 的 stdout。修复方式为最小向后兼容扩展（非模板、非 DAO 生成文件）：
+- server/internal/library/hggen/internal/utility/mlog/mlog.go：新增 SetStdoutPrint(enabled)
+- server/internal/library/hggen/hggen.go：新增 SetGeneratorStdoutPrint(enabled)
+- CLI 在 gen dao/service/crud(Build) 期间调用静默，结束后恢复
+该扩展属 UPG-A1 授权范围内（A1-03 要求 --json 结构化输出），无行为变更、无新依赖。
+
+## 8. gen crud 非 dry-run 全链路（隔离副本）
+$ cd /tmp/a1_gen_repo/server && go run main.go gen crud --table hg_admin_notice --scope tenant --json
+{"success":true,"dryRun":false,"table":"hg_admin_notice","fileCount":11}
+- stdout 纯净（jq 通过）、stderr 0 字节
+- 落盘 11 个文件（api/controller/input/logic/router/menu.sql/web*）
+- 内部依次执行 runDao（entity/do/dao 重生成）与 runService，均被静默且成功
+$ go build ./...
+BUILD_EXIT=0（生成结果整仓编译通过）
+以上全部在 /tmp/a1_gen_repo 隔离副本执行，真实仓库零改动。
+
+## 9. Gate A1-B 复跑（引入生成器静默扩展后）
+$ cd server && go test ./utility/aikit/... ./internal/cmd/... -count=1
+ok  	hotgo/utility/aikit
+ok  	hotgo/internal/cmd
+$ cd server && go build -o /dev/null .
+BUILD_EXIT=0
+$ bash scripts/check-arch.sh
+ARCH-01~07 全 PASS，0 ERROR（hggen 的增量扩展未引入架构违规）

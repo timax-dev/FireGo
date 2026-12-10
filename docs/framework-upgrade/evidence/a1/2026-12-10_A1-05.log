@@ -1,0 +1,61 @@
+=== A1-05 前端「开发工具 → AI 代码」零漂移工作台 ===
+日期: 2026-12-10 03:20:06 +0800
+任务: A1-05
+
+## 1. 实现文件
+- web/src/api/develop/aiCode.ts（Inspect / Doctor）
+- web/src/views/develop/aiCode/model.ts（类型、命令构建、Prompt 模板、列定义、复制工具）
+- web/src/views/develop/aiCode/index.vue（摘要卡片 + 3 Tab，纯 Naive UI）
+
+## 2. Gate A1-D：pnpm build
+$ cd web && pnpm build
+✓ built in 8.13s
+✨ [firego] - configuration file is build successfully:
+✨ [firego] - build successfully!
+EXIT=0
+
+## 3. Gate A1-D：go build
+$ cd server && go build -o /dev/null .
+go build OK (exit 0)
+
+## 4. 架构门禁（含 ARCH-06 前端规范）
+$ bash scripts/check-arch.sh
+架构体检：7 条规则，0 个 ERROR
+
+[PASS] ARCH-01 内核单向依赖（0）
+[PASS] ARCH-02 插件完全隔离（0）
+[PASS] ARCH-03 薄控制器分层（0）
+[PASS] ARCH-04 模块运行期熔断（0）
+[PASS] ARCH-05 归属域显式声明（0）
+[PASS] ARCH-06 前端 HTTP/UI 规范（0）
+[PASS] ARCH-07 双端迁移成对（0）
+
+全绿：当前仓库基线 0 ERROR
+
+## 5. 静态检查：无内联 style / 无裸 axios
+$ grep -n "style=\|:style=" web/src/views/develop/aiCode/* web/src/api/develop/aiCode.ts
+（无匹配：零内联 style）
+$ grep -n "from .axios." ...
+（无匹配：零裸 axios，统一 http.request）
+
+## 6. 功能覆盖对照
+- 顶部摘要：FireGo 版本 / 已注册模块数 / 最新迁移号与下一建议（p18 → p19_）/ doctor 体检状态 + 「重新体检」（hasPermission(['/aiCode/doctor']) 守卫）✓
+- Tab1 CLI 命令构建器：渲染 inspect 全部 cliCommands；表单（命令/表名/模块名/显示名/归属域/--dry-run/--json）实时拼装 `cd server && go run main.go ...`；一键复制 ✓
+- Tab2 Prompt Builder：4 场景（集成 GitHub / 新建模块 / 基于表开发 / 双端迁移）；自动注入实时最新迁移号、4 个 Skills 路径与 check-arch.sh / test-tenant.sh --fresh / pnpm build 门禁；一键复制 ✓
+- Tab3 实时快照：硬红线 × doctor 实时状态（mergeHardRules）、doctor 问题清单、平台专属模块、共享表白名单、已注册模块、可用字典全部来自接口 ✓
+- 零硬编码长文档、零在线写源码按钮 ✓
+
+## 7. §6.2 安全自查清单（A1-05）
+- [x] 未连接开发库（前端仅调用受平台守卫保护的只读 GET 接口）
+- [x] 已发布迁移 p1~p17 与 server/resource/generate/default/** 零修改
+- [x] 无新增 HTTP 写源码接口，页面不提供写源码按钮
+- [x] 生成器与体检器测试均使用 t.TempDir()（本任务无新增写盘测试）
+- [x] doctor 基线 0 ERROR（check-arch.sh 全绿）
+- [x] 无 t.Skip、无注释断言、无新增第三方依赖（仅既有 Naive UI / Vue / Pinia）
+- [ ] scripts/test-tenant.sh --fresh 断言 ≥ 842 —— Gate A1-C 已 864/0，A1-07 复跑
+
+## 8. 验收结论
+- `pnpm build` 零报错通过 ✓
+- `go build` 全绿 ✓
+- check-arch.sh（含 ARCH-06）全绿 ✓
+- 新前端文件零内联 style、零裸 axios ✓

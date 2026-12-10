@@ -1,0 +1,58 @@
+IA1-01 生产态开发子菜单精准隐藏
+日期：2026-12-10
+状态：DONE
+
+[前置阅读]
+- server/internal/logic/admin/menu.go（含 GetMenuList 生产过滤段）
+- server/internal/model/input/adminin/menu.go（MenuRouteSummary）
+
+[TDD RED]
+命令：cd server && go test ./internal/logic/admin -run '^TestFilterProductMenus$' -count=1 -v
+退出码：1（预期失败，失败原因与未实现一致）
+输出：
+  internal/logic/admin/menu_product_filter_test.go:41:20: undefined: filterProductMenus
+  internal/logic/admin/menu_product_filter_test.go:49:20: undefined: filterProductMenus
+  FAIL hotgo/internal/logic/admin [build failed]
+
+[最小实现]
+- 新增 productHiddenMenuNames，按 name 覆盖 Develops/doc 及五个开发/示例子项。
+- 新增纯函数 filterProductMenus；isProduct=false 原样保留，true 仅过滤精确名单。
+- GetMenuList 统一调用 filterProductMenus(allMenus, gmode.IsProduct())。
+- 新增纯函数单测 menu_product_filter_test.go，无数据库访问。
+
+[验收断言 GREEN]
+命令：cd server && go test ./internal/logic/admin -run '^TestFilterProductMenus$' -count=1 -v
+退出码：0
+输出：
+  === RUN   TestFilterProductMenus
+  === RUN   TestFilterProductMenus/development_keeps_operations_and_development_menus
+  === RUN   TestFilterProductMenus/production_hides_only_development_menus
+  --- PASS: TestFilterProductMenus (0.00s)
+      --- PASS: TestFilterProductMenus/development_keeps_operations_and_development_menus (0.00s)
+      --- PASS: TestFilterProductMenus/production_hides_only_development_menus (0.00s)
+  PASS
+  ok hotgo/internal/logic/admin 0.569s
+
+补充：git diff --check -- server/internal/logic/admin/menu.go server/internal/logic/admin/menu_product_filter_test.go
+退出码：0，无空白错误。
+
+[§5.2 逐任务安全自查]
+- [x] 未连接开发库执行写测试：本任务仅运行无 DB 的纯函数测试。
+- [x] p1～p18 本任务零修改：迁移文件未触碰；记录执行基线聚合 SHA-256 ff6dfc820907a377f4c54c0d4b8f286aefa15babe69cbadf54001d396073ba39（命令：shasum -a 256 server/storage/data/migrate/p{1..18}_*.sql | shasum -a 256），供最终复核。
+- [ ] 关于页/依赖注入/菜单物理清除：属 IA1-02、IA1-03，当前不提前勾选，终验后回填。
+- [ ] asset/generateDemo 迁移结果：属 IA1-03，当前不提前勾选，终验后回填。
+- [ ] home 隐藏路由：属 IA1-03、IA1-04，当前不提前勾选，终验后回填。
+- [ ] 全表 tree/level：属 IA1-03、IA1-04，当前不提前勾选，终验后回填。
+- [ ] 全量门禁：属 IA1-05，当前不提前勾选，终验后回填。
+
+[本任务结论]
+TestFilterProductMenus 开发/生产双态断言通过；IA1-01 无独立 Gate，允许进入 IA1-02。
+
+[IA1-05 终验回填：§5.2 全项]
+- [x] 写库测试终验均使用 --fresh 独立库；IA1-02 初次 Gate A 默认库偏差已保留原始记录，并以 hotgo_ci_verify 合规复验纠正。
+- [x] p1～p18 最终聚合 SHA-256 与本日志基线一致，零修改。
+- [x] about 页面、依赖注入、数据库菜单及授权引用均清除；dist 无依赖清单/about 产物。
+- [x] asset 一级 status=2，generateDemo 归入 Monitors，生产过滤 dev/prod 单测通过。
+- [x] home/home_message 挂载 System 且 Logs.Redirect=/system/log/log。
+- [x] IA06 全表 204 行 tree/level 零断链，双端 SQL 实测 orphan_pids=0。
+- [x] Gate IA1-C：check-arch 0 ERROR、fresh PASS=877/FAIL=0、go build、pnpm build 全绿；证据见 2026-12-10_IA1-05.log。

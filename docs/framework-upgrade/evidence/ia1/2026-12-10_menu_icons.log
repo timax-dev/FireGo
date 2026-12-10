@@ -1,0 +1,43 @@
+后台菜单 icon 全量补齐
+日期：2026-12-10
+状态：DONE
+
+[问题盘点]
+- 开发库 hg_admin_menu 中 type=1/2（目录/菜单）共 50 条 icon 为空，覆盖 level 2 与 level 3。
+- type=3 为按钮，不参与侧边栏图标渲染。
+
+[实现]
+- 新增双端增量迁移 p21_menu_icons_pgsql.sql / p21_menu_icons_mysql.sql：
+  - 按 menu name 映射语义化 Ant Design Outlined 图标；
+  - 未登记的新导航菜单使用 AppstoreOutlined 兜底；
+  - 只填充空值，可重复执行。
+- hotgo-pg.sql、hotgo.sql 末尾同步 p21。
+- 前端 router generator 对缺失/未知 icon 增加 AppstoreOutlined 兜底，避免未来新增菜单再次无图标。
+- 新增 menu_icon_test.go：ICON01 全量完整性、ICON02 核心二三级映射、ICON03 p21 双次执行幂等。
+
+[验证输出]
+[迁移编号]
+latestNumber= 21 latestFile= p21_menu_icons_pgsql.sql nextPrefix= p22_
+[ARCH-07]
+passed= True errorCount= 0
+[种子尾段]
+hotgo-pg.sql p21 tail exact match: PASS
+hotgo.sql p21 tail exact match: PASS
+[开发库图标完整性]
+total_nav_menus=62
+missing_nav_icons=0
+[MySQL 8 全新导入]
+missing_nav_icons	0
+total_nav_menus	59
+[Fresh 回归断言]
+    menu_icon_test.go:55:   [PASS] ICON01 所有目录/菜单均配置合法 icon                                   map[invalid:[] missing:[] total:61]
+    menu_icon_test.go:77:   [PASS] ICON02 二三级核心菜单图标映射正确                                       map[mismatched:[]]
+    menu_icon_test.go:105:   [PASS] ICON03 p21 连续执行两次幂等且事务回滚                                   menu ia reorg test rollback
+[构建与架构]
+架构体检：7 条规则，0 个 ERROR
+go build PASS
+✓ built in 9.40s
+✨ [firego] - configuration file is build successfully:
+✨ [firego] - build successfully!
+[视觉验证限制]
+宿主 macOS 在巡检期间进入锁屏，IAB 截图仅返回系统锁屏画面，无法取得新的 8001 侧边栏视觉截图；已用数据库零缺失、前端递归映射代码、ICON01～ICON03 与前后端构建交叉验证。

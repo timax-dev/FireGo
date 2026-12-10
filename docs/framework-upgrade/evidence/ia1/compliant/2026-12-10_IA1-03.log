@@ -1,0 +1,173 @@
+IA1-03 合规执行链复验：p19 双端幂等与种子同步
+日期：2026-12-10
+执行口径：PostgreSQL 使用 IA1-02 经 --fresh --keep 创建的 hotgo_ci_verify；MySQL 使用全新临时 MySQL 8 验证容器。不连接任何既有开发数据库。
+状态：DONE
+
+[静态与种子检查]
+{
+  "passed": true,
+  "errorCount": 0,
+  "ruleCount": 7,
+  "rules": [
+    {
+      "ruleId": "ARCH-01",
+      "name": "内核单向依赖",
+      "description": "server/internal/** 非测试文件禁止 import hotgo/addons/",
+      "issueCount": 0,
+      "passed": true
+    },
+    {
+      "ruleId": "ARCH-02",
+      "name": "插件完全隔离",
+      "description": "server/addons/\u003cA\u003e/** 非测试文件禁止 import 其他插件 hotgo/addons/\u003cB\u003e（B != A）",
+      "issueCount": 0,
+      "passed": true
+    },
+    {
+      "ruleId": "ARCH-03",
+      "name": "薄控制器分层",
+      "description": "controller/** 非测试文件禁止 import hotgo/internal/dao",
+      "issueCount": 0,
+      "passed": true
+    },
+    {
+      "ruleId": "ARCH-04",
+      "name": "模块运行期熔断",
+      "description": "插件 crons/queues 的 Execute/Handle 必须调用 IsModuleEnabled/RequireModuleEnabled",
+      "issueCount": 0,
+      "passed": true
+    },
+    {
+      "ruleId": "ARCH-05",
+      "name": "归属域显式声明",
+      "description": "插件 main.go 注册 Skeleton 必须显式声明合法 Scope",
+      "issueCount": 0,
+      "passed": true
+    },
+    {
+      "ruleId": "ARCH-06",
+      "name": "前端 HTTP/UI 规范",
+      "description": "web/src/views 与 web/src/api 禁止裸 axios/element-plus/ant-design-vue",
+      "issueCount": 0,
+      "passed": true
+    },
+    {
+      "ruleId": "ARCH-07",
+      "name": "双端迁移成对",
+      "description": "storage/data/migrate 下 p\u003cN\u003e 的 pgsql 与 mysql 脚本必须成对存在",
+      "issueCount": 0,
+      "passed": true
+    }
+  ],
+  "issues": []
+}
+latestNumber= 19 latestFile= p19_menu_ia_reorg_pgsql.sql nextPrefix= p20_
+ff6dfc820907a377f4c54c0d4b8f286aefa15babe69cbadf54001d396073ba39  -
+hotgo-pg.sql p19 tail exact match: PASS
+
+[PostgreSQL：hotgo_ci_verify 连续两次 p19]
+Execute p19 first time: PASS
+Execute p19 second time: PASS
+Structural snapshots identical: PASS
+1a1003cecb37d3aacad9dad81e26900be2f6b3fcaf7512b44a488a9ad9f8b8ae  /tmp/ia1-compliant-pg-first-26957.txt
+1a1003cecb37d3aacad9dad81e26900be2f6b3fcaf7512b44a488a9ad9f8b8ae  /tmp/ia1-compliant-pg-second-26957.txt
+ verification_db 
+-----------------
+ hotgo_ci_verify
+(1 row)
+
+                              visible_roots                               
+--------------------------------------------------------------------------
+ Dashboard:Dashboard | Org:组织权限 | System:系统设置 | Monitors:系统运维
+(1 row)
+
+ about_rows 
+------------
+          0
+(1 row)
+
+ about_role_refs 
+-----------------
+               0
+(1 row)
+
+ about_package_refs 
+--------------------
+                  0
+(1 row)
+
+ name  | pid | level | tree | component |  path  |        redirect        | sort | status 
+-------+-----+-------+------+-----------+--------+------------------------+------+--------
+ asset |   0 |     1 |      | LAYOUT    | /asset | /asset/creditsLogIndex |   90 |      2
+(1 row)
+
+ parent | name | hidden | status |  logs_redirect  | demo_parent 
+--------+------+--------+--------+-----------------+-------------
+ System | home |      1 |      1 | /system/log/log | Monitors
+(1 row)
+
+ broken_tree_links 
+-------------------
+                 0
+(1 row)
+
+ orphan_pids 
+-------------
+           0
+(1 row)
+
+
+[MySQL 8：全新独立验证容器连续两次 p19]
+MySQL readiness: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Import hotgo.sql into fresh container: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Apply p12_package_mysql.sql: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Apply p13_package_menu_mysql.sql: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Apply p15_package_menu_auth_mysql.sql: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Apply p16_addons_config_tenant_mysql.sql: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Apply p17_module_center_menu_mysql.sql: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Apply p18_ai_code_menu_mysql.sql: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Execute p19 first time: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Execute p19 second time: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Structural snapshots identical: PASS
+ef6b850b9559f3b940b58b6e20b540eb38729d3b20b03adce53b6a6fa32b4514  /tmp/ia1-compliant-mysql-first-27670.txt
+ef6b850b9559f3b940b58b6e20b540eb38729d3b20b03adce53b6a6fa32b4514  /tmp/ia1-compliant-mysql-second-27670.txt
+mysql: [Warning] Using a password on the command line interface can be insecure.
+verification_db	hotgo_ci_verify
+visible_roots	Dashboard:Dashboard | Org:组织权限 | System:系统设置 | Monitors:系统运维
+about_rows	0
+about_role_refs	0
+about_package_refs	0
+asset	asset	0	1		LAYOUT	/asset	/asset/creditsLogIndex	90	2
+home	System	home	1	1	/system/log/log	Monitors
+broken_tree_links	0
+orphan_pids	0
+
+[IA1-03 资源清理与结论]
+hotgo_ci_verify 与 IA1-02 副本已清理：PASS
+ARCH-07 PASS；p1～p18 聚合 SHA-256=ff6dfc820907a377f4c54c0d4b8f286aefa15babe69cbadf54001d396073ba39。
+双端 roots/about/asset/home/demo/tree 断言均 PASS；允许进入 IA1-04。
+
+[§5.2 本任务自查]
+- [x] PostgreSQL 写操作仅发生在 --fresh 创建的 hotgo_ci_verify；MySQL 写操作仅发生在新建即销毁的独立验证容器。
+- [x] p1～p18 零修改，最终指纹与基线一致。
+- [x] about/about_index 与角色/套餐关联为 0；asset 一级 status=2；generateDemo 在 Monitors。
+- [x] home 在 System 下且 hidden=1，Logs redirect 正确；双端 tree/orphan 检查均为 0。
+- [x] Gate IA1-C：由 IA1-05 执行后回填。
+
+[IA1-05 合规链终验：§5.2 全项]
+- [x] Gate A 及后续 PostgreSQL 写库测试仅使用 --fresh 独立验证库；MySQL 仅使用全新独立验证容器；默认开发库 SQL 匹配数为 0。
+- [x] p1～p18 最终聚合 SHA-256=ff6dfc820907a377f4c54c0d4b8f286aefa15babe69cbadf54001d396073ba39，零修改。
+- [x] about 前端/菜单/关联清除；asset 一级隐藏；generateDemo 在 Monitors；home 与全表 tree/level 均通过。
+- [x] Gate IA1-C 0 ERROR、PASS=877/FAIL=0、go build/pnpm build 全绿。

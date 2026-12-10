@@ -1,0 +1,127 @@
+=== A1-07 门禁收录、全量回归与收口 ===
+日期: 2026-12-10 03:27:07 +0800
+任务: A1-07
+
+## 1. 改动
+- scripts/test-tenant.sh：PKGS 新增 ./utility/aikit/...
+- docs/framework-upgrade/06 §2 DoD 全勾选、§7 进度表全部 DONE
+- docs/framework-upgrade/05 状态 → DONE；README UPG-A1 两行 → DONE
+
+## 2. Gate A1-E 全量门禁（最终执行 v4，含全部收口改动）
+### check-arch.sh
+架构体检：7 条规则，0 个 ERROR
+
+[PASS] ARCH-01 内核单向依赖（0）
+[PASS] ARCH-02 插件完全隔离（0）
+[PASS] ARCH-03 薄控制器分层（0）
+[PASS] ARCH-04 模块运行期熔断（0）
+[PASS] ARCH-05 归属域显式声明（0）
+[PASS] ARCH-06 前端 HTTP/UI 规范（0）
+[PASS] ARCH-07 双端迁移成对（0）
+
+全绿：当前仓库基线 0 ERROR
+check-arch exit=0
+
+### inspect --json
+inspect exit=0 stderr_bytes=       0
+jq OK
+{"appVersion":"3.1.0","latest":18,"next":"p19_","modules":0,"cli":6,"rules":7}
+
+### go build
+go build OK
+
+### test-tenant --fresh
+==> 从种子新建验证库 hotgo_ci_verify
+NOTICE:  database "hotgo_ci_verify" does not exist, skipping
+NOTICE:  operator ~~ does not exist, skipping
+NOTICE:  operator !~~ does not exist, skipping
+NOTICE:  已新增菜单按钮 /tenant/open
+NOTICE:  已新增菜单按钮 /tenant/renew
+NOTICE:  已新增菜单按钮 /tenant/stats
+NOTICE:  column "tenant_id" of relation "hg_sys_addons_config" already exists, skipping
+NOTICE:  index "hg_sys_addons_config_addon_name_key_idx" does not exist, skipping
+NOTICE:  index "uk_sys_addons_config_addon_key" does not exist, skipping
+NOTICE:  relation "uk_sys_addons_config_tenant_addon_group_key" already exists, skipping
+    种子导入完成
+    服务端副本: /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T//tenant-ci-server-YmffVY
+==> 运行回归测试
+
+================ 结果 ================
+断言 PASS=864  FAIL=0  (go test exit=0)
+ok  	hotgo/internal/consts	0.601s
+ok  	hotgo/internal/library/addons	0.611s
+ok  	hotgo/internal/library/hgorm	0.937s
+ok  	hotgo/internal/library/hgorm/handler	0.564s
+ok  	hotgo/internal/library/hgorm/hook	0.647s
+ok  	hotgo/internal/library/casbin	0.790s
+ok  	hotgo/internal/library/tenantconf	3.579s
+ok  	hotgo/internal/library/hggen/views	0.518s
+ok  	hotgo/internal/library/migrate	0.450s
+ok  	hotgo/internal/library/cache	0.422s
+ok  	hotgo/internal/library/hgrds/pubsub	0.423s
+ok  	hotgo/internal/websocket	0.467s
+ok  	hotgo/internal/logic/admin	2.282s
+ok  	hotgo/internal/logic/sys	2.504s
+ok  	hotgo/internal/logic/middleware	0.586s
+ok  	hotgo/internal/global	1.183s
+ok  	hotgo/internal/library/storager	0.464s
+ok  	hotgo/utility/aikit	12.168s
+全部通过。完整日志: /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T//tenant-reg-auQja0
+test-tenant exit=0
+GATE_A1E_EXIT=0
+
+### pnpm build（前端最终构建）
+✓ built in 7.78s
+✨ [firego] - configuration file is build successfully:
+✨ [firego] - build successfully!
+EXIT=0
+
+## 3. 回归日志关键项（完整日志 tenant-reg-auQja0）
+ai_code_test.go:77:   [PASS] AIC01 租户身份 Inspect 被拒                                    AI 代码工作台仅限平台身份操作
+ai_code_test.go:81:   [PASS] AIC02 租户身份 Doctor 被拒                                     AI 代码工作台仅限平台身份操作
+ai_code_test.go:85:   [PASS] AIC03 无身份 Inspect 被拒                                     AI 代码工作台仅限平台身份操作
+ai_code_test.go:101:   [PASS] AIC04a modules 非空                                        map[count:2]
+ai_code_test.go:102:   [PASS] AIC04b sharedTables 非空                                   map[count:14]
+ai_code_test.go:103:   [PASS] AIC04c cliCommands 非空                                    map[count:6]
+ai_code_test.go:104:   [PASS] AIC04d hardRules=7                                       map[count:7]
+ai_code_test.go:105:   [PASS] AIC04e tables 非空                                         map[count:45]
+ai_code_test.go:106:   [PASS] AIC04f migrations.latestNumber>=18                       map[latest:18 next:p19_]
+ai_code_test.go:115:   [PASS] AIC04g PlatformOnlyModules 含 /aiCode/                    
+ai_code_test.go:118:   [PASS] AIC04h dicts 非空                                          map[count:22]
+ai_code_test.go:124:   [PASS] AIC05 Doctor passed=true / 0 ERROR                       map[errors:0 passed:true rules:7]
+ai_code_test.go:184:   [PASS] AIC06a p18 双次执行页面菜单唯一                                    map[count:1]
+ai_code_test.go:185:   [PASS] AIC06b 按钮权限 2 条                                          map[count:2]
+ai_code_test.go:186:   [PASS] AIC06c super 授权全覆盖                                       map[count:3]
+ai_code_test.go:221:   [PASS] AIC07a 菜单夹具就绪                                            map[btn:2459 page:2458]
+ai_code_test.go:224:   [PASS] AIC07b 套餐拒绝 develop_ai_code                              菜单「develop_ai_code」为平台专属功能，不能纳入套餐授权
+ai_code_test.go:227:   [PASS] AIC07c 套餐拒绝 /aiCode/inspect                              菜单「develop_ai_code_inspect」为平台专属功能，不能纳入套餐授权
+ai_code_test.go:234:   [PASS] AIC08 开通裁剪剔除 AI 工作台                                      map[resolved:[]]
+ai_code_test.go:246:   [PASS] AIC09b Develops 下同时可见 代码生成 与 AI 代码                       map[children:map[develop_ai_code:true develop_code:true develop_code_deploy:true generateDemo:true]]
+
+## 4. aikit 包（Gate A1-E 内实际运行）
+ok  	hotgo/utility/aikit	12.168s
+（含 7 条 doctor 规则负向变红、inspect/gen 纯函数与 CLI 端到端）
+
+## 5. §6.2 安全自查清单（A1-07 终检）
+- [x] 未连接开发库执行写测试：--fresh 使用独立库 hotgo_ci_verify（本次运行结束即 DROP）
+- [x] 已发布迁移 p1~p17 与 server/resource/generate/default/** 零修改：已跟踪迁移 git diff 为空，resource 目录零变更
+- [x] 无新增 HTTP 写源码接口：/aiCode/* 仅 GET 且平台守卫；写盘仅本地 gen CLI
+- [x] 生成器与体检器测试全部 t.TempDir()，真实仓库零落盘
+- [x] doctor 7 规则基线 0 ERROR，且 7 条各有负向变红用例
+- [x] 无 t.Skip / 无注释断言 / 无新增第三方依赖
+- [x] scripts/test-tenant.sh --fresh：PASS=864 FAIL=0（≥842）；go build 与 pnpm build 全绿
+
+## 6. DoD 终检对照
+| DoD | 要求 | 证据 | 结论 |
+|---|---|---|---|
+| DoD-1 | A1-01~07 全 DONE + evidence + §6.2 | evidence/a1/ 下 7 份日志 + §7 表 | PASS |
+| DoD-2 | inspect --json 全字段 | A1-01 + 本日志（jq OK；appVersion/latest=18/next=p19_/cli=6/rules=7） | PASS |
+| DoD-3 | check-arch exit 0 + 7 规则负向单测 | A1-02 TestArch01~07 + 本日志 check-arch 全绿 | PASS |
+| DoD-4 | gen addon/crud --dry-run --json 且零落盘 | A1-03（dry-run 零改动 + 隔离副本真实生成/编译 + gen dao/service/crud 全链路） | PASS |
+| DoD-5 | /aiCode/* 平台守卫 + PlatformOnly 登记 | A1-04 AIC01~AIC09 + 路由契约测试 | PASS |
+| DoD-6 | p18 双端幂等 + hotgo-pg.sql 合并 + p1~p17 零改 | A1-04 AIC06 + git diff | PASS |
+| DoD-7 | AGENTS ≤260 行 + 4 Skills | A1-06（229 行，4/4 frontmatter 合规，71 项规则落位） | PASS |
+| DoD-8 | test-tenant ≥842 + go build + pnpm build | 本日志（864/0 + go build OK + pnpm build OK） | PASS |
+
+## 7. 收口
+UPG-A1（FG-UPG-A1-2026Q4）A1-01～A1-07 全部完成，全部 DoD 通过。

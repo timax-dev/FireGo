@@ -1,0 +1,664 @@
+IA1-02 合规执行链复验：安全清除与 Gate IA1-A
+日期：2026-12-10
+执行口径：本日志所属执行链的所有写库测试仅使用 scripts/test-tenant.sh --fresh 创建的独立验证库。
+状态：DONE
+
+[静态验收]
+- test ! -d web/src/views/about：PASS。
+- grep -rn "devDependencies\|views/about\|path: '/system/package'" web/src/ web/vite.config.ts：无输出。
+- grep -RInE "views/about|/about|__APP_INFO__\.pkg\.(dependencies|devDependencies)" web/src web/vite.config.ts：无输出。
+- system/module/index.vue:74：router.push({ name: '/package' })。
+
+[独立验证库 provisioning]
+命令：PGUSER=yudao PGPASSWORD='Yudao@123456' PG_CONTAINER=yusponge-postgres bash scripts/test-tenant.sh --fresh --keep
+说明：--fresh 从 hotgo-pg.sql 新建 hotgo_ci_verify，并复制 server 树后仅修改副本连接；--keep 仅为后续 Gate A 与 IA1-03 复验保留副本和验证库。
+实际输出：
+==> 从种子新建验证库 hotgo_ci_verify
+NOTICE:  database "hotgo_ci_verify" does not exist, skipping
+NOTICE:  operator ~~ does not exist, skipping
+NOTICE:  operator !~~ does not exist, skipping
+NOTICE:  已新增菜单按钮 /tenant/open
+NOTICE:  已新增菜单按钮 /tenant/renew
+NOTICE:  已新增菜单按钮 /tenant/stats
+NOTICE:  column "tenant_id" of relation "hg_sys_addons_config" already exists, skipping
+NOTICE:  index "hg_sys_addons_config_addon_name_key_idx" does not exist, skipping
+NOTICE:  index "uk_sys_addons_config_addon_key" does not exist, skipping
+NOTICE:  relation "uk_sys_addons_config_tenant_addon_group_key" already exists, skipping
+    种子导入完成
+    服务端副本: /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T//tenant-ci-server-NBnDlR
+==> 运行回归测试
+
+================ 结果 ================
+断言 PASS=877  FAIL=0  (go test exit=0)
+ok  	hotgo/internal/consts	0.565s
+ok  	hotgo/internal/library/addons	0.576s
+ok  	hotgo/internal/library/hgorm	0.827s
+ok  	hotgo/internal/library/hgorm/handler	0.500s
+ok  	hotgo/internal/library/hgorm/hook	0.569s
+ok  	hotgo/internal/library/casbin	0.689s
+ok  	hotgo/internal/library/tenantconf	3.002s
+ok  	hotgo/internal/library/hggen/views	0.480s
+ok  	hotgo/internal/library/migrate	0.414s
+ok  	hotgo/internal/library/cache	0.399s
+ok  	hotgo/internal/library/hgrds/pubsub	0.389s
+ok  	hotgo/internal/websocket	0.430s
+ok  	hotgo/internal/logic/admin	2.395s
+ok  	hotgo/internal/logic/sys	2.210s
+ok  	hotgo/internal/logic/middleware	0.523s
+ok  	hotgo/internal/global	1.267s
+ok  	hotgo/internal/library/storager	0.434s
+ok  	hotgo/utility/aikit	11.257s
+全部通过。完整日志: /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T//tenant-reg-nxj4Vi
+保留验证库 hotgo_ci_verify 与副本 /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T//tenant-ci-server-NBnDlR
+
+[Gate IA1-A：后端仅 hotgo_ci_verify + 前端构建]
+副本连接守卫：hotgo_ci_verify PASS
+=== RUN   TestDeptTypeEscalationGuard
+2026-12-10T04:53:17.722+08:00 [DEBU] {98ca426130b1ef18170ac50a99760f09} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/dept_escalation_test.go:37: [ 30 ms] [default] [hotgo_ci_verify] [rows:15 ] SELECT a.attname AS field, t.typname AS type, a.attnotnull AS null, (CASE WHEN d.contype = 'p' THEN 'pri' WHEN d.contype = 'u' THEN 'uni' ELSE '' END) AS key, ic.column_default AS default_value, b.description AS comment, COALESCE(character_maximum_length, numeric_precision, -1) AS length, numeric_scale AS scale FROM pg_attribute a LEFT JOIN pg_class c ON a.attrelid = c.oid LEFT JOIN pg_constraint d ON d.conrelid = c.oid AND a.attnum = d.conkey[1] LEFT JOIN pg_description b ON a.attrelid = b.objoid AND a.attnum = b.objsubid LEFT JOIN pg_type t ON a.atttypid = t.oid LEFT JOIN information_schema.columns ic ON ic.column_name = a.attname AND ic.table_name = c.relname WHERE c.oid = 'hg_admin_dept'::regclass AND a.attisdropped IS FALSE AND a.attnum > 0 ORDER BY a.attnum
+2026-12-10T04:53:17.725+08:00 [DEBU] {2085306330b1ef18180ac50a63b2f19d} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/dept_escalation_test.go:37: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] DELETE FROM "hg_admin_dept" WHERE "name" LIKE 'zzdeptesc_%'
+2026-12-10T04:53:17.742+08:00 [DEBU] {501d406330b1ef18190ac50a06b625fd} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:567: [ 17 ms] [default] [hotgo_ci_verify] [rows:32 ] SELECT a.attname AS field, t.typname AS type, a.attnotnull AS null, (CASE WHEN d.contype = 'p' THEN 'pri' WHEN d.contype = 'u' THEN 'uni' ELSE '' END) AS key, ic.column_default AS default_value, b.description AS comment, COALESCE(character_maximum_length, numeric_precision, -1) AS length, numeric_scale AS scale FROM pg_attribute a LEFT JOIN pg_class c ON a.attrelid = c.oid LEFT JOIN pg_constraint d ON d.conrelid = c.oid AND a.attnum = d.conkey[1] LEFT JOIN pg_description b ON a.attrelid = b.objoid AND a.attnum = b.objsubid LEFT JOIN pg_type t ON a.atttypid = t.oid LEFT JOIN information_schema.columns ic ON ic.column_name = a.attname AND ic.table_name = c.relname WHERE c.oid = 'hg_admin_member'::regclass AND a.attisdropped IS FALSE AND a.attnum > 0 ORDER BY a.attnum
+2026-12-10T04:53:17.742+08:00 [DEBU] {70e23b6430b1ef181a0ac50a9555ac2f} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:567: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT version();
+2026-12-10T04:53:17.743+08:00 [DEBU] {38f7406430b1ef181b0ac50a5d2425cd} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:567: [  1 ms] [default] [hotgo_ci_verify] [rows:47 ] SELECT c.relname FROM pg_class c INNER JOIN pg_namespace n ON c.relnamespace = n.oid WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relpartbound IS NULL ORDER BY c.relname
+2026-12-10T04:53:17.744+08:00 [DEBU] {f8124c6430b1ef181c0ac50af88dd8b8} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:567: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","dept_id","role_id","real_name","username","password_hash","salt","password_reset_token","integral","balance","avatar","sex","qq","email","mobile","birthday","city_id","address","pid","level","tree","invite_code","cash","last_active_at","remark","status","created_at","updated_at","tenant_id","account_id","deleted_at","session_version" FROM "hg_admin_member" WHERE ("id"=8) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.751+08:00 [DEBU] {20ca5d6430b1ef181d0ac50a5e5af4e3} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:513: [  7 ms] [default] [hotgo_ci_verify] [rows:14 ] SELECT a.attname AS field, t.typname AS type, a.attnotnull AS null, (CASE WHEN d.contype = 'p' THEN 'pri' WHEN d.contype = 'u' THEN 'uni' ELSE '' END) AS key, ic.column_default AS default_value, b.description AS comment, COALESCE(character_maximum_length, numeric_precision, -1) AS length, numeric_scale AS scale FROM pg_attribute a LEFT JOIN pg_class c ON a.attrelid = c.oid LEFT JOIN pg_constraint d ON d.conrelid = c.oid AND a.attnum = d.conkey[1] LEFT JOIN pg_description b ON a.attrelid = b.objoid AND a.attnum = b.objsubid LEFT JOIN pg_type t ON a.atttypid = t.oid LEFT JOIN information_schema.columns ic ON ic.column_name = a.attname AND ic.table_name = c.relname WHERE c.oid = 'hg_admin_role'::regclass AND a.attisdropped IS FALSE AND a.attnum > 0 ORDER BY a.attnum
+2026-12-10T04:53:17.751+08:00 [DEBU] {5046c56430b1ef181e0ac50a7d7c5ed3} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:518: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","key","tenant_id","status" FROM "hg_admin_role" WHERE "id"=200 LIMIT 1
+2026-12-10T04:53:17.752+08:00 [DEBU] {30b6cf6430b1ef181f0ac50a9ab14496} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:540: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","type","tenant_id","status" FROM "hg_admin_dept" WHERE "id"=102 LIMIT 1
+2026-12-10T04:53:17.759+08:00 [DEBU] {983fd96430b1ef18200ac50aa55ba7f2} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/tenantconf/tenant_usable.go:86: [  7 ms] [default] [hotgo_ci_verify] [rows:13 ] SELECT a.attname AS field, t.typname AS type, a.attnotnull AS null, (CASE WHEN d.contype = 'p' THEN 'pri' WHEN d.contype = 'u' THEN 'uni' ELSE '' END) AS key, ic.column_default AS default_value, b.description AS comment, COALESCE(character_maximum_length, numeric_precision, -1) AS length, numeric_scale AS scale FROM pg_attribute a LEFT JOIN pg_class c ON a.attrelid = c.oid LEFT JOIN pg_constraint d ON d.conrelid = c.oid AND a.attnum = d.conkey[1] LEFT JOIN pg_description b ON a.attrelid = b.objoid AND a.attnum = b.objsubid LEFT JOIN pg_type t ON a.atttypid = t.oid LEFT JOIN information_schema.columns ic ON ic.column_name = a.attname AND ic.table_name = c.relname WHERE c.oid = 'hg_sys_tenant'::regclass AND a.attisdropped IS FALSE AND a.attnum > 0 ORDER BY a.attnum
+2026-12-10T04:53:17.760+08:00 [DEBU] {f01f4b6530b1ef18210ac50a8d425ef7} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/tenantconf/tenant_usable.go:86: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","name","code","status","expire_at","package_id","domain","config","remark","created_at","updated_at","deleted_at","provisioning_status" FROM "hg_sys_tenant" WHERE ("id"=8) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.761+08:00 [DEBU] {d8405b6530b1ef18220ac50aacea6847} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:567: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","dept_id","role_id","real_name","username","password_hash","salt","password_reset_token","integral","balance","avatar","sex","qq","email","mobile","birthday","city_id","address","pid","level","tree","invite_code","cash","last_active_at","remark","status","created_at","updated_at","tenant_id","account_id","deleted_at","session_version" FROM "hg_admin_member" WHERE ("id"=1) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.762+08:00 [DEBU] {38ef656530b1ef18230ac50ad0a78ff7} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:518: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","key","tenant_id","status" FROM "hg_admin_role" WHERE "id"=1 LIMIT 1
+2026-12-10T04:53:17.762+08:00 [DEBU] {10a26c6530b1ef18240ac50ad13f218b} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:540: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","type","tenant_id","status" FROM "hg_admin_dept" WHERE "id"=100 LIMIT 1
+    dept_escalation_test.go:59:   [PASS] DE01 租户新增 company 部门被拒                           仅平台管理员可创建或修改为公司类型部门
+2026-12-10T04:53:17.763+08:00 [DEBU] {40e1756530b1ef18250ac50a1700fa60} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao.go:262: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT 1 FROM "hg_admin_dept" WHERE ("name"='zzdeptesc_租户正常部门') AND ("tenant_id"=8) AND ("id" != 0) LIMIT 1
+2026-12-10T04:53:17.764+08:00 [DEBU] {60e7816530b1ef18260ac50a2af34024} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao.go:262: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT 1 FROM "hg_admin_dept" WHERE ("code"='zzdeptesc_b') AND ("tenant_id"=8) AND ("id" != 0) LIMIT 1
+2026-12-10T04:53:17.764+08:00 [DEBU] {a0dc886530b1ef18270ac50a65d54e3e} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/dept.go:122: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:1] BEGIN (IosolationLevel: Default, ReadOnly: false)
+2026-12-10T04:53:17.764+08:00 [DEBU] {a0dc886530b1ef18270ac50a65d54e3e} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao_tree.go:75: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:1] SELECT "id","pid","level","tree" FROM "hg_admin_dept" WHERE "id"=102 LIMIT 1
+2026-12-10T04:53:17.765+08:00 [DEBU] {a0dc886530b1ef18270ac50a65d54e3e} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao_tenant.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:1] SELECT u.tenant_id,d.id,d.type,d.tree FROM "hg_admin_member" u LEFT JOIN "hg_admin_dept" d ON (u.dept_id=d.id) WHERE ("u"."id"=8) AND "u"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.766+08:00 [DEBU] {a0dc886530b1ef18270ac50a65d54e3e} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant.go:105: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:1] INSERT INTO "hg_admin_dept"("pid","name","code","type","level","tree","status","created_at","updated_at","tenant_id") VALUES(102,'zzdeptesc_租户正常部门','zzdeptesc_b','tenant',3,'tr_100 tr_102 ',1,'2026-12-10 04:53:17','2026-12-10 04:53:17',8)  RETURNING "id"
+2026-12-10T04:53:17.774+08:00 [DEBU] {a0dc886530b1ef18270ac50a65d54e3e} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/dept.go:122: [  8 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:1] COMMIT
+    dept_escalation_test.go:59:   [PASS] DE02 租户新增 tenant 部门成功                            
+2026-12-10T04:53:17.774+08:00 [DEBU] {780b226630b1ef18280ac50afd23704b} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/dept_escalation_test.go:83: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id" FROM "hg_admin_dept" WHERE "name" LIKE 'zzdeptesc_租户正常部门' LIMIT 1
+    dept_escalation_test.go:59:   [PASS] DE03 租户把自有部门改为 company 被拒                        仅平台管理员可创建或修改为公司类型部门
+2026-12-10T04:53:17.775+08:00 [DEBU] {d8cb296630b1ef18290ac50ac16ccd5e} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/dept_escalation_test.go:93: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "type" FROM "hg_admin_dept" WHERE "id"=125 LIMIT 1
+    dept_escalation_test.go:59:   [PASS] DE04 部门类型仍为 tenant（未被提权）                         type=tenant
+2026-12-10T04:53:17.775+08:00 [DEBU] {2096306630b1ef182a0ac50a53d084a0} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao.go:262: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT 1 FROM "hg_admin_dept" WHERE ("name"='zzdeptesc_平台部门') AND ("tenant_id"=0) AND ("id" != 0) LIMIT 1
+2026-12-10T04:53:17.775+08:00 [DEBU] {10c2376630b1ef182b0ac50a29824275} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao.go:262: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT 1 FROM "hg_admin_dept" WHERE ("code"='zzdeptesc_c') AND ("tenant_id"=0) AND ("id" != 0) LIMIT 1
+2026-12-10T04:53:17.776+08:00 [DEBU] {b0ad3d6630b1ef182c0ac50ac73655ed} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/dept.go:122: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:2] BEGIN (IosolationLevel: Default, ReadOnly: false)
+2026-12-10T04:53:17.776+08:00 [DEBU] {b0ad3d6630b1ef182c0ac50ac73655ed} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao_tree.go:75: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:2] SELECT "id","pid","level","tree" FROM "hg_admin_dept" WHERE "id"=100 LIMIT 1
+2026-12-10T04:53:17.777+08:00 [DEBU] {b0ad3d6630b1ef182c0ac50ac73655ed} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant.go:105: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:2] INSERT INTO "hg_admin_dept"("pid","name","code","type","level","tree","status","created_at","updated_at","tenant_id") VALUES(100,'zzdeptesc_平台部门','zzdeptesc_c','company',2,'tr_100 ',1,'2026-12-10 04:53:17','2026-12-10 04:53:17',0)  RETURNING "id"
+2026-12-10T04:53:17.779+08:00 [DEBU] {b0ad3d6630b1ef182c0ac50ac73655ed} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/dept.go:122: [  2 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:2] COMMIT
+    dept_escalation_test.go:59:   [PASS] DE05 平台身份新增 company 部门成功                         
+    dept_escalation_test.go:102: 部门类型提权防护：PASS=5 FAIL=0
+2026-12-10T04:53:17.781+08:00 [DEBU] {f0236e6630b1ef182d0ac50adc83ef9e} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/dept_escalation_test.go:37: [  2 ms] [default] [hotgo_ci_verify] [rows:2  ] DELETE FROM "hg_admin_dept" WHERE "name" LIKE 'zzdeptesc_%'
+--- PASS: TestDeptTypeEscalationGuard (0.09s)
+=== RUN   TestTranslateMemberUniqueErr
+    member_unique_test.go:68:   [PASS] U13 PG用户名重复键翻译为友好提示
+    member_unique_test.go:68:   [PASS] U14 MySQL用户名重复键翻译为友好提示
+    member_unique_test.go:68:   [PASS] U15 PG手机号重复键翻译为友好提示
+    member_unique_test.go:68:   [PASS] U16 MySQL手机号重复键翻译为友好提示
+    member_unique_test.go:68:   [PASS] U17 非唯一性错误原样透传
+    member_unique_test.go:68:   [PASS] U18 其他表唯一约束不误翻译
+    member_unique_test.go:80:   [PASS] U19 nil输入返回nil
+--- PASS: TestTranslateMemberUniqueErr (0.00s)
+=== RUN   TestFilterProductMenus
+=== RUN   TestFilterProductMenus/development_keeps_operations_and_development_menus
+=== RUN   TestFilterProductMenus/production_hides_only_development_menus
+--- PASS: TestFilterProductMenus (0.00s)
+    --- PASS: TestFilterProductMenus/development_keeps_operations_and_development_menus (0.00s)
+    --- PASS: TestFilterProductMenus/production_hides_only_development_menus (0.00s)
+=== RUN   TestRegisterGuard
+--- PASS: TestRegisterGuard (0.00s)
+=== RUN   TestSuperAdminPlatformCondition
+2026-12-10T04:53:17.782+08:00 [DEBU] {c0ac976630b1ef182e0ac50a7f11e095} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:63: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT COUNT(1) FROM "hg_admin_member" WHERE ("id"=1) AND "deleted_at" IS NULL
+2026-12-10T04:53:17.782+08:00 [DEBU] {f06ea06630b1ef182f0ac50ae40c3984} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:66: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT COUNT(1) FROM "hg_admin_role" WHERE ("key"='super') AND ("tenant_id"=0)
+2026-12-10T04:53:17.783+08:00 [DEBU] {00efa66630b1ef18300ac50ae5be5046} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:52: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] DELETE FROM "hg_admin_member" WHERE "id" IN (9852)
+2026-12-10T04:53:17.783+08:00 [DEBU] {d89bae6630b1ef18310ac50a9275b67d} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:53: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] DELETE FROM "hg_admin_dept" WHERE "id" IN (9850)
+2026-12-10T04:53:17.784+08:00 [DEBU] {b0d7b36630b1ef18320ac50ab6be35ce} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:54: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] DELETE FROM "hg_admin_role" WHERE "id" IN (9851)
+2026-12-10T04:53:17.784+08:00 [DEBU] {983ab96630b1ef18330ac50a7a69eb39} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:55: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] DELETE FROM "hg_sys_tenant" WHERE "id" IN (985)
+2026-12-10T04:53:17.786+08:00 [DEBU] {c0b0c06630b1ef18340ac50a77988a67} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:76: [  2 ms] [default] [hotgo_ci_verify] [rows:1  ] INSERT INTO "hg_sys_tenant"("id","name","code","status","created_at","updated_at") VALUES(985,'P11超管条件租户','p11sup_tenant',1,'2026-12-10 04:53:17','2026-12-10 04:53:17') ON CONFLICT (id) DO UPDATE SET "id"=EXCLUDED."id","name"=EXCLUDED."name","code"=EXCLUDED."code","status"=EXCLUDED."status","updated_at"=EXCLUDED."updated_at"
+2026-12-10T04:53:17.788+08:00 [DEBU] {a013e26630b1ef18350ac50a5ddb0f15} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:82: [  2 ms] [default] [hotgo_ci_verify] [rows:1  ] INSERT INTO "hg_admin_dept"("id","pid","name","type","level","tree","status","created_at","updated_at","tenant_id") VALUES(9850,100,'P11租户部门','tenant',2,'tr_100',1,'2026-12-10 04:53:17','2026-12-10 04:53:17',985) ON CONFLICT (id) DO UPDATE SET "id"=EXCLUDED."id","pid"=EXCLUDED."pid","name"=EXCLUDED."name","type"=EXCLUDED."type","level"=EXCLUDED."level","tree"=EXCLUDED."tree","status"=EXCLUDED."status","updated_at"=EXCLUDED."updated_at","tenant_id"=EXCLUDED."tenant_id"
+2026-12-10T04:53:17.790+08:00 [DEBU] {b086ff6630b1ef18360ac50a9bfa751a} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:89: [  2 ms] [default] [hotgo_ci_verify] [rows:1  ] INSERT INTO "hg_admin_role"("id","name","key","data_scope","level","tree","status","created_at","updated_at","tenant_id") VALUES(9851,'P11他租户super','super',1,1,'tr_9851',1,'2026-12-10 04:53:17','2026-12-10 04:53:17',985) ON CONFLICT (id) DO UPDATE SET "id"=EXCLUDED."id","name"=EXCLUDED."name","key"=EXCLUDED."key","data_scope"=EXCLUDED."data_scope","level"=EXCLUDED."level","tree"=EXCLUDED."tree","status"=EXCLUDED."status","updated_at"=EXCLUDED."updated_at","tenant_id"=EXCLUDED."tenant_id"
+2026-12-10T04:53:17.792+08:00 [DEBU] {2002196730b1ef18370ac50ade535c47} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:97: [  2 ms] [default] [hotgo_ci_verify] [rows:1  ] INSERT INTO "hg_admin_member"("id","dept_id","role_id","real_name","username","password_hash","salt","pid","level","tree","status","created_at","updated_at","tenant_id") VALUES(9852,9850,9851,'他租户super','p11sup_fake_super','x','x',1,2,'tr_1',1,'2026-12-10 04:53:17','2026-12-10 04:53:17',985) ON CONFLICT (id) DO UPDATE SET "id"=EXCLUDED."id","dept_id"=EXCLUDED."dept_id","role_id"=EXCLUDED."role_id","real_name"=EXCLUDED."real_name","username"=EXCLUDED."username","password_hash"=EXCLUDED."password_hash","salt"=EXCLUDED."salt","pid"=EXCLUDED."pid","level"=EXCLUDED."level","tree"=EXCLUDED."tree","status"=EXCLUDED."status","updated_at"=EXCLUDED."updated_at","tenant_id"=EXCLUDED."tenant_id"
+2026-12-10T04:53:17.793+08:00 [DEBU] {500a406730b1ef18380ac50ab4088760} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1251: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id" FROM "hg_admin_role" WHERE ("key"='super') AND ("tenant_id"=0) LIMIT 1
+2026-12-10T04:53:17.793+08:00 [DEBU] {70a5486730b1ef18390ac50a07af2109} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1274: [  0 ms] [default] [hotgo_ci_verify] [rows:2  ] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) WHERE (("m"."role_id"='1') AND ("m"."tenant_id"=0) AND ("d"."type"='company')) AND "m"."deleted_at" IS NULL
+2026-12-10T04:53:17.794+08:00 [DEBU] {58ea526730b1ef183a0ac50a94634e11} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1230: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) LEFT JOIN "hg_admin_role" r ON (m.role_id=r.id) WHERE (("m"."id"=1) AND ("m"."tenant_id"=0) AND ("m"."status"=1) AND ("d"."type"='company') AND ("r"."key"='super') AND ("r"."tenant_id"=0) AND (m.deleted_at IS NULL)) AND "m"."deleted_at" IS NULL LIMIT 1
+    tenant_resolve_test.go:45:   [PASS] S01 平台 admin(1) 被识别为超管                               
+    tenant_resolve_test.go:45:   [PASS] S02 他租户 super 成员不被识别为超管                              
+2026-12-10T04:53:17.795+08:00 [DEBU] {008d5d6730b1ef183b0ac50aa2e7ad37} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1251: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id" FROM "hg_admin_role" WHERE ("key"='super') AND ("tenant_id"=0) LIMIT 1
+2026-12-10T04:53:17.795+08:00 [DEBU] {e866646730b1ef183c0ac50a754f7e2c} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1274: [  0 ms] [default] [hotgo_ci_verify] [rows:2  ] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) WHERE (("m"."role_id"='1') AND ("m"."tenant_id"=0) AND ("d"."type"='company')) AND "m"."deleted_at" IS NULL
+    tenant_resolve_test.go:45:   [PASS] S03 重新加载后他租户成员仍非超管                                   
+2026-12-10T04:53:17.797+08:00 [DEBU] {08026d6730b1ef183d0ac50a434145d8} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:126: [  2 ms] [default] [hotgo_ci_verify] [rows:1  ] INSERT INTO "hg_admin_dept"("id","pid","name","type","level","tree","status","created_at","updated_at","tenant_id") VALUES(9855,0,'P11平台超管夹具部门','company',1,'tr_9855',1,'2026-12-10 04:53:17','2026-12-10 04:53:17',0) ON CONFLICT (id) DO UPDATE SET "id"=EXCLUDED."id","pid"=EXCLUDED."pid","name"=EXCLUDED."name","type"=EXCLUDED."type","level"=EXCLUDED."level","tree"=EXCLUDED."tree","status"=EXCLUDED."status","updated_at"=EXCLUDED."updated_at","tenant_id"=EXCLUDED."tenant_id"
+2026-12-10T04:53:17.798+08:00 [DEBU] {30e88b6730b1ef183e0ac50a3e54dfe5} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:43: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id" FROM "hg_admin_role" WHERE ("key"='super') AND ("tenant_id"=0) LIMIT 1
+2026-12-10T04:53:17.800+08:00 [DEBU] {60b0936730b1ef183f0ac50a21a6f0a3} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:134: [  2 ms] [default] [hotgo_ci_verify] [rows:1  ] INSERT INTO "hg_admin_member"("id","dept_id","role_id","real_name","username","password_hash","salt","pid","level","tree","status","created_at","updated_at","tenant_id") VALUES(9853,9855,1,'平台超管夹具','p11sup_plat_super','x','x',0,1,'tr_1',1,'2026-12-10 04:53:17','2026-12-10 04:53:17',0) ON CONFLICT (id) DO UPDATE SET "id"=EXCLUDED."id","dept_id"=EXCLUDED."dept_id","role_id"=EXCLUDED."role_id","real_name"=EXCLUDED."real_name","username"=EXCLUDED."username","password_hash"=EXCLUDED."password_hash","salt"=EXCLUDED."salt","pid"=EXCLUDED."pid","level"=EXCLUDED."level","tree"=EXCLUDED."tree","status"=EXCLUDED."status","updated_at"=EXCLUDED."updated_at","tenant_id"=EXCLUDED."tenant_id"
+2026-12-10T04:53:17.800+08:00 [DEBU] {10aab26730b1ef18400ac50aa272ebe1} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1251: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id" FROM "hg_admin_role" WHERE ("key"='super') AND ("tenant_id"=0) LIMIT 1
+2026-12-10T04:53:17.801+08:00 [DEBU] {e087b96730b1ef18410ac50ab9b26716} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1274: [  1 ms] [default] [hotgo_ci_verify] [rows:2  ] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) WHERE (("m"."role_id"='1') AND ("m"."tenant_id"=0) AND ("d"."type"='company')) AND "m"."deleted_at" IS NULL
+2026-12-10T04:53:17.802+08:00 [DEBU] {b053c36730b1ef18420ac50abd6da703} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1230: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) LEFT JOIN "hg_admin_role" r ON (m.role_id=r.id) WHERE (("m"."id"=9853) AND ("m"."tenant_id"=0) AND ("m"."status"=1) AND ("d"."type"='company') AND ("r"."key"='super') AND ("r"."tenant_id"=0) AND (m.deleted_at IS NULL)) AND "m"."deleted_at" IS NULL LIMIT 1
+    tenant_resolve_test.go:45:   [PASS] S04a 平台超管夹具初始被识别                                     
+2026-12-10T04:53:17.802+08:00 [DEBU] {38aecc6730b1ef18430ac50a6d929025} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:140: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "type" FROM "hg_admin_dept" WHERE "id"=9855 LIMIT 1
+2026-12-10T04:53:17.804+08:00 [DEBU] {200bd36730b1ef18440ac50ae70fe882} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:141: [  2 ms] [default] [hotgo_ci_verify] [rows:1  ] UPDATE "hg_admin_dept" SET "type"='tenant',"updated_at"='2026-12-10 04:53:17' WHERE "id"=9855
+2026-12-10T04:53:17.805+08:00 [DEBU] {6845f16730b1ef18450ac50ac1e14044} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1230: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) LEFT JOIN "hg_admin_role" r ON (m.role_id=r.id) WHERE (("m"."id"=9853) AND ("m"."tenant_id"=0) AND ("m"."status"=1) AND ("d"."type"='company') AND ("r"."key"='super') AND ("r"."tenant_id"=0) AND (m.deleted_at IS NULL)) AND "m"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.807+08:00 [DEBU] {c870fc6730b1ef18460ac50a0f15f591} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:143: [  2 ms] [default] [hotgo_ci_verify] [rows:1  ] UPDATE "hg_admin_dept" SET "type"='company',"updated_at"='2026-12-10 04:53:17' WHERE "id"=9855
+    tenant_resolve_test.go:45:   [PASS] S04 平台部门类型被改后不再识别为超管                                 fixture dept.type 临时改为 tenant
+2026-12-10T04:53:17.807+08:00 [DEBU] {a09f186830b1ef18470ac50acf66eaa3} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:147: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "status" FROM "hg_admin_member" WHERE ("id"=9853) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.809+08:00 [DEBU] {b09c1f6830b1ef18480ac50a5a2a005d} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:148: [  2 ms] [default] [hotgo_ci_verify] [rows:1  ] UPDATE "hg_admin_member" SET "status"=2,"updated_at"='2026-12-10 04:53:17' WHERE ("id"=9853) AND "deleted_at" IS NULL
+2026-12-10T04:53:17.810+08:00 [DEBU] {f8d03e6830b1ef18490ac50abf06a1d7} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1230: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) LEFT JOIN "hg_admin_role" r ON (m.role_id=r.id) WHERE (("m"."id"=9853) AND ("m"."tenant_id"=0) AND ("m"."status"=1) AND ("d"."type"='company') AND ("r"."key"='super') AND ("r"."tenant_id"=0) AND (m.deleted_at IS NULL)) AND "m"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.811+08:00 [DEBU] {203b486830b1ef184a0ac50a046d7f39} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:150: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] UPDATE "hg_admin_member" SET "status"=1,"updated_at"='2026-12-10 04:53:17' WHERE ("id"=9853) AND "deleted_at" IS NULL
+    tenant_resolve_test.go:45:   [PASS] S05 平台成员停用后不再识别为超管                                   fixture member.status 临时改为停用
+2026-12-10T04:53:17.812+08:00 [DEBU] {a8a0646830b1ef184b0ac50aa73c2c00} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1251: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id" FROM "hg_admin_role" WHERE ("key"='super') AND ("tenant_id"=0) LIMIT 1
+2026-12-10T04:53:17.812+08:00 [DEBU] {b8a36a6830b1ef184c0ac50ac9fb57bc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1274: [  0 ms] [default] [hotgo_ci_verify] [rows:2  ] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) WHERE (("m"."role_id"='1') AND ("m"."tenant_id"=0) AND ("d"."type"='company')) AND "m"."deleted_at" IS NULL
+2026-12-10T04:53:17.813+08:00 [DEBU] {c811746830b1ef184d0ac50a030dae7e} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1230: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) LEFT JOIN "hg_admin_role" r ON (m.role_id=r.id) WHERE (("m"."id"=9853) AND ("m"."tenant_id"=0) AND ("m"."status"=1) AND ("d"."type"='company') AND ("r"."key"='super') AND ("r"."tenant_id"=0) AND (m.deleted_at IS NULL)) AND "m"."deleted_at" IS NULL LIMIT 1
+    tenant_resolve_test.go:45:   [PASS] S06 恢复后平台超管夹具仍为超管                                    
+2026-12-10T04:53:17.814+08:00 [DEBU] {70317f6830b1ef184e0ac50a0393b659} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1230: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) LEFT JOIN "hg_admin_role" r ON (m.role_id=r.id) WHERE (("m"."id"=1) AND ("m"."tenant_id"=0) AND ("m"."status"=1) AND ("d"."type"='company') AND ("r"."key"='super') AND ("r"."tenant_id"=0) AND (m.deleted_at IS NULL)) AND "m"."deleted_at" IS NULL LIMIT 1
+    tenant_resolve_test.go:45:   [PASS] S07 种子 admin(1) 始终为超管（未被夹具影响）                        
+    super_admin_test.go:158: ==== 超管平台条件：PASS=8 FAIL=0 ====
+2026-12-10T04:53:17.815+08:00 [DEBU] {2807886830b1ef184f0ac50a84628517} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:52: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] DELETE FROM "hg_admin_member" WHERE "id" IN (9852)
+2026-12-10T04:53:17.817+08:00 [DEBU] {700c9a6830b1ef18500ac50af219ad09} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:53: [  2 ms] [default] [hotgo_ci_verify] [rows:1  ] DELETE FROM "hg_admin_dept" WHERE "id" IN (9850)
+2026-12-10T04:53:17.818+08:00 [DEBU] {801ab36830b1ef18510ac50a9e720e67} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:54: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] DELETE FROM "hg_admin_role" WHERE "id" IN (9851)
+2026-12-10T04:53:17.820+08:00 [DEBU] {c097cd6830b1ef18520ac50a6da805f4} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/super_admin_test.go:55: [  2 ms] [default] [hotgo_ci_verify] [rows:1  ] DELETE FROM "hg_sys_tenant" WHERE "id" IN (985)
+--- PASS: TestSuperAdminPlatformCondition (0.04s)
+=== RUN   TestTenantFrameworkIsolation
+2026-12-10T04:53:17.826+08:00 [DEBU] {08d2eb6830b1ef18530ac50aeed7bccc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:100: [  6 ms] [default] [hotgo_ci_verify] [rows:2  ] SELECT a.attname AS field, t.typname AS type, a.attnotnull AS null, (CASE WHEN d.contype = 'p' THEN 'pri' WHEN d.contype = 'u' THEN 'uni' ELSE '' END) AS key, ic.column_default AS default_value, b.description AS comment, COALESCE(character_maximum_length, numeric_precision, -1) AS length, numeric_scale AS scale FROM pg_attribute a LEFT JOIN pg_class c ON a.attrelid = c.oid LEFT JOIN pg_constraint d ON d.conrelid = c.oid AND a.attnum = d.conkey[1] LEFT JOIN pg_description b ON a.attrelid = b.objoid AND a.attnum = b.objsubid LEFT JOIN pg_type t ON a.atttypid = t.oid LEFT JOIN information_schema.columns ic ON ic.column_name = a.attname AND ic.table_name = c.relname WHERE c.oid = 'hg_admin_role_menu'::regclass AND a.attisdropped IS FALSE AND a.attnum > 0 ORDER BY a.attnum
+2026-12-10T04:53:17.826+08:00 [DEBU] {b0413d6930b1ef18540ac50a281ec4e5} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:100: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] DELETE FROM "hg_admin_role_menu" WHERE role_id IN (SELECT id FROM hg_admin_role WHERE tenant_id IN (SELECT id FROM hg_sys_tenant WHERE code LIKE 'zzfw%'))
+2026-12-10T04:53:17.827+08:00 [DEBU] {a83c456930b1ef18550ac50a33cf646a} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:101: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] DELETE FROM "hg_admin_member" WHERE "username" LIKE 'zzfw_%'
+2026-12-10T04:53:17.834+08:00 [DEBU] {789d4b6930b1ef18560ac50a2031ed88} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:102: [  7 ms] [default] [hotgo_ci_verify] [rows:20 ] SELECT a.attname AS field, t.typname AS type, a.attnotnull AS null, (CASE WHEN d.contype = 'p' THEN 'pri' WHEN d.contype = 'u' THEN 'uni' ELSE '' END) AS key, ic.column_default AS default_value, b.description AS comment, COALESCE(character_maximum_length, numeric_precision, -1) AS length, numeric_scale AS scale FROM pg_attribute a LEFT JOIN pg_class c ON a.attrelid = c.oid LEFT JOIN pg_constraint d ON d.conrelid = c.oid AND a.attnum = d.conkey[1] LEFT JOIN pg_description b ON a.attrelid = b.objoid AND a.attnum = b.objsubid LEFT JOIN pg_type t ON a.atttypid = t.oid LEFT JOIN information_schema.columns ic ON ic.column_name = a.attname AND ic.table_name = c.relname WHERE c.oid = 'hg_admin_account'::regclass AND a.attisdropped IS FALSE AND a.attnum > 0 ORDER BY a.attnum
+2026-12-10T04:53:17.834+08:00 [DEBU] {e045b86930b1ef18570ac50a26a755b4} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:102: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] DELETE FROM "hg_admin_account" WHERE "username" LIKE 'zzfw_%'
+2026-12-10T04:53:17.835+08:00 [DEBU] {58eac36930b1ef18580ac50a1a7c7b77} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:104: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] DELETE FROM "hg_admin_role" WHERE tenant_id IN (SELECT id FROM hg_sys_tenant WHERE code LIKE 'zzfw%')
+2026-12-10T04:53:17.835+08:00 [DEBU] {98ebc86930b1ef18590ac50a5243f968} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:106: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] DELETE FROM "hg_admin_dept" WHERE tenant_id IN (SELECT id FROM hg_sys_tenant WHERE code LIKE 'zzfw%')
+2026-12-10T04:53:17.835+08:00 [DEBU] {b0cfcc6930b1ef185a0ac50a02f25f84} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:107: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] DELETE FROM "hg_sys_tenant" WHERE "code" LIKE 'zzfw%'
+2026-12-10T04:53:17.842+08:00 [DEBU] {c8add16930b1ef185b0ac50a741a4f58} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:108: [  6 ms] [default] [hotgo_ci_verify] [rows:15 ] SELECT a.attname AS field, t.typname AS type, a.attnotnull AS null, (CASE WHEN d.contype = 'p' THEN 'pri' WHEN d.contype = 'u' THEN 'uni' ELSE '' END) AS key, ic.column_default AS default_value, b.description AS comment, COALESCE(character_maximum_length, numeric_precision, -1) AS length, numeric_scale AS scale FROM pg_attribute a LEFT JOIN pg_class c ON a.attrelid = c.oid LEFT JOIN pg_constraint d ON d.conrelid = c.oid AND a.attnum = d.conkey[1] LEFT JOIN pg_description b ON a.attrelid = b.objoid AND a.attnum = b.objsubid LEFT JOIN pg_type t ON a.atttypid = t.oid LEFT JOIN information_schema.columns ic ON ic.column_name = a.attname AND ic.table_name = c.relname WHERE c.oid = 'hg_admin_notice'::regclass AND a.attisdropped IS FALSE AND a.attnum > 0 ORDER BY a.attnum
+2026-12-10T04:53:17.842+08:00 [DEBU] {10d9306a30b1ef185c0ac50a40cfc449} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:108: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] DELETE FROM "hg_admin_notice" WHERE "title" LIKE 'zzfw%'
+2026-12-10T04:53:17.843+08:00 [DEBU] {588b3b6a30b1ef185d0ac50ae9b0e576} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:567: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","dept_id","role_id","real_name","username","password_hash","salt","password_reset_token","integral","balance","avatar","sex","qq","email","mobile","birthday","city_id","address","pid","level","tree","invite_code","cash","last_active_at","remark","status","created_at","updated_at","tenant_id","account_id","deleted_at","session_version" FROM "hg_admin_member" WHERE ("id"=1) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.843+08:00 [DEBU] {48b1436a30b1ef185e0ac50a0d068c99} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:518: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","key","tenant_id","status" FROM "hg_admin_role" WHERE "id"=1 LIMIT 1
+2026-12-10T04:53:17.844+08:00 [DEBU] {480a4a6a30b1ef185f0ac50a663639cd} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:540: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","type","tenant_id","status" FROM "hg_admin_dept" WHERE "id"=100 LIMIT 1
+2026-12-10T04:53:17.844+08:00 [DEBU] {9057506a30b1ef18600ac50a20c8853a} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1251: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id" FROM "hg_admin_role" WHERE ("key"='super') AND ("tenant_id"=0) LIMIT 1
+2026-12-10T04:53:17.845+08:00 [DEBU] {d0d5556a30b1ef18610ac50a9264d59e} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1274: [  1 ms] [default] [hotgo_ci_verify] [rows:2  ] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) WHERE (("m"."role_id"='1') AND ("m"."tenant_id"=0) AND ("d"."type"='company')) AND "m"."deleted_at" IS NULL
+2026-12-10T04:53:17.845+08:00 [DEBU] {68da5e6a30b1ef18620ac50a5be58ac9} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1230: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) LEFT JOIN "hg_admin_role" r ON (m.role_id=r.id) WHERE (("m"."id"=1) AND ("m"."tenant_id"=0) AND ("m"."status"=1) AND ("d"."type"='company') AND ("r"."key"='super') AND ("r"."tenant_id"=0) AND (m.deleted_at IS NULL)) AND "m"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.846+08:00 [DEBU] {d8c1666a30b1ef18630ac50a6158caad} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao.go:262: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT 1 FROM "hg_sys_tenant" WHERE (("code"='zzfw_ax') AND ("id" != 0)) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.846+08:00 [DEBU] {98786d6a30b1ef18640ac50acb31ebd4} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/sys/tenant.go:183: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT COUNT(1) FROM "hg_sys_tenant" WHERE ("code"='zzfw_ax') AND ("deleted_at" IS NOT NULL)
+2026-12-10T04:53:17.846+08:00 [DEBU] {5835736a30b1ef18650ac50a10fd989c} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT 1 FROM "hg_admin_member" WHERE ("username"='zzfw_ax') AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.847+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/sys/tenant.go:391: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:3] BEGIN (IosolationLevel: Default, ReadOnly: false)
+2026-12-10T04:53:17.847+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant.go:105: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] INSERT INTO "hg_sys_tenant"("name","code","status","created_at","updated_at","provisioning_status") VALUES('框架隔离A','zzfw_ax',1,'2026-12-10 04:53:17','2026-12-10 04:53:17','active')  RETURNING "id"
+2026-12-10T04:53:17.848+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] SELECT "id" FROM "hg_admin_dept" WHERE ("tenant_id"=0) AND ("type"='company') AND ("pid"=0) ORDER BY "id" ASC LIMIT 1
+2026-12-10T04:53:17.848+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao_tree.go:75: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] SELECT "id","pid","level","tree" FROM "hg_admin_dept" WHERE "id"=100 LIMIT 1
+2026-12-10T04:53:17.848+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant.go:105: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] INSERT INTO "hg_admin_dept"("pid","name","type","level","tree","status","created_at","updated_at","tenant_id") VALUES(100,'框架隔离A','tenant',2,'tr_100 ',1,'2026-12-10 04:53:17','2026-12-10 04:53:17',25)  RETURNING "id"
+2026-12-10T04:53:17.849+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant.go:105: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] INSERT INTO "hg_admin_role"("name","key","data_scope","level","status","created_at","updated_at","tenant_id") VALUES('租户管理员','tenant',7,1,1,'2026-12-10 04:53:17','2026-12-10 04:53:17',25)  RETURNING "id"
+2026-12-10T04:53:17.849+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:481: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:3] SELECT 1 FROM "hg_admin_account" WHERE ("username"='zzfw_ax') AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.850+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1230: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) LEFT JOIN "hg_admin_role" r ON (m.role_id=r.id) WHERE (("m"."id"=1) AND ("m"."tenant_id"=0) AND ("m"."status"=1) AND ("d"."type"='company') AND ("r"."key"='super') AND ("r"."tenant_id"=0) AND (m.deleted_at IS NULL)) AND "m"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.850+08:00 [INFO] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/contexts/scope.go:198: 平台跨租户读取审计：memberId=1 table=select
+2026-12-10T04:53:17.850+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:11 ] [txid:3] SELECT "id" FROM "hg_admin_role"
+2026-12-10T04:53:17.851+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1230: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) LEFT JOIN "hg_admin_role" r ON (m.role_id=r.id) WHERE (("m"."id"=1) AND ("m"."tenant_id"=0) AND ("m"."status"=1) AND ("d"."type"='company') AND ("r"."key"='super') AND ("r"."tenant_id"=0) AND (m.deleted_at IS NULL)) AND "m"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.851+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:13 ] [txid:3] SELECT "id" FROM "hg_admin_dept"
+2026-12-10T04:53:17.857+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/tenantconf/tenantconf.go:126: [  6 ms] [default] [hotgo_ci_verify] [rows:14 ] [txid:3] SELECT a.attname AS field, t.typname AS type, a.attnotnull AS null, (CASE WHEN d.contype = 'p' THEN 'pri' WHEN d.contype = 'u' THEN 'uni' ELSE '' END) AS key, ic.column_default AS default_value, b.description AS comment, COALESCE(character_maximum_length, numeric_precision, -1) AS length, numeric_scale AS scale FROM pg_attribute a LEFT JOIN pg_class c ON a.attrelid = c.oid LEFT JOIN pg_constraint d ON d.conrelid = c.oid AND a.attnum = d.conkey[1] LEFT JOIN pg_description b ON a.attrelid = b.objoid AND a.attnum = b.objsubid LEFT JOIN pg_type t ON a.atttypid = t.oid LEFT JOIN information_schema.columns ic ON ic.column_name = a.attname AND ic.table_name = c.relname WHERE c.oid = 'hg_sys_config'::regclass AND a.attisdropped IS FALSE AND a.attnum > 0 ORDER BY a.attnum
+2026-12-10T04:53:17.857+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:10 ] [txid:3] SELECT "id","key","group","value","type","tenant_id" FROM "hg_sys_config" WHERE ("group"='login') AND ("tenant_id"=0)
+2026-12-10T04:53:17.858+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] SELECT "id","dept_id","role_id","real_name","username","password_hash","salt","password_reset_token","integral","balance","avatar","sex","qq","email","mobile","birthday","city_id","address","pid","level","tree","invite_code","cash","last_active_at","remark","status","created_at","updated_at","tenant_id","account_id","deleted_at","session_version" FROM "hg_admin_member" WHERE ("id"=1) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.858+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] SELECT "tenant_id" FROM "hg_admin_dept" WHERE "id"=127 LIMIT 1
+2026-12-10T04:53:17.859+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:780: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:3] SAVEPOINT "transaction0"
+2026-12-10T04:53:17.859+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant.go:105: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] INSERT INTO "hg_admin_member"("dept_id","role_id","real_name","username","password_hash","salt","avatar","pid","level","tree","invite_code","status","created_at","updated_at","tenant_id") VALUES(127,224,'框架隔离A','zzfw_ax','d39c379788b1ee189e0d1dc88681e4d8','VRML95','/upload/logo/firego-logo.png',1,2,'tr_1 ','Q5lVX1lseOGm',1,'2026-12-10 04:53:17','2026-12-10 04:53:17',25)  RETURNING "id"
+2026-12-10T04:53:17.860+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao_tenant.go:37: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] SELECT u.tenant_id,d.id,d.type,d.tree FROM "hg_admin_member" u LEFT JOIN "hg_admin_dept" d ON (u.dept_id=d.id) WHERE ("u"."id"=37) AND "u"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.863+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/tenant_config.go:64: [  3 ms] [default] [hotgo_ci_verify] [rows:3  ] [txid:3] SELECT a.attname AS field, t.typname AS type, a.attnotnull AS null, (CASE WHEN d.contype = 'p' THEN 'pri' WHEN d.contype = 'u' THEN 'uni' ELSE '' END) AS key, ic.column_default AS default_value, b.description AS comment, COALESCE(character_maximum_length, numeric_precision, -1) AS length, numeric_scale AS scale FROM pg_attribute a LEFT JOIN pg_class c ON a.attrelid = c.oid LEFT JOIN pg_constraint d ON d.conrelid = c.oid AND a.attnum = d.conkey[1] LEFT JOIN pg_description b ON a.attrelid = b.objoid AND a.attnum = b.objsubid LEFT JOIN pg_type t ON a.atttypid = t.oid LEFT JOIN information_schema.columns ic ON ic.column_name = a.attname AND ic.table_name = c.relname WHERE c.oid = 'hg_admin_member_post'::regclass AND a.attisdropped IS FALSE AND a.attnum > 0 ORDER BY a.attnum
+2026-12-10T04:53:17.864+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/handler/filter_auth.go:67: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] SELECT "id","name","key","data_scope","custom_dept","pid","level","tree","remark","sort","status","created_at","updated_at","tenant_id" FROM "hg_admin_role" WHERE "id"=1 LIMIT 1
+2026-12-10T04:53:17.864+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_guard.go:99: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:3] DELETE FROM "hg_admin_member_post" WHERE ("tenant_id"=0) AND ("member_id"=37)
+2026-12-10T04:53:17.865+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:797: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] SELECT "id","dept_id","role_id","real_name","username","password_hash","salt","password_reset_token","integral","balance","avatar","sex","qq","email","mobile","birthday","city_id","address","pid","level","tree","invite_code","cash","last_active_at","remark","status","created_at","updated_at","tenant_id","account_id","deleted_at","session_version" FROM "hg_admin_member" WHERE ("id"=37) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.865+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/accountsync/accountsync.go:68: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:3] SELECT "id","username","mobile","salt","password_hash","password_reset_token","real_name","avatar","sex","qq","email","birthday","city_id","address","status","auth_version","remark","created_at","updated_at","deleted_at" FROM "hg_admin_account" WHERE ("id"=37) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.865+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/accountsync/accountsync.go:76: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:3] SELECT "id","username","mobile","salt","password_hash","password_reset_token","real_name","avatar","sex","qq","email","birthday","city_id","address","status","auth_version","remark","created_at","updated_at","deleted_at" FROM "hg_admin_account" WHERE ("username"='zzfw_ax') AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.866+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/accountsync/accountsync.go:105: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] INSERT INTO "hg_admin_account"("id","username","mobile","salt","password_hash","password_reset_token","real_name","avatar","sex","qq","email","birthday","city_id","address","status","auth_version","remark","created_at","updated_at") VALUES(37,'zzfw_ax','','VRML95','d39c379788b1ee189e0d1dc88681e4d8','','框架隔离A','/upload/logo/firego-logo.png',1,'','',null,0,'',1,0,'P1 双写自动生成','2026-12-10 04:53:17','2026-12-10 04:53:17')  RETURNING "id"
+2026-12-10T04:53:17.866+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/accountsync/accountsync.go:129: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] UPDATE "hg_admin_member" SET "updated_at"='2026-12-10 04:53:17',"account_id"=37 WHERE ("id"=37) AND "deleted_at" IS NULL
+2026-12-10T04:53:17.866+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:780: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:3] RELEASE SAVEPOINT "transaction0"
+2026-12-10T04:53:17.867+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:3] SELECT "id" FROM "hg_admin_member" WHERE ("username"='zzfw_ax') AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.868+08:00 [DEBU] {589a776a30b1ef18660ac50af7439f49} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/sys/tenant.go:391: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:3] COMMIT
+2026-12-10T04:53:17.869+08:00 [DEBU] {4845cc6b30b1ef18670ac50a67239d8c} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1230: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) LEFT JOIN "hg_admin_role" r ON (m.role_id=r.id) WHERE (("m"."id"=1) AND ("m"."tenant_id"=0) AND ("m"."status"=1) AND ("d"."type"='company') AND ("r"."key"='super') AND ("r"."tenant_id"=0) AND (m.deleted_at IS NULL)) AND "m"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.869+08:00 [DEBU] {70bbd36b30b1ef18680ac50acf7d9b87} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao.go:262: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT 1 FROM "hg_sys_tenant" WHERE (("code"='zzfw_bx') AND ("id" != 0)) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.870+08:00 [DEBU] {1888d76b30b1ef18690ac50a4281fc15} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/sys/tenant.go:183: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT COUNT(1) FROM "hg_sys_tenant" WHERE ("code"='zzfw_bx') AND ("deleted_at" IS NOT NULL)
+2026-12-10T04:53:17.870+08:00 [DEBU] {a07ddc6b30b1ef186a0ac50aa60164c6} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT 1 FROM "hg_admin_member" WHERE ("username"='zzfw_bx') AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.870+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/sys/tenant.go:391: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:4] BEGIN (IosolationLevel: Default, ReadOnly: false)
+2026-12-10T04:53:17.871+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant.go:105: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] INSERT INTO "hg_sys_tenant"("name","code","status","created_at","updated_at","provisioning_status") VALUES('框架隔离B','zzfw_bx',1,'2026-12-10 04:53:17','2026-12-10 04:53:17','active')  RETURNING "id"
+2026-12-10T04:53:17.871+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] SELECT "id" FROM "hg_admin_dept" WHERE ("tenant_id"=0) AND ("type"='company') AND ("pid"=0) ORDER BY "id" ASC LIMIT 1
+2026-12-10T04:53:17.871+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao_tree.go:75: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] SELECT "id","pid","level","tree" FROM "hg_admin_dept" WHERE "id"=100 LIMIT 1
+2026-12-10T04:53:17.872+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant.go:105: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] INSERT INTO "hg_admin_dept"("pid","name","type","level","tree","status","created_at","updated_at","tenant_id") VALUES(100,'框架隔离B','tenant',2,'tr_100 ',1,'2026-12-10 04:53:17','2026-12-10 04:53:17',26)  RETURNING "id"
+2026-12-10T04:53:17.872+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant.go:105: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] INSERT INTO "hg_admin_role"("name","key","data_scope","level","status","created_at","updated_at","tenant_id") VALUES('租户管理员','tenant',7,1,1,'2026-12-10 04:53:17','2026-12-10 04:53:17',26)  RETURNING "id"
+2026-12-10T04:53:17.872+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:481: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:4] SELECT 1 FROM "hg_admin_account" WHERE ("username"='zzfw_bx') AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.873+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1230: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) LEFT JOIN "hg_admin_role" r ON (m.role_id=r.id) WHERE (("m"."id"=1) AND ("m"."tenant_id"=0) AND ("m"."status"=1) AND ("d"."type"='company') AND ("r"."key"='super') AND ("r"."tenant_id"=0) AND (m.deleted_at IS NULL)) AND "m"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.873+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:12 ] [txid:4] SELECT "id" FROM "hg_admin_role"
+2026-12-10T04:53:17.873+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:1230: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] SELECT m.id FROM "hg_admin_member" m LEFT JOIN "hg_admin_dept" d ON (m.dept_id=d.id) LEFT JOIN "hg_admin_role" r ON (m.role_id=r.id) WHERE (("m"."id"=1) AND ("m"."tenant_id"=0) AND ("m"."status"=1) AND ("d"."type"='company') AND ("r"."key"='super') AND ("r"."tenant_id"=0) AND (m.deleted_at IS NULL)) AND "m"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.874+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  1 ms] [default] [hotgo_ci_verify] [rows:14 ] [txid:4] SELECT "id" FROM "hg_admin_dept"
+2026-12-10T04:53:17.874+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:10 ] [txid:4] SELECT "id","key","group","value","type","tenant_id" FROM "hg_sys_config" WHERE ("group"='login') AND ("tenant_id"=0)
+2026-12-10T04:53:17.874+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] SELECT "id","dept_id","role_id","real_name","username","password_hash","salt","password_reset_token","integral","balance","avatar","sex","qq","email","mobile","birthday","city_id","address","pid","level","tree","invite_code","cash","last_active_at","remark","status","created_at","updated_at","tenant_id","account_id","deleted_at","session_version" FROM "hg_admin_member" WHERE ("id"=1) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.875+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] SELECT "tenant_id" FROM "hg_admin_dept" WHERE "id"=128 LIMIT 1
+2026-12-10T04:53:17.875+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:780: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:4] SAVEPOINT "transaction0"
+2026-12-10T04:53:17.875+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant.go:105: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] INSERT INTO "hg_admin_member"("dept_id","role_id","real_name","username","password_hash","salt","avatar","pid","level","tree","invite_code","status","created_at","updated_at","tenant_id") VALUES(128,225,'框架隔离B','zzfw_bx','0070d335422515c015d7256f7cd71c79','Dn7vv7','/upload/logo/firego-logo.png',1,2,'tr_1 ','kpMiER3AXN0P',1,'2026-12-10 04:53:17','2026-12-10 04:53:17',26)  RETURNING "id"
+2026-12-10T04:53:17.876+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao_tenant.go:37: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] SELECT u.tenant_id,d.id,d.type,d.tree FROM "hg_admin_member" u LEFT JOIN "hg_admin_dept" d ON (u.dept_id=d.id) WHERE ("u"."id"=38) AND "u"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.876+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/handler/filter_auth.go:67: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] SELECT "id","name","key","data_scope","custom_dept","pid","level","tree","remark","sort","status","created_at","updated_at","tenant_id" FROM "hg_admin_role" WHERE "id"=1 LIMIT 1
+2026-12-10T04:53:17.876+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_guard.go:99: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:4] DELETE FROM "hg_admin_member_post" WHERE ("tenant_id"=0) AND ("member_id"=38)
+2026-12-10T04:53:17.877+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:797: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] SELECT "id","dept_id","role_id","real_name","username","password_hash","salt","password_reset_token","integral","balance","avatar","sex","qq","email","mobile","birthday","city_id","address","pid","level","tree","invite_code","cash","last_active_at","remark","status","created_at","updated_at","tenant_id","account_id","deleted_at","session_version" FROM "hg_admin_member" WHERE ("id"=38) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.877+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/accountsync/accountsync.go:68: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:4] SELECT "id","username","mobile","salt","password_hash","password_reset_token","real_name","avatar","sex","qq","email","birthday","city_id","address","status","auth_version","remark","created_at","updated_at","deleted_at" FROM "hg_admin_account" WHERE ("id"=38) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.877+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/accountsync/accountsync.go:76: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:4] SELECT "id","username","mobile","salt","password_hash","password_reset_token","real_name","avatar","sex","qq","email","birthday","city_id","address","status","auth_version","remark","created_at","updated_at","deleted_at" FROM "hg_admin_account" WHERE ("username"='zzfw_bx') AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.878+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/accountsync/accountsync.go:105: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] INSERT INTO "hg_admin_account"("id","username","mobile","salt","password_hash","password_reset_token","real_name","avatar","sex","qq","email","birthday","city_id","address","status","auth_version","remark","created_at","updated_at") VALUES(38,'zzfw_bx','','Dn7vv7','0070d335422515c015d7256f7cd71c79','','框架隔离B','/upload/logo/firego-logo.png',1,'','',null,0,'',1,0,'P1 双写自动生成','2026-12-10 04:53:17','2026-12-10 04:53:17')  RETURNING "id"
+2026-12-10T04:53:17.878+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/accountsync/accountsync.go:129: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] UPDATE "hg_admin_member" SET "updated_at"='2026-12-10 04:53:17',"account_id"=38 WHERE ("id"=38) AND "deleted_at" IS NULL
+2026-12-10T04:53:17.878+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:780: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:4] RELEASE SAVEPOINT "transaction0"
+2026-12-10T04:53:17.878+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:4] SELECT "id" FROM "hg_admin_member" WHERE ("username"='zzfw_bx') AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.880+08:00 [DEBU] {d820e36b30b1ef186b0ac50a0c61decb} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/sys/tenant.go:391: [  2 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:4] COMMIT
+2026-12-10T04:53:17.880+08:00 [DEBU] {9800756c30b1ef186c0ac50a4395bbf4} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:75: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id" FROM "hg_admin_member" WHERE ("username"='zzfw_ax') AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.880+08:00 [DEBU] {b061796c30b1ef186d0ac50a0a56e490} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:77: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id" FROM "hg_admin_member" WHERE ("username"='zzfw_bx') AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.881+08:00 [DEBU] {18867e6c30b1ef186e0ac50a86e65a60} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:567: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","dept_id","role_id","real_name","username","password_hash","salt","password_reset_token","integral","balance","avatar","sex","qq","email","mobile","birthday","city_id","address","pid","level","tree","invite_code","cash","last_active_at","remark","status","created_at","updated_at","tenant_id","account_id","deleted_at","session_version" FROM "hg_admin_member" WHERE ("id"=37) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.881+08:00 [DEBU] {f03e846c30b1ef186f0ac50a90e9d0c6} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:518: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","key","tenant_id","status" FROM "hg_admin_role" WHERE "id"=224 LIMIT 1
+2026-12-10T04:53:17.881+08:00 [DEBU] {603e886c30b1ef18700ac50a23de95c9} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:540: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","type","tenant_id","status" FROM "hg_admin_dept" WHERE "id"=127 LIMIT 1
+2026-12-10T04:53:17.881+08:00 [DEBU] {78228c6c30b1ef18710ac50a8e4e2e57} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/tenantconf/tenant_usable.go:86: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","name","code","status","expire_at","package_id","domain","config","remark","created_at","updated_at","deleted_at","provisioning_status" FROM "hg_sys_tenant" WHERE ("id"=25) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.882+08:00 [DEBU] {009b906c30b1ef18720ac50ad09f42d9} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:567: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","dept_id","role_id","real_name","username","password_hash","salt","password_reset_token","integral","balance","avatar","sex","qq","email","mobile","birthday","city_id","address","pid","level","tree","invite_code","cash","last_active_at","remark","status","created_at","updated_at","tenant_id","account_id","deleted_at","session_version" FROM "hg_admin_member" WHERE ("id"=38) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.882+08:00 [DEBU] {1879956c30b1ef18730ac50a38733abe} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:518: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","key","tenant_id","status" FROM "hg_admin_role" WHERE "id"=225 LIMIT 1
+2026-12-10T04:53:17.882+08:00 [DEBU] {50ab996c30b1ef18740ac50afafcccb4} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:540: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","type","tenant_id","status" FROM "hg_admin_dept" WHERE "id"=128 LIMIT 1
+2026-12-10T04:53:17.883+08:00 [DEBU] {d0d19d6c30b1ef18750ac50a5559ec2b} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/tenantconf/tenant_usable.go:86: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","name","code","status","expire_at","package_id","domain","config","remark","created_at","updated_at","deleted_at","provisioning_status" FROM "hg_sys_tenant" WHERE ("id"=26) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.883+08:00 [DEBU] {387fa16c30b1ef18760ac50adfa49655} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:481: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT 1 FROM "hg_admin_account" WHERE ("username"='zzfw_a_m1') AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.883+08:00 [DEBU] {608aa56c30b1ef18770ac50a37c705f7} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:61: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT COUNT("id") FROM "hg_admin_role" WHERE ("tenant_id"=25) AND ("id"=224)
+2026-12-10T04:53:17.883+08:00 [DEBU] {90e7a96c30b1ef18780ac50a8631eb37} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:61: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id" FROM "hg_admin_dept" WHERE ("tenant_id"=25) AND ((id = 127 OR tree LIKE '%tr_127 %'))
+2026-12-10T04:53:17.884+08:00 [DEBU] {68acad6c30b1ef18790ac50abfc7082f} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:61: [  1 ms] [default] [hotgo_ci_verify] [rows:10 ] SELECT "id","key","group","value","type","tenant_id" FROM "hg_sys_config" WHERE ("group"='login') AND ("tenant_id" IN (0,25)) ORDER BY "tenant_id" ASC
+2026-12-10T04:53:17.884+08:00 [DEBU] {80e9b76c30b1ef187a0ac50aed82f945} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:61: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","dept_id","role_id","real_name","username","password_hash","salt","password_reset_token","integral","balance","avatar","sex","qq","email","mobile","birthday","city_id","address","pid","level","tree","invite_code","cash","last_active_at","remark","status","created_at","updated_at","tenant_id","account_id","deleted_at","session_version" FROM "hg_admin_member" WHERE (("tenant_id"=25) AND ("id"=37)) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.885+08:00 [DEBU] {487bbd6c30b1ef187b0ac50a6843c8fe} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:61: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "tenant_id" FROM "hg_admin_dept" WHERE ("tenant_id"=25) AND ("id"=127) LIMIT 1
+2026-12-10T04:53:17.885+08:00 [DEBU] {a084c06c30b1ef187c0ac50a1a8957cc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:780: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:5] BEGIN (IosolationLevel: Default, ReadOnly: false)
+2026-12-10T04:53:17.885+08:00 [DEBU] {a084c06c30b1ef187c0ac50a1a8957cc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao_tenant.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:5] SELECT u.tenant_id,d.id,d.type,d.tree FROM "hg_admin_member" u LEFT JOIN "hg_admin_dept" d ON (u.dept_id=d.id) WHERE ("u"."id"=37) AND "u"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.886+08:00 [DEBU] {a084c06c30b1ef187c0ac50a1a8957cc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant.go:105: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:5] INSERT INTO "hg_admin_member"("dept_id","role_id","real_name","username","password_hash","salt","avatar","pid","level","tree","invite_code","status","created_at","updated_at","tenant_id") VALUES(127,224,'A成员','zzfw_a_m1','6a40929c38dda05ff827679a77e80d6a','UaHAu9','/upload/logo/firego-logo.png',37,3,'tr_1 tr_37 ','WvVUasHXqAPJ',1,'2026-12-10 04:53:17','2026-12-10 04:53:17',25)  RETURNING "id"
+2026-12-10T04:53:17.886+08:00 [DEBU] {a084c06c30b1ef187c0ac50a1a8957cc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao_tenant.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:5] SELECT u.tenant_id,d.id,d.type,d.tree FROM "hg_admin_member" u LEFT JOIN "hg_admin_dept" d ON (u.dept_id=d.id) WHERE ("u"."id"=39) AND "u"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.886+08:00 [DEBU] {a084c06c30b1ef187c0ac50a1a8957cc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/handler/filter_auth.go:67: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:5] SELECT "id","name","key","data_scope","custom_dept","pid","level","tree","remark","sort","status","created_at","updated_at","tenant_id" FROM "hg_admin_role" WHERE "id"=224 LIMIT 1
+2026-12-10T04:53:17.886+08:00 [DEBU] {a084c06c30b1ef187c0ac50a1a8957cc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/handler/filter_auth.go:154: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:5] SELECT "id" FROM "hg_admin_member" WHERE ("tree" LIKE '%tr_37 %') AND "deleted_at" IS NULL
+2026-12-10T04:53:17.887+08:00 [DEBU] {a084c06c30b1ef187c0ac50a1a8957cc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_guard.go:99: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:5] DELETE FROM "hg_admin_member_post" WHERE ("member_id" IN (39,37)) AND ("tenant_id"=25) AND ("member_id"=39)
+2026-12-10T04:53:17.887+08:00 [DEBU] {a084c06c30b1ef187c0ac50a1a8957cc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:797: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:5] SELECT "id","dept_id","role_id","real_name","username","password_hash","salt","password_reset_token","integral","balance","avatar","sex","qq","email","mobile","birthday","city_id","address","pid","level","tree","invite_code","cash","last_active_at","remark","status","created_at","updated_at","tenant_id","account_id","deleted_at","session_version" FROM "hg_admin_member" WHERE ("id"=39) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.887+08:00 [DEBU] {a084c06c30b1ef187c0ac50a1a8957cc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/accountsync/accountsync.go:68: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:5] SELECT "id","username","mobile","salt","password_hash","password_reset_token","real_name","avatar","sex","qq","email","birthday","city_id","address","status","auth_version","remark","created_at","updated_at","deleted_at" FROM "hg_admin_account" WHERE ("id"=39) AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.888+08:00 [DEBU] {a084c06c30b1ef187c0ac50a1a8957cc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/accountsync/accountsync.go:76: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:5] SELECT "id","username","mobile","salt","password_hash","password_reset_token","real_name","avatar","sex","qq","email","birthday","city_id","address","status","auth_version","remark","created_at","updated_at","deleted_at" FROM "hg_admin_account" WHERE ("username"='zzfw_a_m1') AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.888+08:00 [DEBU] {a084c06c30b1ef187c0ac50a1a8957cc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/accountsync/accountsync.go:105: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:5] INSERT INTO "hg_admin_account"("id","username","mobile","salt","password_hash","password_reset_token","real_name","avatar","sex","qq","email","birthday","city_id","address","status","auth_version","remark","created_at","updated_at") VALUES(39,'zzfw_a_m1','','UaHAu9','6a40929c38dda05ff827679a77e80d6a','','A成员','/upload/logo/firego-logo.png',1,'','',null,0,'',1,0,'P1 双写自动生成','2026-12-10 04:53:17','2026-12-10 04:53:17')  RETURNING "id"
+2026-12-10T04:53:17.888+08:00 [DEBU] {a084c06c30b1ef187c0ac50a1a8957cc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/accountsync/accountsync.go:129: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:5] UPDATE "hg_admin_member" SET "updated_at"='2026-12-10 04:53:17',"account_id"=39 WHERE ("id"=39) AND "deleted_at" IS NULL
+2026-12-10T04:53:17.889+08:00 [DEBU] {a084c06c30b1ef187c0ac50a1a8957cc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:780: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:5] COMMIT
+    tenant_framework_isolation_test.go:90:   [PASS] T01 租户管理员可用本租户角色建成员                                  
+    tenant_framework_isolation_test.go:90:   [PASS] T02 部门校验未误判为自己不可选                                    T01 已通过
+2026-12-10T04:53:17.890+08:00 [DEBU] {88c00a6d30b1ef187d0ac50a4215cb9c} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/handler/filter_auth.go:67: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","name","key","data_scope","custom_dept","pid","level","tree","remark","sort","status","created_at","updated_at","tenant_id" FROM "hg_admin_role" WHERE "id"=224 LIMIT 1
+2026-12-10T04:53:17.890+08:00 [DEBU] {50580f6d30b1ef187e0ac50a453d9016} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/handler/filter_auth.go:154: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id" FROM "hg_admin_member" WHERE ("tree" LIKE '%tr_37 %') AND "deleted_at" IS NULL
+2026-12-10T04:53:17.890+08:00 [DEBU] {383e146d30b1ef187f0ac50a14095ce0} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:61: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT COUNT(1) FROM "hg_admin_member" WHERE (("tenant_id"=25) AND (id <> 37) AND ("id" IN (39,37))) AND "deleted_at" IS NULL
+2026-12-10T04:53:17.891+08:00 [DEBU] {8866196d30b1ef18800ac50a87c2a33f} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:61: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","dept_id","role_id","real_name","username","password_reset_token","integral","balance","avatar","sex","qq","email","mobile","birthday","city_id","address","pid","level","tree","invite_code","cash","last_active_at","remark","status","created_at","updated_at","tenant_id","account_id","deleted_at","session_version" FROM "hg_admin_member" WHERE (("tenant_id"=25) AND (id <> 37) AND ("id" IN (39,37))) AND "deleted_at" IS NULL ORDER BY "id" DESC
+2026-12-10T04:53:17.891+08:00 [DEBU] {88c51e6d30b1ef18810ac50a72ef5e18} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/member.go:45: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "name" FROM "hg_admin_dept" WHERE "id"='127' LIMIT 1
+2026-12-10T04:53:17.891+08:00 [DEBU] {40b9226d30b1ef18820ac50a027756d7} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/member.go:57: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "name" FROM "hg_admin_role" WHERE "id"='224' LIMIT 1
+2026-12-10T04:53:17.892+08:00 [DEBU] {3074276d30b1ef18830ac50a26fff30a} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/member.go:884: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","username","mobile","real_name","avatar","status" FROM "hg_admin_account" WHERE "id" IN (39)
+2026-12-10T04:53:17.892+08:00 [DEBU] {a8c52b6d30b1ef18840ac50acffa13c1} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/handler/filter_auth.go:67: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","name","key","data_scope","custom_dept","pid","level","tree","remark","sort","status","created_at","updated_at","tenant_id" FROM "hg_admin_role" WHERE "id"=224 LIMIT 1
+2026-12-10T04:53:17.892+08:00 [DEBU] {90b12f6d30b1ef18850ac50a7eeef308} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/handler/filter_auth.go:154: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id" FROM "hg_admin_member" WHERE ("tree" LIKE '%tr_37 %') AND "deleted_at" IS NULL
+2026-12-10T04:53:17.892+08:00 [DEBU] {8072336d30b1ef18860ac50aa954bb5e} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:61: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT "post_id" FROM "hg_admin_member_post" WHERE ("member_id" IN (39,37)) AND ("tenant_id"=25) AND ("member_id"=39)
+    tenant_framework_isolation_test.go:90:   [PASS] T03 租户成员列表可见本租户成员                                    err=<nil> total=1 n=1
+2026-12-10T04:53:17.893+08:00 [DEBU] {70b0376d30b1ef18870ac50a08ff2266} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/handler/filter_auth.go:67: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","name","key","data_scope","custom_dept","pid","level","tree","remark","sort","status","created_at","updated_at","tenant_id" FROM "hg_admin_role" WHERE "id"=225 LIMIT 1
+2026-12-10T04:53:17.893+08:00 [DEBU] {48f23b6d30b1ef18880ac50aac74587d} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/handler/filter_auth.go:154: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT "id" FROM "hg_admin_member" WHERE ("tree" LIKE '%tr_38 %') AND "deleted_at" IS NULL
+2026-12-10T04:53:17.893+08:00 [DEBU] {c812416d30b1ef18890ac50ab554c5dc} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant_audit.go:61: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT "id","dept_id","role_id","real_name","username","password_hash","salt","password_reset_token","integral","balance","avatar","sex","qq","email","mobile","birthday","city_id","address","pid","level","tree","invite_code","cash","last_active_at","remark","status","created_at","updated_at","tenant_id","account_id","deleted_at","session_version" FROM "hg_admin_member" WHERE (("tenant_id"=26) AND (id <> 38) AND ("id" IN (38)) AND ("id"=39)) AND "deleted_at" IS NULL LIMIT 1
+    tenant_framework_isolation_test.go:90:   [PASS] T04 跨租户停用成员被拒                                        需要操作的用户不存在或已删除！
+2026-12-10T04:53:17.894+08:00 [DEBU] {30ba456d30b1ef188a0ac50a01a0d50f} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:148: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "status" FROM "hg_admin_member" WHERE ("id"=39) AND "deleted_at" IS NULL LIMIT 1
+    tenant_framework_isolation_test.go:90:   [PASS] T04b 跨租户操作未篡改目标状态                                    status=1
+2026-12-10T04:53:17.894+08:00 [DEBU] {58bf4a6d30b1ef188b0ac50a698cba98} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao_tenant.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT u.tenant_id,d.id,d.type,d.tree FROM "hg_admin_member" u LEFT JOIN "hg_admin_dept" d ON (u.dept_id=d.id) WHERE ("u"."id"=37) AND "u"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.895+08:00 [DEBU] {a8e74f6d30b1ef188c0ac50adbe5edb5} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant.go:105: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] INSERT INTO "hg_admin_notice"("title","type","content","sort","status","created_by","created_at","updated_at","tenant_id") VALUES('zzfw公告A',2,'A的公告',1,1,37,'2026-12-10 04:53:17','2026-12-10 04:53:17',25)  RETURNING "id"
+    tenant_framework_isolation_test.go:90:   [PASS] T05 租户可建公告                                           
+2026-12-10T04:53:17.896+08:00 [DEBU] {20d9636d30b1ef188d0ac50abf5b0610} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:163: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id" FROM "hg_admin_notice" WHERE ("title"='zzfw公告A') AND "deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.896+08:00 [DEBU] {802e686d30b1ef188e0ac50ae9034310} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/handler/filter_auth.go:67: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","name","key","data_scope","custom_dept","pid","level","tree","remark","sort","status","created_at","updated_at","tenant_id" FROM "hg_admin_role" WHERE "id"=225 LIMIT 1
+2026-12-10T04:53:17.896+08:00 [DEBU] {78416c6d30b1ef188f0ac50a42c12b39} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/handler/filter_auth.go:154: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT "id" FROM "hg_admin_member" WHERE ("tree" LIKE '%tr_38 %') AND "deleted_at" IS NULL
+2026-12-10T04:53:17.897+08:00 [DEBU] {58d5706d30b1ef18900ac50aad5e0b7b} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao_tenant.go:37: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT u.tenant_id,d.id,d.type,d.tree FROM "hg_admin_member" u LEFT JOIN "hg_admin_dept" d ON (u.dept_id=d.id) WHERE ("u"."id"=38) AND "u"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.897+08:00 [DEBU] {50e2756d30b1ef18910ac50aac602758} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant.go:108: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] UPDATE "hg_admin_notice" SET "id"=36,"title"='zzfw被B改',"type"=2,"tag"=0,"content"='x',"receiver"='null',"remark"='',"sort"=1,"status"=1,"created_by"=0,"updated_by"=38,"created_at"=null,"updated_at"='2026-12-10 04:53:17',"deleted_at"=null,"tenant_id"=26 WHERE (("created_by" IN (38)) AND ("tenant_id"=26) AND ("id"=36)) AND "deleted_at" IS NULL
+    tenant_framework_isolation_test.go:90:   [PASS] T05a 跨租户改公告被拒                                        公告不存在或无权操作
+2026-12-10T04:53:17.897+08:00 [DEBU] {30f37a6d30b1ef18920ac50a85c6889f} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/handler/filter_auth.go:67: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","name","key","data_scope","custom_dept","pid","level","tree","remark","sort","status","created_at","updated_at","tenant_id" FROM "hg_admin_role" WHERE "id"=225 LIMIT 1
+2026-12-10T04:53:17.897+08:00 [DEBU] {a8c77e6d30b1ef18930ac50acab71775} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/handler/filter_auth.go:154: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT "id" FROM "hg_admin_member" WHERE ("tree" LIKE '%tr_38 %') AND "deleted_at" IS NULL
+2026-12-10T04:53:17.898+08:00 [DEBU] {9030836d30b1ef18940ac50a9f0a4c4e} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/dao_tenant.go:37: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT u.tenant_id,d.id,d.type,d.tree FROM "hg_admin_member" u LEFT JOIN "hg_admin_dept" d ON (u.dept_id=d.id) WHERE ("u"."id"=38) AND "u"."deleted_at" IS NULL LIMIT 1
+2026-12-10T04:53:17.898+08:00 [DEBU] {d0b4876d30b1ef18950ac50a4ff712fa} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/hgorm/hook/tenant.go:108: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] UPDATE "hg_admin_notice" SET "deleted_at"='2026-12-10 04:53:17' WHERE (("created_by" IN (38)) AND ("tenant_id"=26) AND ("id"=36)) AND "deleted_at" IS NULL
+    tenant_framework_isolation_test.go:90:   [PASS] T05b 跨租户删公告被拒                                        公告不存在或无权操作
+2026-12-10T04:53:17.898+08:00 [DEBU] {40b48b6d30b1ef18960ac50af754f04f} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:179: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT COUNT(1) FROM "hg_admin_notice" WHERE (("id"=36) AND ("deleted_at" IS NULL)) AND "deleted_at" IS NULL
+    tenant_framework_isolation_test.go:90:   [PASS] T05c 公告未被跨租户删除                                       cnt=1
+    tenant_framework_isolation_test.go:185: 框架隔离：PASS=9 FAIL=0
+2026-12-10T04:53:17.898+08:00 [DEBU] {d0848f6d30b1ef18970ac50aea21b00a} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:100: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] DELETE FROM "hg_admin_role_menu" WHERE role_id IN (SELECT id FROM hg_admin_role WHERE tenant_id IN (SELECT id FROM hg_sys_tenant WHERE code LIKE 'zzfw%'))
+2026-12-10T04:53:17.900+08:00 [DEBU] {305d936d30b1ef18980ac50a0066fa09} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:101: [  1 ms] [default] [hotgo_ci_verify] [rows:3  ] DELETE FROM "hg_admin_member" WHERE "username" LIKE 'zzfw_%'
+2026-12-10T04:53:17.900+08:00 [DEBU] {5814a56d30b1ef18990ac50adeb0bf23} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:102: [  0 ms] [default] [hotgo_ci_verify] [rows:3  ] DELETE FROM "hg_admin_account" WHERE "username" LIKE 'zzfw_%'
+2026-12-10T04:53:17.902+08:00 [DEBU] {6870b16d30b1ef189a0ac50ac46bf782} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:104: [  1 ms] [default] [hotgo_ci_verify] [rows:2  ] DELETE FROM "hg_admin_role" WHERE tenant_id IN (SELECT id FROM hg_sys_tenant WHERE code LIKE 'zzfw%')
+2026-12-10T04:53:17.902+08:00 [DEBU] {f09ac26d30b1ef189b0ac50ad3cb358f} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:106: [  0 ms] [default] [hotgo_ci_verify] [rows:2  ] DELETE FROM "hg_admin_dept" WHERE tenant_id IN (SELECT id FROM hg_sys_tenant WHERE code LIKE 'zzfw%')
+2026-12-10T04:53:17.903+08:00 [DEBU] {084fce6d30b1ef189c0ac50a1d3c2ed6} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:107: [  1 ms] [default] [hotgo_ci_verify] [rows:2  ] DELETE FROM "hg_sys_tenant" WHERE "code" LIKE 'zzfw%'
+2026-12-10T04:53:17.904+08:00 [DEBU] {e048de6d30b1ef189d0ac50abb766e93} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_framework_isolation_test.go:108: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] DELETE FROM "hg_admin_notice" WHERE "title" LIKE 'zzfw%'
+--- PASS: TestTenantFrameworkIsolation (0.08s)
+=== RUN   TestResolveTenantCache
+2026-12-10T04:53:17.905+08:00 [DEBU] {10dbee6d30b1ef189e0ac50a13812c43} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_resolve_test.go:63: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT COUNT(1) FROM "hg_sys_tenant" WHERE "id" IN (982,983)
+2026-12-10T04:53:17.906+08:00 [DEBU] {000df56d30b1ef189f0ac50a7fa2c5ec} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_resolve_test.go:75: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] INSERT INTO "hg_sys_tenant"("id","name","code","status","created_at","updated_at") VALUES(982,'p10res_c','p10res_c',1,'2026-12-10 04:53:17','2026-12-10 04:53:17')  RETURNING "id"
+2026-12-10T04:53:17.907+08:00 [DEBU] {18a3056e30b1ef18a00ac50ae2dca2bd} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_resolve_test.go:75: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] INSERT INTO "hg_sys_tenant"("id","name","code","status","expire_at","created_at","updated_at") VALUES(983,'p10res_d','p10res_d',1,'2026-12-10 04:53:18','2026-12-10 04:53:17','2026-12-10 04:53:17')  RETURNING "id"
+2026-12-10T04:53:17.907+08:00 [DEBU] {f8f4146e30b1ef18a10ac50a11233e42} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/tenantconf/tenant_usable.go:86: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","name","code","status","expire_at","package_id","domain","config","remark","created_at","updated_at","deleted_at","provisioning_status" FROM "hg_sys_tenant" WHERE ("id"=982) AND "deleted_at" IS NULL LIMIT 1
+    tenant_resolve_test.go:45:   [PASS] TU12a 请求路径首次解析成功（填充缓存）                               err=<nil>
+2026-12-10T04:53:17.908+08:00 [DEBU] {9094196e30b1ef18a20ac50a69673253} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_resolve_test.go:117: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] UPDATE "hg_sys_tenant" SET "status"=2,"updated_at"='2026-12-10 04:53:17' WHERE ("id"=982) AND "deleted_at" IS NULL
+    tenant_resolve_test.go:45:   [PASS] TU12b 请求路径命中短时缓存（直改停用后仍解析）                           err=<nil>
+2026-12-10T04:53:17.909+08:00 [DEBU] {08a4286e30b1ef18a30ac50adc5d619c} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/site.go:417: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","name","code","status","expire_at","package_id","domain","config","remark","created_at","updated_at","deleted_at","provisioning_status" FROM "hg_sys_tenant" WHERE ("id"=982) AND "deleted_at" IS NULL LIMIT 1
+    tenant_resolve_test.go:45:   [PASS] TU13 登录路径恒查库（停用立即拒绝）                                 err=租户已被停用，如有疑问请联系管理员
+2026-12-10T04:53:17.909+08:00 [DEBU] {6089316e30b1ef18a40ac50a5a64ee9f} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/tenantconf/tenant_usable.go:86: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","name","code","status","expire_at","package_id","domain","config","remark","created_at","updated_at","deleted_at","provisioning_status" FROM "hg_sys_tenant" WHERE ("id"=982) AND "deleted_at" IS NULL LIMIT 1
+    tenant_resolve_test.go:45:   [PASS] TU14 失效后请求路径同样拒绝                                     err=租户已被停用，如有疑问请联系管理员
+2026-12-10T04:53:17.909+08:00 [DEBU] {d0ff366e30b1ef18a50ac50a710c46f1} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/library/tenantconf/tenant_usable.go:86: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "id","name","code","status","expire_at","package_id","domain","config","remark","created_at","updated_at","deleted_at","provisioning_status" FROM "hg_sys_tenant" WHERE ("id"=983) AND "deleted_at" IS NULL LIMIT 1
+    tenant_resolve_test.go:45:   [PASS] TU15a 到期前解析成功（填充缓存）                                  err=<nil>
+    tenant_resolve_test.go:45:   [PASS] TU15b 到期实时判定（缓存命中仍拒绝到期）                              err=租户已到期，请联系管理员续期
+    tenant_resolve_test.go:45:   [PASS] TU16 合法平台身份短路返回0（不查库不走缓存）                            err=<nil>
+    tenant_resolve_test.go:45:   [PASS] TU16b 租户成员伪造 company 部门类型被拒（提权防护）                    err=部门类型与租户归属不一致，请联系管理员
+    tenant_resolve_test.go:45:   [PASS] TU16c 平台成员挂他租户 company 部门被拒                          err=部门类型与租户归属不一致，请联系管理员
+    tenant_resolve_test.go:45:   [PASS] TU16d 成员与部门跨租户不一致被拒                                  err=部门与账号所属租户不一致，请联系管理员
+    tenant_resolve_test.go:45:   [PASS] TU17 未关联租户拒绝（fail-closed）                            err=账号未关联租户，请联系管理员
+    tenant_resolve_test.go:163: G-10 租户解析路径断言：通过 11，失败 0
+2026-12-10T04:53:19.119+08:00 [DEBU] {10f7dab530b1ef18a60ac50a04e4ce92} /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-NBnDlR/internal/logic/admin/tenant_resolve_test.go:57: [  8 ms] [default] [hotgo_ci_verify] [rows:2  ] DELETE FROM "hg_sys_tenant" WHERE "id" IN (982,983)
+--- PASS: TestResolveTenantCache (1.21s)
+PASS
+ok  	hotgo/internal/logic/admin	1.780s
+$ vite build && esno ./build/script/postBuild.ts
+vite v6.4.6 building for production...
+
+ WARN  <script src="/admin/app.config.js?v=3.1.0-1796849599814"> in "/index.html" can't be bundled without type="module" attribute
+
+transforming...
+✓ 6569 modules transformed.
+rendering chunks...
+dist/index.html                                                                    2.56 kB
+dist/assets/login-BJnRyGHB.svg                                                    10.29 kB
+dist/assets/403-D95TFNW_.svg                                                      20.14 kB
+dist/assets/404-DolKQDEq.svg                                                      32.57 kB
+dist/assets/500-D0QjeQXA.svg                                                      34.78 kB
+dist/assets/Business-CGx-oeqv.svg                                                 49.46 kB
+dist/assets/onerror-vlZoEes2.png                                                  54.91 kB
+dist/assets/logo-Bs5PbVvc.png                                                    220.25 kB
+dist/assets/Column-BnaR2RaV.css                                                    0.04 kB
+dist/assets/agreement-Dg505zHi.css                                                 0.04 kB
+dist/assets/view-XSJCpXO8.css                                                      0.06 kB
+dist/assets/register-BvZG4ayp.css                                                  0.07 kB
+dist/assets/DataItem-BniImaXT.css                                                  0.07 kB
+dist/assets/EditMasterCell-EhjH8mE9.css                                            0.08 kB
+dist/assets/list-Dfm6FGg-.css                                                      0.10 kB
+dist/assets/workplace-Crp1vuGc.css                                                 0.12 kB
+dist/assets/editForm-Dpk0bA_7.css                                                  0.13 kB
+dist/assets/iframe-CVolC64H.css                                                    0.15 kB
+dist/assets/useForm-DSGuawq8.css                                                   0.16 kB
+dist/assets/BaseInfo-BxIu4arA.css                                                  0.16 kB
+dist/assets/cron-CibbUuaU.css                                                      0.18 kB
+dist/assets/404-C6-1tBHb.css                                                       0.23 kB
+dist/assets/403-Car6kZPP.css                                                       0.23 kB
+dist/assets/500-Er-d67NB.css                                                       0.23 kB
+dist/assets/FullYearSalesChart-uE3Afaao.css                                        0.25 kB
+dist/assets/serve-monitor-CR0HIw2i.css                                             0.27 kB
+dist/assets/deploy-DyX8cVR5.css                                                    0.28 kB
+dist/assets/Move-B7nwuJ-b.css                                                      0.30 kB
+dist/assets/account-CNpEI0Io.css                                                   0.36 kB
+dist/assets/system-D2srPRPS.css                                                    0.36 kB
+dist/assets/recharge-DhDVgP9h.css                                                  0.39 kB
+dist/assets/module-DlApPwQW.css                                                    0.39 kB
+dist/assets/PreviewTab-CnZ3peZS.css                                                0.58 kB
+dist/assets/style-ybbjgYyD.css                                                     0.75 kB
+dist/assets/aiCode-C_pU7wAi.css                                                    0.90 kB
+dist/assets/edit-DK3UVHLI.css                                                      1.10 kB
+dist/assets/login-Cn_atZOM.css                                                     1.30 kB
+dist/assets/edit-CGoEHFfA.css                                                      1.45 kB
+dist/assets/index-gOADdC7Z.css                                                     1.74 kB
+dist/assets/Table-DVK4lCQV.css                                                     1.93 kB
+dist/assets/vue3-json-viewer-CheowiWp.css                                          4.78 kB
+dist/assets/layout-D2KmpnAS.css                                                   16.26 kB
+dist/assets/index-Cus0pWvq.css                                                    21.00 kB
+dist/assets/editor-B9VheQmw.css                                                   23.02 kB
+dist/assets/logo-CKM9ZyD5.js                                                       0.06 kB
+dist/assets/isEqual-D_4rimEE.js                                                    0.09 kB
+dist/assets/optionsiEnum-GgKlsSsc.js                                               0.09 kB
+dist/assets/SetFuncDict-M18_foGM.js                                                0.13 kB
+dist/assets/urlModal-Cb4PW0d8.js                                                   0.16 kB
+dist/assets/TenantSetting-uJ4fstw-.js                                              0.16 kB
+dist/assets/console_tenant-C1j9FW_1.js                                             0.16 kB
+dist/assets/ThirdBind-GyhZ753C.js                                                  0.16 kB
+dist/assets/form-other-DkLnkzmu.js                                                 0.16 kB
+dist/assets/SafetySetting-CFC_RicC.js                                              0.17 kB
+dist/assets/parentLayout-C8RdupZX.js                                               0.18 kB
+dist/assets/use-notification-CmArYs-0.js                                           0.19 kB
+dist/assets/use-loading-bar-oSImalum.js                                            0.19 kB
+dist/assets/TenantStats-D_EwCwTR.js                                                0.19 kB
+dist/assets/useDesignSetting-BTdWWVWe.js                                           0.21 kB
+dist/assets/edit-CSgiNnuW.js                                                       0.22 kB
+dist/assets/edit-DSp97eki.js                                                       0.22 kB
+dist/assets/applyRefund-MgIaYjVS.js                                                0.22 kB
+dist/assets/acceptRefund-CkFHrL96.js                                               0.22 kB
+dist/assets/edit-C0K6NjFJ.js                                                       0.22 kB
+dist/assets/CreateDrawer-Cq-NSUKy.js                                               0.23 kB
+dist/assets/renew-BvVb1hXc.js                                                      0.25 kB
+dist/assets/edit-BcRTyIYu.js                                                       0.25 kB
+dist/assets/edit-C2AyW4vi.js                                                       0.25 kB
+dist/assets/editMenuAuth-D-GGk7BK.js                                               0.25 kB
+dist/assets/editDataAuth-DuIQBuPx.js                                               0.28 kB
+dist/assets/redirect-D67eSdPa.js                                                   0.29 kB
+dist/assets/log-B8qjo7jx.js                                                        0.29 kB
+dist/assets/edit-SV68ej3x.js                                                       0.31 kB
+dist/assets/editRole-Bvo27QvX.js                                                   0.32 kB
+dist/assets/post-B9VbhkQu.js                                                       0.33 kB
+dist/assets/charset-DlGTzDlV.js                                                    0.38 kB
+dist/assets/edit-BeKRPTKy.js                                                       0.39 kB
+dist/assets/open-C0UZ9xnX.js                                                       0.40 kB
+dist/assets/set-DLOlqVFi.js                                                        0.40 kB
+dist/assets/edit-CqsS0lnd.js                                                       0.41 kB
+dist/assets/attachment-BpSWM7GL.js                                                 0.42 kB
+dist/assets/form-AIsTXsmI.js                                                       0.43 kB
+dist/assets/addBalance-Gae6Y7HP.js                                                 0.44 kB
+dist/assets/addIntegral-DNUxr9d6.js                                                0.44 kB
+dist/assets/console_merchant-TPLWIS3_.js                                           0.46 kB
+dist/assets/console_user-CMq5lYTp.js                                               0.47 kB
+dist/assets/login-rsXHKdxP.js                                                      0.49 kB
+dist/assets/index-jRspmHRb.js                                                      0.49 kB
+dist/assets/monitor-Dmf7UIO6.js                                                    0.49 kB
+dist/assets/model-DtB6MnA_.js                                                      0.52 kB
+dist/assets/console_company-Cp2c8fa7.js                                            0.53 kB
+dist/assets/Preview.vue_vue_type_script_setup_true_lang-BvX1Vz63.js                0.53 kB
+dist/assets/config-9tM33Hy0.js                                                     0.54 kB
+dist/assets/CheckmarkCircle-BA5W-7GY.js                                            0.56 kB
+dist/assets/edit-BRm0_nHC.js                                                       0.57 kB
+dist/assets/modal.vue_vue_type_script_setup_true_lang-C6NuQFxU.js                  0.57 kB
+dist/assets/dept-B-dy1xBx.js                                                       0.62 kB
+dist/assets/modal.vue_vue_type_script_setup_true_lang-BJx7zhwW.js                  0.65 kB
+dist/assets/editForm-7jHf6Z7q.js                                                   0.65 kB
+dist/assets/index.vue_vue_type_script_setup_true_lang-Dywvtp4Z.js                  0.67 kB
+dist/assets/modal-CS3F6A7u.js                                                      0.67 kB
+dist/assets/model-BaQj8UDt.js                                                      0.68 kB
+dist/assets/role-QrcbTGD7.js                                                       0.70 kB
+dist/assets/500-bE1aB_Tc.js                                                        0.70 kB
+dist/assets/403-DOIljaPA.js                                                        0.71 kB
+dist/assets/addModal-BInMK_1q.js                                                   0.72 kB
+dist/assets/user-ngL-OBdo.js                                                       0.72 kB
+dist/assets/404-BGCvJoqx.js                                                        0.73 kB
+dist/assets/EditSlaveCell-CJm5pl_E.js                                              0.73 kB
+dist/assets/modal-ABWMgrCL.js                                                      0.73 kB
+dist/assets/provinces-CeVtb6Fe.js                                                  0.74 kB
+dist/assets/CashSetting-EoNTuTAc.js                                                0.74 kB
+dist/assets/list-M-CfuhgD.js                                                       0.75 kB
+dist/assets/menuModal.vue_vue_type_script_setup_true_lang-DgOPfnR6.js              0.78 kB
+dist/assets/iframe-C21q2SmR.js                                                     0.78 kB
+dist/assets/menu-DBai1fLj.js                                                       0.78 kB
+dist/assets/HelpCircleOutline-PfSfPaCz.js                                          0.80 kB
+dist/assets/componentSetting-BVm6t0gi.js                                           0.80 kB
+dist/assets/list-CCsKaO1O.js                                                       0.81 kB
+dist/assets/tenant-Bqm00iZG.js                                                     0.84 kB
+dist/assets/list-C-7P0Jc5.js                                                       0.85 kB
+dist/assets/menuModal-DMEpo5d0.js                                                  0.85 kB
+dist/assets/list-BDEH9Zyw.js                                                       0.85 kB
+dist/assets/modal-D-cwDKXO.js                                                      0.91 kB
+dist/assets/BasicSetting-BISz57SU.js                                               0.91 kB
+dist/assets/VisitAmount-1lQ2ZnQG.js                                                0.94 kB
+dist/assets/index.vue_vue_type_script_setup_true_lang-Cwjzbf0c.js                  0.94 kB
+dist/assets/list-Cy6SmMLJ.js                                                       0.95 kB
+dist/assets/RadioButton-B7nx3Ror.js                                                0.96 kB
+dist/assets/modal-CNo08ZxW.js                                                      0.97 kB
+dist/assets/propTypes-y_Ao8ZUi.js                                                  0.99 kB
+dist/assets/agreement-B26bidUI.js                                                  0.99 kB
+dist/assets/rechargeLog-DchhfoKu.js                                                1.02 kB
+dist/assets/index-GwMDl1BH.js                                                      1.03 kB
+dist/assets/Scrollbar-CdJOTaup.js                                                  1.04 kB
+dist/assets/VisiTab-G4n9-qVN.js                                                    1.09 kB
+dist/assets/list-BIMOsSKD.js                                                       1.11 kB
+dist/assets/useSendCode-B-vp31j_.js                                                1.11 kB
+dist/assets/message--n6caw7C.js                                                    1.25 kB
+dist/assets/PersonOutline-wxkemoni.js                                              1.26 kB
+dist/assets/LoadChart-9gKTw2ht.js                                                  1.28 kB
+dist/assets/console-7ny-UYA4.js                                                    1.31 kB
+dist/assets/form-other.vue_vue_type_script_setup_true_lang-DHUggOpt.js             1.34 kB
+dist/assets/FluxTrend-iuHtmdvu.js                                                  1.41 kB
+dist/assets/ArrowUpCircleOutline-BIcxchBA.js                                       1.45 kB
+dist/assets/QrCodeOutline-Cj5KJIeN.js                                              1.46 kB
+dist/assets/Move-S1Ccm0Dq.js                                                       1.48 kB
+dist/assets/IconWrapper-vk3LVI4t.js                                                1.59 kB
+dist/assets/index-UUiyKSzn.js                                                      1.76 kB
+dist/assets/cash-Ckvcb7ro.js                                                       1.79 kB
+dist/assets/GeoSetting-Dk9t5gQS.js                                                 1.81 kB
+dist/assets/addModal.vue_vue_type_script_setup_true_lang-Bgr7JO2X.js               1.86 kB
+dist/assets/user-aNKjph7j.js                                                       1.90 kB
+dist/assets/creditsLog-BDkK92_c.js                                                 1.91 kB
+dist/assets/urlModal.vue_vue_type_script_setup_true_lang-BFfURneP.js               1.95 kB
+dist/assets/GlassesOutline-CMJlZpJJ.js                                             1.96 kB
+dist/assets/DataItem-j2cN2S1C.js                                                   2.00 kB
+dist/assets/datePicker-CpetC9Da.js                                                 2.01 kB
+dist/assets/RemoveCircleOutline-CAQyNB7_.js                                        2.02 kB
+dist/assets/Column-DazokZyV.js                                                     2.09 kB
+dist/assets/CashSetting.vue_vue_type_script_setup_true_lang-BWbEZ5WI.js            2.14 kB
+dist/assets/ThemeSetting-91C7PMNO.js                                               2.15 kB
+dist/assets/code-CscvHq-k.js                                                       2.26 kB
+dist/assets/SetFuncDict.vue_vue_type_script_setup_true_lang-BYkqG_Nr.js            2.27 kB
+dist/assets/citySelector.vue_vue_type_script_setup_true_lang-1rn9G211.js           2.36 kB
+dist/assets/applyRefund.vue_vue_type_script_setup_true_lang-CYskrxt9.js            2.38 kB
+dist/assets/model-B9yKy6l-.js                                                      2.42 kB
+dist/assets/Sync-Cu4Y6FIw.js                                                       2.47 kB
+dist/assets/useForm-d99sKANk.js                                                    2.54 kB
+dist/assets/console_tenant.vue_vue_type_script_setup_true_lang-Dyttb457.js         2.56 kB
+dist/assets/LogoWechat-DaP8tvEQ.js                                                 2.60 kB
+dist/assets/list-B8JAK6dm.js                                                       2.67 kB
+dist/assets/renew.vue_vue_type_script_setup_true_lang-B0SDPn1l.js                  2.78 kB
+dist/assets/CashSetting-BGSm4T30.js                                                2.80 kB
+dist/assets/model-DJKxwTiJ.js                                                      2.88 kB
+dist/assets/TableAction-S1L86oUZ.js                                                2.93 kB
+dist/assets/editDataAuth.vue_vue_type_script_setup_true_lang-Cj2ebMuC.js           2.95 kB
+dist/assets/dateUtil-B-Wd-HwX.js                                                   3.03 kB
+dist/assets/Statistic-DcLhP6J8.js                                                  3.14 kB
+dist/assets/addBalance.vue_vue_type_script_setup_true_lang-CN-qUVzV.js             3.18 kB
+dist/assets/addIntegral.vue_vue_type_script_setup_true_lang-DN-0mWF8.js            3.19 kB
+dist/assets/account-CCWsMzgE.js                                                    3.21 kB
+dist/assets/model-DjwGBxi-.js                                                      3.23 kB
+dist/assets/acceptRefund.vue_vue_type_script_setup_true_lang-CYnpxeG0.js           3.28 kB
+dist/assets/CreateDrawer.vue_vue_type_script_setup_true_lang-jW29Tq-5.js           3.28 kB
+dist/assets/TenantSetting.vue_vue_type_script_setup_true_lang-DB5Pxcw8.js          3.42 kB
+dist/assets/viewTenant-DEFZG-4J.js                                                 3.51 kB
+dist/assets/view-DXmBmhfj.js                                                       3.57 kB
+dist/assets/editRole.vue_vue_type_script_setup_true_lang-DvFDChdf.js               3.63 kB
+dist/assets/PieChart-D5RRoczm.js                                                   3.64 kB
+dist/assets/SunnySharp-DSHgUDMD.js                                                 3.83 kB
+dist/assets/view-BMWdHeaA.js                                                       3.84 kB
+dist/assets/Upload.vue_vue_type_script_setup_true_lang-BcvuU3Nt.js                 3.92 kB
+dist/assets/list.vue_vue_type_script_setup_true_lang-DHZROqH3.js                   3.92 kB
+dist/assets/role-bRyt2SYd.js                                                       4.03 kB
+dist/assets/FullYearSalesChart-DRIwldzn.js                                         4.27 kB
+dist/assets/list.vue_vue_type_script_setup_true_lang-BMRoe16c.js                   4.41 kB
+dist/assets/menu.vue_vue_type_script_setup_true_lang-D_AGhGz1.js                   4.43 kB
+dist/assets/log-CGmjcN-w.js                                                        4.47 kB
+dist/assets/list.vue_vue_type_script_setup_true_lang-9nYn8YB8.js                   4.49 kB
+dist/assets/online-7pprmieg.js                                                     4.52 kB
+dist/assets/TenantStats.vue_vue_type_script_setup_true_lang-2BzHg1-c.js            4.57 kB
+dist/assets/testCategory-BdjWfSPG.js                                               4.66 kB
+dist/assets/editMenuAuth.vue_vue_type_script_setup_true_lang-C0nwv-Nj.js           4.68 kB
+dist/assets/Popconfirm-xVFc7-EV.js                                                 4.75 kB
+dist/assets/index-CjVk8edI.js                                                      4.76 kB
+dist/assets/login-DnnKCH6y.js                                                      4.87 kB
+dist/assets/LogoVue-Th5zcV9H.js                                                    4.96 kB
+dist/assets/WechatSetting-C37GSvVt.js                                              4.98 kB
+dist/assets/RevealSetting-DfJ2aKFb.js                                              5.04 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-D4oT-p8-.js                   5.08 kB
+dist/assets/BasicSetting-DuaoA3tX.js                                               5.14 kB
+dist/assets/dept-DzHVRxNm.js                                                       5.16 kB
+dist/assets/normalTreeDemo-C2Cshk1l.js                                             5.16 kB
+dist/assets/payRefund-B_vFQI1J.js                                                  5.19 kB
+dist/assets/curdDemo-DqLAx04a.js                                                   5.26 kB
+dist/assets/Code-BwFDT4_t.js                                                       5.41 kB
+dist/assets/dict-CIuIRBoU.js                                                       5.47 kB
+dist/assets/sms-log-DTWgqJUe.js                                                    5.51 kB
+dist/assets/BasicSetting.vue_vue_type_script_setup_true_lang-BCBcEQF0.js           5.60 kB
+dist/assets/serve-monitor-_6hGv9AA.js                                              5.75 kB
+dist/assets/provinces-AGCwLKon.js                                                  5.79 kB
+dist/assets/ems-log-C3fjtQ_h.js                                                    5.97 kB
+dist/assets/login-log-D0Ez6lLl.js                                                  6.02 kB
+dist/assets/EditSlaveCell.vue_vue_type_script_setup_true_lang-F9BhNOTs.js          6.11 kB
+dist/assets/EmailSetting-B4nBXZyH.js                                               6.12 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-CoXtCFQC.js                   6.13 kB
+dist/assets/system-fD0j9UWI.js                                                     6.30 kB
+dist/assets/package-no9VBvZl.js                                                    6.33 kB
+dist/assets/index.vue_vue_type_script_setup_true_lang-CxAWJtzV.js                  6.46 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-CFZXlwxm.js                   6.53 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-CCXIpw-b.js                   6.53 kB
+dist/assets/register-BlNVDFpV.js                                                   6.59 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-CG2mQHf9.js                   6.73 kB
+dist/assets/netconn-CS_BK_ED.js                                                    6.79 kB
+dist/assets/ThirdBind.vue_vue_type_script_setup_true_lang--dDNqLJR.js              6.87 kB
+dist/assets/module-DNsj68-4.js                                                     7.00 kB
+dist/assets/tenant-DqT5ILPg.js                                                     7.04 kB
+dist/assets/SafetySetting.vue_vue_type_script_setup_true_lang-NHLp4b0s.js          7.43 kB
+dist/assets/post-HT6qxrEM.js                                                       7.49 kB
+dist/assets/props-CqNRV5Sv.js                                                      7.51 kB
+dist/assets/LoginSetting-C311LHtq.js                                               7.56 kB
+dist/assets/blacklist-D6y3inLe.js                                                  7.57 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-BOAi_84G.js                   7.63 kB
+dist/assets/serve-log-D83LjF4f.js                                                  7.66 kB
+dist/assets/list.vue_vue_type_script_setup_true_lang-CLXqbW0S.js                   7.70 kB
+dist/assets/deploy-CZkoggbS.js                                                     7.81 kB
+dist/assets/form.vue_vue_type_script_setup_true_lang-CKmKYunY.js                   7.99 kB
+dist/assets/optionTreeDemo-Cxd11Zyo.js                                             8.02 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-Dc-aASWt.js                   8.17 kB
+dist/assets/notice-DCpe2SRu.js                                                     8.71 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-DPRZqBEC.js                   8.80 kB
+dist/assets/PaySetting-DTXzGDiq.js                                                 8.85 kB
+dist/assets/vue-types.modern-CYzNv_Al.js                                           8.90 kB
+dist/assets/code-jRvPnJhZ.js                                                       9.65 kB
+dist/assets/console_company.vue_vue_type_script_setup_true_lang-EFwTmLtQ.js        9.73 kB
+dist/assets/SmsSetting-BRbIhg2P.js                                                10.09 kB
+dist/assets/BasicForm-CvPZsWGc.js                                                 10.13 kB
+dist/assets/EditMasterCell-BxzTbjE9.js                                            10.29 kB
+dist/assets/workplace-DmA48jv2.js                                                 10.40 kB
+dist/assets/edit-Co2WNBUH.js                                                      11.10 kB
+dist/assets/index.vue_vue_type_style_index_0_lang-CTMEPVIU.js                     11.62 kB
+dist/assets/open.vue_vue_type_script_setup_true_lang-1V1pN3jG.js                  11.68 kB
+dist/assets/DynamicInput-CA-6lmNq.js                                              11.82 kB
+dist/assets/Table.vue_vue_type_style_index_0_scoped_e84c3fe5_lang-BIJiiboG.js     12.03 kB
+dist/assets/addons-DufM_6G4.js                                                    12.32 kB
+dist/assets/list.vue_vue_type_script_setup_true_lang-xPdgHFLr.js                  12.70 kB
+dist/assets/cron-sOfno8PK.js                                                      12.78 kB
+dist/assets/UploadSetting-5y1ch-44.js                                             15.01 kB
+dist/assets/qrcode.vue.esm-ByVO3FNH.js                                            15.21 kB
+dist/assets/Table-CDpq-Ppe.js                                                     15.44 kB
+dist/assets/edit.vue_vue_type_script_setup_true_lang-DpuBwQVG.js                  16.08 kB
+dist/assets/TreeSelect-WzjG8lDm.js                                                16.47 kB
+dist/assets/BaseInfo-C1Bt_wk9.js                                                  17.93 kB
+dist/assets/vue3-json-viewer-158Otfv5.js                                          18.28 kB
+dist/assets/attachment-pxdoEPoW.js                                                18.95 kB
+dist/assets/recharge-Sg9V84_k.js                                                  19.75 kB
+dist/assets/format-omcM2ekM.js                                                    20.47 kB
+dist/assets/aiCode-CzXEQSLd.js                                                    22.16 kB
+dist/assets/index.vue_vue_type_script_setup_true_lang-r2zMwiGM.js                 26.41 kB
+dist/assets/Cascader-BDIPPOaS.js                                                  30.69 kB
+dist/assets/list.vue_vue_type_script_setup_true_lang-C2Gn4YfF.js                  31.25 kB
+dist/assets/PreviewTab-_9oz1K-v.js                                                41.10 kB
+dist/assets/validateUtil-BbYf58LQ.js                                              49.08 kB
+dist/assets/layout-BuXlZNlZ.js                                                    90.47 kB
+dist/assets/vuedraggable.umd-CT9RZfdA.js                                         179.74 kB
+dist/assets/editor-DoVW7wJA.js                                                   251.01 kB
+dist/assets/useEcharts-DbRNYTO3.js                                               272.28 kB
+dist/assets/installSVGRenderer-ChyyT4i1.js                                       770.84 kB
+dist/assets/editForm.vue_vue_type_script_setup_true_lang-B5c07M6g.js           1,081.54 kB
+dist/assets/index-BEudOfVx.js                                                  2,309.46 kB
+✓ built in 7.26s
+(node:24005) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+✨ [firego] - configuration file is build successfully:
+dist/app.config.js
+
+✨ [firego] - build successfully!
+
+[Gate IA1-A 结果与数据库口径核验]
+默认开发库 SQL 日志匹配数：0 PASS
+独立验证库 SQL 日志行数：217
+dist 无依赖版本清单及 about 产物：PASS
+
+[任务结论与 §5.2 本任务自查]
+- go test ./internal/logic/admin/...：PASS，ok 1.780s；TestFilterProductMenus 通过。
+- pnpm build：6569 modules transformed，built in 7.26s，build successfully。
+- [x] Gate A 后端 SQL 全部位于 hotgo_ci_verify；默认开发库 SQL 日志匹配数为 0。
+- [x] p1～p18 未在本复验任务修改。
+- [x] 前端 about/依赖注入/路由断言全通过；数据库 about 清除由 IA1-03 紧接着复验。
+- [x] asset/home/tree 与全量 Gate：按执行链由 IA1-03～IA1-05 复验后回填。
+
+允许进入 IA1-03；保留的 hotgo_ci_verify 与副本仅用于下一任务复验。
+
+[IA1-05 合规链终验：§5.2 全项]
+- [x] Gate A 及后续 PostgreSQL 写库测试仅使用 --fresh 独立验证库；MySQL 仅使用全新独立验证容器；默认开发库 SQL 匹配数为 0。
+- [x] p1～p18 最终聚合 SHA-256=ff6dfc820907a377f4c54c0d4b8f286aefa15babe69cbadf54001d396073ba39，零修改。
+- [x] about 前端/菜单/关联清除；asset 一级隐藏；generateDemo 在 Monitors；home 与全表 tree/level 均通过。
+- [x] Gate IA1-C 0 ERROR、PASS=877/FAIL=0、go build/pnpm build 全绿。

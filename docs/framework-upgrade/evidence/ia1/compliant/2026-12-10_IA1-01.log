@@ -1,0 +1,21 @@
+IA1-01 合规执行链基线复核：生产态开发子菜单精准过滤
+日期：2026-12-10
+执行口径：纯函数测试，无数据库连接。
+状态：DONE
+
+命令：cd server && go test ./internal/logic/admin -run '^TestFilterProductMenus$' -count=1 -v
+实际输出：
+=== RUN   TestFilterProductMenus
+=== RUN   TestFilterProductMenus/development_keeps_operations_and_development_menus
+=== RUN   TestFilterProductMenus/production_hides_only_development_menus
+--- PASS: TestFilterProductMenus (0.00s)
+    --- PASS: TestFilterProductMenus/development_keeps_operations_and_development_menus (0.00s)
+    --- PASS: TestFilterProductMenus/production_hides_only_development_menus (0.00s)
+PASS
+ok  	hotgo/internal/logic/admin	0.591s
+
+[IA1-05 合规链终验：§5.2 全项]
+- [x] 本任务无数据库连接；后续写库测试仅使用 --fresh 独立验证库或全新独立 MySQL 验证容器。
+- [x] p1～p18 最终聚合 SHA-256=ff6dfc820907a377f4c54c0d4b8f286aefa15babe69cbadf54001d396073ba39，零修改。
+- [x] about 前端/菜单/关联清除；asset 一级隐藏；generateDemo 在 Monitors；home 与全表 tree/level 均通过。
+- [x] Gate IA1-C 0 ERROR、PASS=877/FAIL=0、go build/pnpm build 全绿。

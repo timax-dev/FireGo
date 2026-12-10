@@ -1,0 +1,217 @@
+IA1-03 菜单重排与「关于」清除双端幂等迁移（p19）与种子同步
+日期：2026-12-10
+状态：DONE
+
+[前置阅读]
+- hotgo-pg.sql 菜单种子：已核对 Dashboard=2047、Org=2061、Permission=2065、System=2068、Logs=2074、Monitors=2090、Applys=2093、Develops=2097、about=2102、about_index=2103、doc=2120、home=2219、asset=2237、generateDemo=2366 及各自 tree/level/pid。
+- p17_module_center_menu_{pgsql,mysql}.sql、p18_ai_code_menu_{pgsql,mysql}.sql：完整阅读。
+- 额外核对：工作区存在未发布 p19_doc_about、p20～p24 旧菜单迁移及对应种子段；p20～p24 会在新 p19 后再次移动目录并保留 about，与本 Goal 冲突。
+
+[TDD RED]
+命令：test -f server/storage/data/migrate/p19_menu_ia_reorg_pgsql.sql && test -f server/storage/data/migrate/p19_menu_ia_reorg_mysql.sql
+结果：FAIL，两个目标文件均不存在。
+
+[实现]
+- 新增 p19_menu_ia_reorg_pgsql.sql / p19_menu_ia_reorg_mysql.sql，覆盖 Step A～G。
+- 递归 CTE 从 pid=0 根节点重算全表 level/tree，包含停用节点和按钮。
+- 未发布且互相冲突的 p19_doc_about、p20～p24 已完整阅读后收敛移除；hotgo-pg.sql 与 hotgo.sql 的旧 p20～p24 尾段替换为对应 p19 内容。p1～p18 未改。
+- go run main.go inspect --json：latestNumber=19，latestFile=p19_menu_ia_reorg_pgsql.sql，nextPrefix=p20_，total=44。
+- go run main.go doctor --json：passed=true，errorCount=0，ARCH-07 PASS。
+- p1～p18 聚合 SHA-256：ff6dfc820907a377f4c54c0d4b8f286aefa15babe69cbadf54001d396073ba39，与 IA1-01 基线一致。
+- git diff --check：PASS。
+
+[PostgreSQL 独立验证库双次执行]
+运行方式：新建 hotgo_ia1_p19_verify_<pid> 临时库，从 hotgo-pg.sql 导入；连续执行 p19 两次；比较不含 updated_at 的完整菜单结构、角色关联与套餐关联快照；退出时删除临时库。
+实际输出：
+CREATE DATABASE hotgo_ia1_p19_verify_68203: PASS
+NOTICE:  operator ~~ does not exist, skipping
+NOTICE:  operator !~~ does not exist, skipping
+NOTICE:  已新增菜单按钮 /tenant/open
+NOTICE:  已新增菜单按钮 /tenant/renew
+NOTICE:  已新增菜单按钮 /tenant/stats
+NOTICE:  column "tenant_id" of relation "hg_sys_addons_config" already exists, skipping
+NOTICE:  index "hg_sys_addons_config_addon_name_key_idx" does not exist, skipping
+NOTICE:  index "uk_sys_addons_config_addon_key" does not exist, skipping
+NOTICE:  relation "uk_sys_addons_config_tenant_addon_group_key" already exists, skipping
+ERROR:  recursive query "menu_tree" column 4 has type character varying(512) in non-recursive term but type character varying overall
+LINE 2:     SELECT id, pid, 1 AS level, ''::varchar(512) AS tree
+                                        ^
+HINT:  Cast the output of the non-recursive term to the correct type.
+CREATE DATABASE hotgo_ia1_p19_verify_69150: PASS
+NOTICE:  operator ~~ does not exist, skipping
+NOTICE:  operator !~~ does not exist, skipping
+NOTICE:  已新增菜单按钮 /tenant/open
+NOTICE:  已新增菜单按钮 /tenant/renew
+NOTICE:  已新增菜单按钮 /tenant/stats
+NOTICE:  column "tenant_id" of relation "hg_sys_addons_config" already exists, skipping
+NOTICE:  index "hg_sys_addons_config_addon_name_key_idx" does not exist, skipping
+NOTICE:  index "uk_sys_addons_config_addon_key" does not exist, skipping
+NOTICE:  relation "uk_sys_addons_config_tenant_addon_group_key" already exists, skipping
+Import hotgo-pg.sql: PASS
+Execute p19 first time: PASS
+Execute p19 second time: PASS
+Structural snapshots identical: PASS
+75203b48df83745eb7049414750dd32f55fff4e2b9bde65c0040aa5b0d2fc79c  /tmp/ia1-p19-first-69150.txt
+75203b48df83745eb7049414750dd32f55fff4e2b9bde65c0040aa5b0d2fc79c  /tmp/ia1-p19-second-69150.txt
+                              visible_roots                               
+--------------------------------------------------------------------------
+ Dashboard:Dashboard | Org:组织权限 | System:系统设置 | Monitors:系统运维
+(1 row)
+
+ about_rows 
+------------
+          0
+(1 row)
+
+ orphan_about_role_refs 
+------------------------
+                     31
+(1 row)
+
+ orphan_about_package_refs 
+---------------------------
+                         0
+(1 row)
+
+ name  | pid | level | tree | component |  path  |        redirect        | sort | status 
+-------+-----+-------+------+-----------+--------+------------------------+------+--------
+ asset |   0 |     1 |      | LAYOUT    | /asset | /asset/creditsLogIndex |   90 |      2
+(1 row)
+
+ parent | name | hidden | status |  logs_redirect  
+--------+------+--------+--------+-----------------
+ System | home |      1 |      1 | /system/log/log
+(1 row)
+
+ broken_tree_links 
+-------------------
+                 0
+(1 row)
+
+ orphan_pids 
+-------------
+           0
+(1 row)
+
+
+[MySQL 8 独立容器双次执行]
+MySQL readiness: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+mysql: [Warning] Using a password on the command line interface can be insecure.
+ERROR 1146 (42S02) at line 6596: Table 'hotgo_ia1.hg_sys_package_menu' doesn't exist
+
+[MySQL 8 独立容器双次执行：基础种子 + p9～p18 + p19]
+MySQL readiness: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Import base hotgo.sql without appended migrations: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+mysql: [Warning] Using a password on the command line interface can be insecure.
+mysql: [Warning] Using a password on the command line interface can be insecure.
+ERROR 1267 (HY000) at line 77: Illegal mix of collations (utf8mb4_0900_ai_ci,IMPLICIT) and (utf8mb4_unicode_ci,IMPLICIT) for operation '='
+
+[MySQL 8 独立容器双次执行：菜单依赖迁移链]
+MySQL readiness: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Import base hotgo.sql without appended migrations: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Apply p9_account_membership_mysql.sql: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Apply p10_account_multi_member_mysql.sql: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+ERROR 1267 (HY000) at line 77: Illegal mix of collations (utf8mb4_0900_ai_ci,IMPLICIT) and (utf8mb4_unicode_ci,IMPLICIT) for operation '='
+
+[MySQL 8 独立容器双次执行：最小菜单依赖链]
+MySQL readiness: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Import base hotgo.sql without appended migrations: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Apply p12_package_mysql.sql: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Apply p13_package_menu_mysql.sql: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Apply p15_package_menu_auth_mysql.sql: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Apply p16_addons_config_tenant_mysql.sql: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Apply p17_module_center_menu_mysql.sql: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Apply p18_ai_code_menu_mysql.sql: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Execute p19 first time: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Execute p19 second time: PASS
+mysql: [Warning] Using a password on the command line interface can be insecure.
+Structural snapshots identical: PASS
+1d760f07d56c1631369e61791179d30d05bea6079b928ecf0559f44a78b9b31a  /tmp/ia1-mysql-first-74241.txt
+1d760f07d56c1631369e61791179d30d05bea6079b928ecf0559f44a78b9b31a  /tmp/ia1-mysql-second-74241.txt
+mysql: [Warning] Using a password on the command line interface can be insecure.
+visible_roots	Dashboard:Dashboard | Org:组织权限 | System:系统设置 | Monitors:系统运维
+about_rows	0
+about_role_refs	0
+about_package_refs	0
+asset	asset	0	1		LAYOUT	/asset	/asset/creditsLogIndex	90	2
+home	System	home	1	1	/system/log/log
+broken_tree_links	0
+orphan_pids	0
+NOTICE:  operator ~~ does not exist, skipping
+NOTICE:  operator !~~ does not exist, skipping
+NOTICE:  已新增菜单按钮 /tenant/open
+NOTICE:  已新增菜单按钮 /tenant/renew
+NOTICE:  已新增菜单按钮 /tenant/stats
+NOTICE:  column "tenant_id" of relation "hg_sys_addons_config" already exists, skipping
+NOTICE:  index "hg_sys_addons_config_addon_name_key_idx" does not exist, skipping
+NOTICE:  index "uk_sys_addons_config_addon_key" does not exist, skipping
+NOTICE:  relation "uk_sys_addons_config_tenant_addon_group_key" already exists, skipping
+
+[PostgreSQL about 关联定点复核]
+说明：前一查询 orphan_about_role_refs=31 实际统计的是种子中全部历史孤儿角色关联，并非 about 专属；以下按已读种子 ID 2102/2103 定点验证。
+ about_role_refs 
+-----------------
+               0
+(1 row)
+
+ about_package_refs 
+--------------------
+                  0
+(1 row)
+
+ about_rows 
+------------
+          0
+(1 row)
+
+[验证结论]
+- PostgreSQL 初次执行暴露 recursive CTE anchor 类型错误；将 anchor 改为 text 并同步种子后，全新临时库导入、连续两次 p19、结构快照比较全部 PASS。两份快照 SHA-256 均为 75203b48df83745eb7049414750dd32f55fff4e2b9bde65c0040aa5b0d2fc79c。
+- MySQL 初次直接导入 hotgo.sql 暴露既有种子未合并 p12 导致 hg_sys_package_menu 缺失；后续全量历史链又命中未修改的 p10_menu_type_fix 既有 collation 问题。最终使用基础种子 + 菜单所需 p12/p13/p15/p16/p17/p18 的最小依赖链，p19 连续两次与快照比较均 PASS。两份快照 SHA-256 均为 1d760f07d56c1631369e61791179d30d05bea6079b928ecf0559f44a78b9b31a。
+- 双端均实测：可见 roots 恰好 Dashboard/Org/System/Monitors，about 行与 2102/2103 角色/套餐引用为 0，asset 一级停用，home 挂载 System 且 hidden=1，Logs redirect 正确，broken_tree_links=0，orphan_pids=0。
+- hotgo-pg.sql / hotgo.sql 的 p19 尾段与迁移文件逐字一致：PASS。
+
+[§5.2 逐任务安全自查]
+- [x] 本任务未连接开发库写数据：仅使用新建后销毁的 hotgo_ia1_p19_verify_* / hotgo_ia1_p19_refs_verify_* 数据库及 hotgo-ia1-mysql-* 临时容器；IA1-02 已披露的 Gate A 默认库事件不重复计数。
+- [x] p1～p18 零修改：聚合 SHA-256 与 IA1-01 基线 ff6dfc820907a377f4c54c0d4b8f286aefa15babe69cbadf54001d396073ba39 一致。
+- [x] about/about_index 双端菜单行与关联授权均为 0；前端删除及依赖注入清理已由 IA1-02 验证。
+- [x] asset 为独立一级 status=2；generateDemo 归入 Monitors；生产过滤由 IA1-01 单测覆盖。
+- [x] home 在 System 下，hidden=1/status=1，home_message 由全表递归保留；Logs.Redirect=/system/log/log。
+- [x] 双端全表 broken_tree_links=0、orphan_pids=0，含按钮与 asset 子树。
+- [ ] 全量 Gate IA1-C：属 IA1-05，终验后回填。
+
+[本任务结论]
+p19 双端幂等、种子同步及 ARCH-07 验收通过，允许进入 IA1-04。
+
+[IA1-05 终验回填：§5.2 全项]
+- [x] 写库测试终验均使用独立临时库/--fresh 验证库；IA1-02 初次 Gate A 默认库偏差已以 hotgo_ci_verify 合规复验纠正并留痕。
+- [x] p1～p18 最终聚合 SHA-256=ff6dfc820907a377f4c54c0d4b8f286aefa15babe69cbadf54001d396073ba39，零修改。
+- [x] about 页面、依赖注入、数据库菜单及授权引用均清除；dist 无依赖清单/about 产物。
+- [x] asset 一级 status=2，generateDemo 归入 Monitors，生产过滤 dev/prod 单测通过。
+- [x] home/home_message 挂载 System 且 Logs.Redirect=/system/log/log。
+- [x] IA06 全表 204 行 tree/level 零断链，双端 SQL 实测 orphan_pids=0。
+- [x] Gate IA1-C：check-arch 0 ERROR、fresh PASS=877/FAIL=0、go build、pnpm build 全绿；证据见 2026-12-10_IA1-05.log。
+
+[IA1-05 MySQL 种子补充纠正]
+- 上述 hotgo.sql 尾段一致是任务过程中的历史验证结果；最终确认 UPG-IA1 只要求同步 hotgo-pg.sql，已恢复 hotgo.sql 任务前尾段，避免直接导入时引用既有种子尚未创建的 hg_sys_package_menu。
+- 最终 hotgo-pg.sql 与 p19 PG 迁移尾段仍逐字一致；p19 MySQL 迁移文件独立双次验证结论不变；恢复后的 hotgo.sql 已在全新 MySQL 8 容器直接导入 PASS。
+
