@@ -1,0 +1,74 @@
+GF1-06 evidence - 2026-12-10
+TDD RED static contract before implementation:
+$ forbidden image/background/config patterns
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/manifest/docker/entrypoint.sh:5:tail -f /dev/null
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/Makefile:3:DEPLOY_NAME = "template-single"
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/Makefile:4:DOCKER_NAME = "template-single"
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/Makefile:58:.PHONY: killmain
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/Makefile:59:killmain:
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/Makefile:92:start:
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/hack/config.yaml:37:      - ccr.ccs.tencentyun.com/bufanyun
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/hack/config.yaml:42:      - link: "pgsql:postgres:hg123456@tcp(127.0.0.1:5432)/hotgo"
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/hack/config.yaml:44:#      - link: "pgsql:postgres:hg123456@tcp(127.0.0.1:5432)/hotgo"
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/manifest/docker/Dockerfile:1:FROM loads/alpine:3.8
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/manifest/docker/Dockerfile:8:ADD hack                $WORKDIR/hack/
+
+$ current resource pack sources
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/hack/config.yaml:27:    packSrc: "resource"                    # 将resource目录打包进可执行文件，静态资源无需单独部署
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/scripts/start.sh:182:  ( cd "$SERVER" && go run ./internal/tmpgenpack resource/public internal/packed/packed.go >/dev/null )
+RED confirmed: required forbidden patterns exist.
+
+Gate GF1-B:
+
+$ bash -n scripts/start.sh
+PASS
+$ sh -n server/manifest/docker/entrypoint.sh
+PASS
+$ forbidden Docker/entrypoint patterns
+PASS: none
+PASS: no hack or local config.yaml copied
+
+$ required Dockerfile contracts
+1:FROM golang:1.25-alpine AS builder
+7:RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/hotgo .
+9:FROM alpine:3.21
+23:ENTRYPOINT ["/app/entrypoint.sh"]
+
+$ forbidden hack credentials and registry
+PASS: none
+
+$ forbidden Makefile targets/placeholders
+PASS: none
+
+$ resource pack alignment
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/scripts/start.sh:182:  ( cd "$SERVER" && go run ./internal/tmpgenpack resource/public,resource/template internal/packed/packed.go >/dev/null )
+/Users/botao/workspace/iac-lab/ai-dev2612/FireGo/server/hack/config.yaml:27:    packSrc: "resource/public,resource/template" # 仅打包运行资源，排除开发期 resource/generate
+
+$ gfcli.run.ignorePatterns unchanged
++    packSrc: "resource/public,resource/template" # 仅打包运行资源，排除开发期 resource/generate
+
+Corrected ignorePatterns check (packSrc must not be mistaken for ignorePatterns):
+PASS: gfcli.run.ignorePatterns unchanged
+
+$ make -n build (static parse, no execution)
+PASS
+$ bash scripts/check-arch.sh
+架构体检：7 条规则，0 个 ERROR
+
+[PASS] ARCH-01 内核单向依赖（0）
+[PASS] ARCH-02 插件完全隔离（0）
+[PASS] ARCH-03 薄控制器分层（0）
+[PASS] ARCH-04 模块运行期熔断（0）
+[PASS] ARCH-05 归属域显式声明（0）
+[PASS] ARCH-06 前端 HTTP/UI 规范（0）
+[PASS] ARCH-07 双端迁移成对（0）
+
+全绿：当前仓库基线 0 ERROR
+
+Safety checklist (§5.2):
+[x] 未新增任何第三方 Go / npm 依赖（go.mod/go.sum/package.json 零变更）
+[x] 未修改任何已发布迁移/代码生成模板/packed.go
+[x] internal/library/ 严格限定授权的 token/token.go 与 migrate/migrate.go
+[x] 未修改本地私有 config.yaml，无新增明文密码/密钥
+[x] TDD 静态红灯已留证；Gate GF1-B 真实执行 PASS，无 t.Skip
+[x] bash scripts/check-arch.sh 返回 0 ERROR

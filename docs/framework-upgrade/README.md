@@ -15,6 +15,7 @@
 | UPG-A1 | [05-ai-native-foundation-design.md](05-ai-native-foundation-design.md) | 架构设计 | DONE | FireGo AI-Native 工程底座：`inspect` 实时自省、`gen` 无头 CLI、`doctor` 架构体检、`AGENTS.md` 瘦身 + Skills、零漂移 AI 代码工作台（UPG-IA1 后归入「系统运维」） |
 | UPG-A1 | [06-ai-native-foundation-goal-executable.md](06-ai-native-foundation-goal-executable.md) | 可执行 Goal | DONE | 面向 ZCode `/goal` 一次性落地的 A1-01～A1-07 任务卡、5 道门禁与安全清单（Goal ID: `FG-UPG-A1-2026Q4`） |
 | UPG-IA1 | [07-menu-ia-reorg-goal-executable.md](07-menu-ia-reorg-goal-executable.md) | 可执行 Goal | DONE | 后台菜单已收敛为 4 组可见一级菜单（工作台 / 组织权限 / 系统设置 / 系统运维）、安全清除「关于」及依赖版本泄露、`generateDemo` 入系统运维、`asset` 升独立一级默认隐藏；Gate IA1-A～IA1-C 全绿（Goal ID: `FG-UPG-IA1-2026Q4`） |
+| UPG-GF1 | [08-goframe-runtime-hardening-goal-executable.md](08-goframe-runtime-hardening-goal-executable.md) | 可执行 Goal | DONE | AI 时代黄金样板定位落地与 GoFrame 运行期/交付底座加固：恢复 Context 取消传播、清理 0ms 假 span 与日志敏感头/字段脱敏、生产 CORS 白名单、修复 `PreFilter` 双重反射/panic、底座 `p<N>` + 业务 `biz_*` 极简迁移排序与规范同步、多阶段 Docker 与资源打包统一（Goal ID: `FG-UPG-GF1-2026Q4`） |
 
 ---
 

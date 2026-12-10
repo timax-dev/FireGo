@@ -1,6 +1,9 @@
 # AI 时代外部模块接入规范（FireGo Module Integration Guide）
 
-> 定位：当你希望把一个**外部 GitHub 仓库**或**全新业务子系统**接入 FireGo 时，把仓库地址/需求连同本文档一起交给 AI，即可按统一标准一次集成完毕——编译上线后**自动出现在「系统设置 → 模块中心」**，并**自动支持在「套餐管理」中按模块一键授权给租户**。
+> 定位：FireGo 是 **AI 时代黄金样板仓**，坚持薄底座，不做重型插件 SDK、事件总线或多仓热插拔。
+> 当你希望把一个**外部 GitHub 仓库**或**全新业务子系统**接入 FireGo 时，采用 **Absorb & Adapt**：把外部仓库视作可执行需求说明书，由 AI 吸收核心领域模型、算法与交互意图，按本规范重写为原生干净代码，避免冗余依赖与重型适配层。
+> 编译上线后模块**自动出现在「系统设置 → 模块中心」**，并**自动支持在「套餐管理」中按模块一键授权给租户**。
+> 跨项目同步底座升级采用**原子 commit + 本目录变更说明 + AI 定向合入 + 门禁验真**，不追求机械零冲突 merge。
 
 ---
 
@@ -47,7 +50,10 @@
   - 表登记至 `hgorm.RegisterSharedTable`；所有读写敏感方法首行调用 `hgorm.RequirePlatformIdentity(ctx, "<模块名>")`；
   - 必须将模块的权限前缀与 `MenuRoot` 登记到 `server/internal/consts/tenant.go` 的 `PlatformOnlyModules`（防止漏入租户套餐）。
 - **`account` 域模块**：表含 `account_id` 无 `tenant_id`，登记 `hgorm.RegisterAccountOwnedTable`，Model 层关闭 `FilterAuth`。
-- 建表、默认配置与菜单脚本统一以**幂等 SQL**（`IF NOT EXISTS` / `NOT EXISTS` 守卫）落地至 `server/storage/data/migrate/p<NN>_<moduleName>_{pgsql,mysql}.sql`（**严禁改动已发布迁移**），并同步更新种子 `server/storage/data/hotgo-pg.sql`。
+- 业务表命名 `hg_<domain>_*`；建表、默认配置与菜单脚本统一以**幂等 SQL** 落地至
+  `server/storage/data/migrate/biz_<domain>_<NNN>_<topic>_{pgsql,mysql}.sql`（双端基名成对）。
+  业务 `biz_*` 自动排在全部底座 `p<N>` 之后执行并受 `ARCH-07` 守卫，独立编号不与底座升级撞号；
+  底座自身迁移才用 `p<N>_*_{pgsql,mysql}.sql`。**严禁改动已发布迁移**，种子同步追加 `server/storage/data/hotgo-pg.sql` 末尾。
 
 ### Step 3：后端微架构落位与隐式注册
 
@@ -107,5 +113,5 @@ AI 完成外部模块集成后，必须全部通过以下 4 条检查方可交�
 > 1. 数据归属域：`tenant`（或 `platform` / `account`）；
 > 2. 在 `server/addons/<moduleName>/` 与 `web/src/views/addons/<moduleName>/` 按规范实现，并在 `Skeleton` 中正确声明 `Scope`、`MenuRoot`、`Repo`；
 > 3. 若有模块配置走 `SysAddonsConfig()` 租户覆盖机制，若有 Cron/Queue 入口加入 `addons.IsModuleEnabled` 守卫，若有 WS 事件遵循 `admin/addons/<moduleName>/...` 命名；
-> 4. 补齐幂等迁移 SQL（PostgreSQL + MySQL）与种子同步，严禁改动既有迁移；
+> 4. 按 Absorb & Adapt 原生重写；业务表用 `hg_<domain>_*`，迁移用 `biz_<domain>_<NNN>_*_{pgsql,mysql}.sql`，双端成对并同步种子，严禁改动既有迁移；
 > 5. 补齐隔离/权限单测，并跑通 `go build`、`pnpm build` 与 `bash scripts/test-tenant.sh --fresh`。

@@ -1,0 +1,139 @@
+GF1-05 evidence - 2026-12-10
+TDD RED: undefined compareMigrationName; TestArch07BusinessMigrationPair expected 2 issues got 0 (before implementation).
+
+$ go test -v ./internal/library/migrate/ -run TestCompareMigrationName -count=1
+=== RUN   TestCompareMigrationName
+--- PASS: TestCompareMigrationName (0.00s)
+PASS
+ok  	hotgo/internal/library/migrate	0.407s
+
+$ go test -v ./utility/aikit/... -count=1
+=== RUN   TestArch01InternalImportAddons
+--- PASS: TestArch01InternalImportAddons (0.00s)
+=== RUN   TestArch02AddonIsolation
+--- PASS: TestArch02AddonIsolation (0.00s)
+=== RUN   TestArch03ThinController
+--- PASS: TestArch03ThinController (0.00s)
+=== RUN   TestArch04ModuleEnabledGuard
+--- PASS: TestArch04ModuleEnabledGuard (0.00s)
+=== RUN   TestArch05AddonScopeDeclared
+--- PASS: TestArch05AddonScopeDeclared (0.00s)
+=== RUN   TestArch06FrontendConvention
+--- PASS: TestArch06FrontendConvention (0.00s)
+=== RUN   TestArch07MigrationPair
+--- PASS: TestArch07MigrationPair (0.00s)
+=== RUN   TestArch07BusinessMigrationPair
+--- PASS: TestArch07BusinessMigrationPair (0.00s)
+=== RUN   TestDoctorReportShape
+--- PASS: TestDoctorReportShape (0.00s)
+=== RUN   TestDoctorRealRepoBaseline
+--- PASS: TestDoctorRealRepoBaseline (0.06s)
+=== RUN   TestDoctorCLIJSON
+--- PASS: TestDoctorCLIJSON (4.63s)
+=== RUN   TestGenAddonDryRun
+--- PASS: TestGenAddonDryRun (0.00s)
+=== RUN   TestGenAddonWritesValidSkeleton
+--- PASS: TestGenAddonWritesValidSkeleton (0.00s)
+=== RUN   TestGenAddonRejectsDuplicate
+--- PASS: TestGenAddonRejectsDuplicate (0.00s)
+=== RUN   TestGenAddonValidates
+--- PASS: TestGenAddonValidates (0.00s)
+=== RUN   TestDeriveTableNames
+--- PASS: TestDeriveTableNames (0.00s)
+=== RUN   TestSelectCrudTemplateIndex
+--- PASS: TestSelectCrudTemplateIndex (0.00s)
+=== RUN   TestBuildCrudGenCodes
+--- PASS: TestBuildCrudGenCodes (0.00s)
+=== RUN   TestBuildCrudGenCodesScopeAuto
+--- PASS: TestBuildCrudGenCodesScopeAuto (0.00s)
+=== RUN   TestScanMigrationsNumericOrder
+--- PASS: TestScanMigrationsNumericOrder (0.00s)
+=== RUN   TestInspectReportFields
+--- PASS: TestInspectReportFields (0.00s)
+=== RUN   TestResolveServerRoot
+--- PASS: TestResolveServerRoot (0.00s)
+=== RUN   TestInspectCLIJSON
+--- PASS: TestInspectCLIJSON (0.64s)
+PASS
+ok  	hotgo/utility/aikit	5.859s
+
+$ go test -v ./internal/library/migrate/ -count=1 (fresh isolated copy; db=hotgo_ci_verify)
+=== RUN   TestVerifyChecksum
+--- PASS: TestVerifyChecksum (0.00s)
+=== RUN   TestCompareMigrationName
+--- PASS: TestCompareMigrationName (0.00s)
+=== RUN   TestConcurrentBootPg
+    migrate_boot_test.go:55: PostgreSQL 不可用，跳过并发启动验证: SELECT 1: pq: password authentication failed for user "postgres"
+--- SKIP: TestConcurrentBootPg (0.01s)
+=== RUN   TestFreshInstallPg
+    migrate_pg_test.go:71: PostgreSQL 不可用，跳过全新安装验证: SELECT 1: pq: password authentication failed for user "postgres"
+--- SKIP: TestFreshInstallPg (0.00s)
+=== RUN   TestSplitStatements
+    migrate_split_test.go:49:   [PASS] S01 普通分号切分为两条                                      SELECT 1 | SELECT 2
+    migrate_split_test.go:57:   [PASS] S02 DELIMITER 指令不产出语句                              CREATE PROCEDURE p() BEGIN SELECT 1; END
+    migrate_split_test.go:73:   [PASS] S03 过程体内分号不切分且 END 完整                              语句数=1
+    migrate_split_test.go:81:   [PASS] S04 单引号内分号不切分                                      SELECT 'a;b' | SELECT 2
+    migrate_split_test.go:88:   [PASS] S05 成对单引号转义不误判闭合                                   CALL p('c', '`c` int COMMENT ''租户ID''') | SELECT 2
+    migrate_split_test.go:95:   [PASS] S06 反引号内分号不切分                                      ALTER TABLE `t;x` ADD c int
+    migrate_split_test.go:102:   [PASS] S07 注释与空行不产出语句                                     SELECT 1
+    migrate_split_test.go:108:   [PASS] S08 末尾无分号残余仍产出                                     SELECT 1 | SELECT 2
+    migrate_split_test.go:115:   [PASS] S09 分隔符恢复后继续切分                                     SELECT 1 | SELECT 2 | SELECT 3
+--- PASS: TestSplitStatements (0.00s)
+=== RUN   TestSplitRealMysqlScripts
+    migrate_split_test.go:173:   [PASS] M1 p10_account_multi_member_mysql.sql             语句数=8 过程数=2 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M2 p10_menu_type_fix_mysql.sql                    语句数=12 过程数=1 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M3 p11_brand_assets_mysql.sql                     语句数=2 过程数=0 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M4 p12_package_mysql.sql                          语句数=6 过程数=1 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M5 p13_package_menu_mysql.sql                     语句数=3 过程数=0 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M6 p14_tenant_invite_cron_mysql.sql               语句数=1 过程数=0 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M7 p15_package_menu_auth_mysql.sql                语句数=5 过程数=0 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M8 p16_addons_config_tenant_mysql.sql             语句数=13 过程数=3 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M9 p17_module_center_menu_mysql.sql               语句数=5 过程数=0 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M10 p18_ai_code_menu_mysql.sql                     语句数=3 过程数=0 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M11 p19_menu_ia_reorg_mysql.sql                    语句数=17 过程数=0 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M12 p1_multi_tenant_mysql.sql                      语句数=17 过程数=2 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M13 p1_tenant_menu_mysql.sql                       语句数=10 过程数=0 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M14 p20_menu_ia_root_layout_mysql.sql              语句数=4 过程数=0 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M15 p21_menu_icons_mysql.sql                       语句数=2 过程数=0 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M16 p2_tenant_columns_mysql.sql                    语句数=46 过程数=2 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M17 p3_tenant_columns_mysql.sql                    语句数=60 过程数=4 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M18 p3_tenant_open_menu_mysql.sql                  语句数=4 过程数=1 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M19 p4_serve_log_tenant_mysql.sql                  语句数=8 过程数=2 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M20 p5_member_unique_mysql.sql                     语句数=14 过程数=3 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M21 p6_tenant_soft_delete_mysql.sql                语句数=8 过程数=2 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M22 p7_tenant_audit_mysql.sql                      语句数=8 过程数=2 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M23 p8_tenant_stats_menu_mysql.sql                 语句数=4 过程数=1 DELIMITER残留=false 过程被切碎=false
+    migrate_split_test.go:173:   [PASS] M24 p9_account_membership_mysql.sql                语句数=33 过程数=7 DELIMITER残留=false 过程被切碎=false
+--- PASS: TestSplitRealMysqlScripts (0.00s)
+PASS
+ok  	hotgo/internal/library/migrate	0.497s
+
+$ wc -l AGENTS.md
+     235 /Users/botao/workspace/iac-lab/ai-dev2612/FireGo/AGENTS.md
+
+$ bash scripts/check-arch.sh
+架构体检：7 条规则，0 个 ERROR
+
+[PASS] ARCH-01 内核单向依赖（0）
+[PASS] ARCH-02 插件完全隔离（0）
+[PASS] ARCH-03 薄控制器分层（0）
+[PASS] ARCH-04 模块运行期熔断（0）
+[PASS] ARCH-05 归属域显式声明（0）
+[PASS] ARCH-06 前端 HTTP/UI 规范（0）
+[PASS] ARCH-07 双端迁移成对（0）
+
+全绿：当前仓库基线 0 ERROR
+
+$ go build -o /dev/null .
+PASS: build
+
+Supplemental fresh full regression: PASS=882 FAIL=0 go test exit=0.
+Migration integration audit: TestFreshInstallPg PASS (F01-F13); TestConcurrentBootPg MG01-MG04 PASS; MG05 FAIL: 归属表=30 but stale assertion expects 29. Not modified outside Goal scope.
+
+Safety checklist (§5.2):
+[x] 未新增任何第三方 Go / npm 依赖（go.mod/go.sum/package.json 零变更）
+[x] 未修改任何已发布迁移文件（p1～p21 零变更）与代码生成模板（零变更）
+[x] internal/library/ 严格限定授权的 token/token.go 与 migrate/migrate.go（新增排序测试）
+[x] 未修改本地私有 config.yaml，无新增明文密码/密钥
+[x] 新增 TDD 单测与对应 Gate GF1-A 真实执行 PASS；无 t.Skip
+[x] bash scripts/check-arch.sh 返回 0 ERROR

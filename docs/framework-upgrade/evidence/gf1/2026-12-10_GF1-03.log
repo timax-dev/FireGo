@@ -1,0 +1,186 @@
+GF1-03 evidence - 2026-12-10
+TDD RED: undefined resolveCORSOptions (expected before implementation).
+
+$ go test -v ./internal/logic/middleware/ -run TestCORS -count=1 (fresh isolated copy; db=hotgo_ci_verify)
+=== RUN   TestCORSResolveOptions
+=== RUN   TestCORSResolveOptions/开发空白名单默认反射来源
+=== RUN   TestCORSResolveOptions/开发无Origin默认通配
+=== RUN   TestCORSResolveOptions/开发白名单命中
+=== RUN   TestCORSResolveOptions/开发白名单拒绝
+=== RUN   TestCORSResolveOptions/生产空白名单failclosed
+=== RUN   TestCORSResolveOptions/生产仅空项同样failclosed
+=== RUN   TestCORSResolveOptions/生产白名单精准命中并去末尾斜线
+=== RUN   TestCORSResolveOptions/生产拒绝非同源子域
+=== RUN   TestCORSResolveOptions/生产拒绝同源前缀伪造
+=== RUN   TestCORSResolveOptions/生产通配项不盲放
+=== RUN   TestCORSResolveOptions/通配项不影响合法项
+=== RUN   TestCORSResolveOptions/生产同源无Origin无需跨域头
+--- PASS: TestCORSResolveOptions (0.00s)
+    --- PASS: TestCORSResolveOptions/开发空白名单默认反射来源 (0.00s)
+    --- PASS: TestCORSResolveOptions/开发无Origin默认通配 (0.00s)
+    --- PASS: TestCORSResolveOptions/开发白名单命中 (0.00s)
+    --- PASS: TestCORSResolveOptions/开发白名单拒绝 (0.00s)
+    --- PASS: TestCORSResolveOptions/生产空白名单failclosed (0.00s)
+    --- PASS: TestCORSResolveOptions/生产仅空项同样failclosed (0.00s)
+    --- PASS: TestCORSResolveOptions/生产白名单精准命中并去末尾斜线 (0.00s)
+    --- PASS: TestCORSResolveOptions/生产拒绝非同源子域 (0.00s)
+    --- PASS: TestCORSResolveOptions/生产拒绝同源前缀伪造 (0.00s)
+    --- PASS: TestCORSResolveOptions/生产通配项不盲放 (0.00s)
+    --- PASS: TestCORSResolveOptions/通配项不影响合法项 (0.00s)
+    --- PASS: TestCORSResolveOptions/生产同源无Origin无需跨域头 (0.00s)
+PASS
+ok  	hotgo/internal/logic/middleware	0.583s
+
+$ go test -v ./internal/logic/middleware/ -count=1 (fresh isolated copy; db=hotgo_ci_verify)
+=== RUN   TestAddonRuntimeHTTPAndWorkerGuard
+2026-12-10T14:00:01.330+08:00 [DEBU] {e0f8f11006cfef183f85b3225cae17da} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/logic/middleware/addon_runtime_guard_test.go:63: [ 25 ms] [default] [hotgo_ci_verify] [rows:6  ] SELECT a.attname AS field, t.typname AS type, a.attnotnull AS null, (CASE WHEN d.contype = 'p' THEN 'pri' WHEN d.contype = 'u' THEN 'uni' ELSE '' END) AS key, ic.column_default AS default_value, b.description AS comment, COALESCE(character_maximum_length, numeric_precision, -1) AS length, numeric_scale AS scale FROM pg_attribute a LEFT JOIN pg_class c ON a.attrelid = c.oid LEFT JOIN pg_constraint d ON d.conrelid = c.oid AND a.attnum = d.conkey[1] LEFT JOIN pg_description b ON a.attrelid = b.objoid AND a.attnum = b.objsubid LEFT JOIN pg_type t ON a.atttypid = t.oid LEFT JOIN information_schema.columns ic ON ic.column_name = a.attname AND ic.table_name = c.relname WHERE c.oid = 'hg_sys_addons_install'::regclass AND a.attisdropped IS FALSE AND a.attnum > 0 ORDER BY a.attnum
+2026-12-10T14:00:01.332+08:00 [DEBU] {208e7f1206cfef184085b322840da8b4} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/hgorm/hook/tenant_guard.go:99: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] DELETE FROM "hg_sys_addons_install" WHERE "name"='mw_runtime_guard'
+2026-12-10T14:00:01.334+08:00 [INFO] pid[7030]: http server started listening on [:64284]
+2026-12-10T14:00:01.334+08:00 [INFO] openapi specification is disabled
+
+----------|--------|------------------------------|----------------------------------------------------------------------------|--------------------------------------------------------
+| ADDRESS | METHOD |            ROUTE             |                                  HANDLER                                   |                      MIDDLEWARE                       |
+----------|--------|------------------------------|----------------------------------------------------------------------------|--------------------------------------------------------
+| :64284  | GET    | /admin/mw_runtime_guard/test | hotgo/internal/logic/middleware.TestAddonRuntimeHTTPAndWorkerGuard.func2.2 | middleware.TestAddonRuntimeHTTPAndWorkerGuard.func2.1 |
+|         |        |                              |                                                                            | middleware.(*sMiddleware).Addon                       |
+----------|--------|------------------------------|----------------------------------------------------------------------------|--------------------------------------------------------
+| :64284  | GET    | /admin/not_exists/test       | hotgo/internal/logic/middleware.TestAddonRuntimeHTTPAndWorkerGuard.func2.3 | middleware.TestAddonRuntimeHTTPAndWorkerGuard.func2.1 |
+|         |        |                              |                                                                            | middleware.(*sMiddleware).Addon                       |
+----------|--------|------------------------------|----------------------------------------------------------------------------|--------------------------------------------------------
+
+2026-12-10T14:00:01.335+08:00 [DEBU] {f820b51206cfef184185b3226a548529} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/addons/runtime.go:36: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT version();
+2026-12-10T14:00:01.336+08:00 [DEBU] {f820b51206cfef184185b3226a548529} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/addons/runtime.go:36: [  1 ms] [default] [hotgo_ci_verify] [rows:47 ] SELECT c.relname FROM pg_class c INNER JOIN pg_namespace n ON c.relnamespace = n.oid WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relpartbound IS NULL ORDER BY c.relname
+2026-12-10T14:00:01.336+08:00 [DEBU] {f820b51206cfef184185b3226a548529} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] SELECT "status" FROM "hg_sys_addons_install" WHERE "name"='mw_runtime_guard' LIMIT 1
+    addon_runtime_guard_test.go:95:   [PASS] RG01 HTTP 默认放行                                       allowed
+2026-12-10T14:00:01.336+08:00 [DEBU] {a0c8d31206cfef184285b322ada2dc69} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/addons/install.go:46: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:1] BEGIN (IosolationLevel: Default, ReadOnly: false)
+2026-12-10T14:00:01.337+08:00 [DEBU] {a0c8d31206cfef184285b322ada2dc69} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:1] SELECT * FROM "hg_sys_addons_install" WHERE "name"='mw_runtime_guard' LIMIT 1
+2026-12-10T14:00:01.337+08:00 [DEBU] {a0c8d31206cfef184285b322ada2dc69} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/hgorm/hook/tenant.go:105: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:1] INSERT INTO "hg_sys_addons_install"("name","version","status","created_at","updated_at") VALUES('mw_runtime_guard','',3,'2026-12-10 14:00:01','2026-12-10 14:00:01')  RETURNING "id"
+2026-12-10T14:00:01.339+08:00 [DEBU] {a0c8d31206cfef184285b322ada2dc69} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/addons/install.go:46: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:1] COMMIT
+2026-12-10T14:00:01.340+08:00 [DEBU] {e0cd011306cfef184385b3222ee6ff98} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/hgorm/hook/tenant_audit.go:37: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "status" FROM "hg_sys_addons_install" WHERE "name"='mw_runtime_guard' LIMIT 1
+    addon_runtime_guard_test.go:101:   [PASS] RG02 HTTP 停用后免重启拦截                                   {"code":59,"message":"模块「HTTP运行期守卫」已停用或维护中","timestamp":1796882401,"traceID":"e0cd011306cfef184385b3222ee6ff98"}
+    addon_runtime_guard_test.go:108:   [PASS] RG03 Cron 停用守卫跳过执行                                   calls=0 err=<nil>
+    addon_runtime_guard_test.go:109:   [PASS] RG04 Queue 停用守卫跳过执行                                  calls=0 err=<nil>
+2026-12-10T14:00:01.340+08:00 [DEBU] {08380b1306cfef184485b32253a07a95} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/addons/install.go:46: [  0 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:2] BEGIN (IosolationLevel: Default, ReadOnly: false)
+2026-12-10T14:00:01.340+08:00 [DEBU] {08380b1306cfef184485b32253a07a95} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:2] SELECT * FROM "hg_sys_addons_install" WHERE "name"='mw_runtime_guard' LIMIT 1
+2026-12-10T14:00:01.341+08:00 [DEBU] {08380b1306cfef184485b32253a07a95} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/hgorm/hook/tenant.go:108: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] [txid:2] UPDATE "hg_sys_addons_install" SET "version"='',"status"=1,"updated_at"='2026-12-10 14:00:01' WHERE "name"='mw_runtime_guard'
+2026-12-10T14:00:01.342+08:00 [DEBU] {08380b1306cfef184485b32253a07a95} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/addons/install.go:46: [  1 ms] [default] [hotgo_ci_verify] [rows:0  ] [txid:2] COMMIT
+    addon_runtime_guard_test.go:115:   [PASS] RG05 缓存未失效时仍按旧状态拦截                                   {"code":59,"message":"模块「HTTP运行期守卫」已停用或维护中","timestamp":1796882401,"traceID":"009d2b1306cfef184585b322ce3efe75"}
+2026-12-10T14:00:01.342+08:00 [DEBU] {68df2b1306cfef184685b3227f0ede10} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/hgorm/hook/tenant_audit.go:37: [  0 ms] [default] [hotgo_ci_verify] [rows:1  ] SELECT "status" FROM "hg_sys_addons_install" WHERE "name"='mw_runtime_guard' LIMIT 1
+    addon_runtime_guard_test.go:118:   [PASS] RG06 HTTP 启用并失效后立即放行                                 allowed
+    addon_runtime_guard_test.go:121:   [PASS] RG07 Cron 启用后恢复执行                                    calls=1 err=<nil>
+    addon_runtime_guard_test.go:122:   [PASS] RG08 Queue 启用后恢复执行                                   calls=1 err=<nil>
+    addon_runtime_guard_test.go:125:   [PASS] RG09 未知模块不 panic 且拒绝                                 {"code":62,"message":"模块「not_exists」未注册","timestamp":1796882401,"traceID":"30ee311306cfef184785b3229c4bbe0f"}
+2026-12-10T14:00:01.342+08:00 [INFO] pid[7030]: all servers shutdown
+2026-12-10T14:00:01.344+08:00 [DEBU] {4861331306cfef184885b322cefb41c5} /private/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-ci-server-PT0DHR/internal/library/hgorm/hook/tenant_guard.go:99: [  1 ms] [default] [hotgo_ci_verify] [rows:1  ] DELETE FROM "hg_sys_addons_install" WHERE "name"='mw_runtime_guard'
+--- PASS: TestAddonRuntimeHTTPAndWorkerGuard (0.04s)
+=== RUN   TestCORSResolveOptions
+=== RUN   TestCORSResolveOptions/开发空白名单默认反射来源
+=== RUN   TestCORSResolveOptions/开发无Origin默认通配
+=== RUN   TestCORSResolveOptions/开发白名单命中
+=== RUN   TestCORSResolveOptions/开发白名单拒绝
+=== RUN   TestCORSResolveOptions/生产空白名单failclosed
+=== RUN   TestCORSResolveOptions/生产仅空项同样failclosed
+=== RUN   TestCORSResolveOptions/生产白名单精准命中并去末尾斜线
+=== RUN   TestCORSResolveOptions/生产拒绝非同源子域
+=== RUN   TestCORSResolveOptions/生产拒绝同源前缀伪造
+=== RUN   TestCORSResolveOptions/生产通配项不盲放
+=== RUN   TestCORSResolveOptions/通配项不影响合法项
+=== RUN   TestCORSResolveOptions/生产同源无Origin无需跨域头
+--- PASS: TestCORSResolveOptions (0.00s)
+    --- PASS: TestCORSResolveOptions/开发空白名单默认反射来源 (0.00s)
+    --- PASS: TestCORSResolveOptions/开发无Origin默认通配 (0.00s)
+    --- PASS: TestCORSResolveOptions/开发白名单命中 (0.00s)
+    --- PASS: TestCORSResolveOptions/开发白名单拒绝 (0.00s)
+    --- PASS: TestCORSResolveOptions/生产空白名单failclosed (0.00s)
+    --- PASS: TestCORSResolveOptions/生产仅空项同样failclosed (0.00s)
+    --- PASS: TestCORSResolveOptions/生产白名单精准命中并去末尾斜线 (0.00s)
+    --- PASS: TestCORSResolveOptions/生产拒绝非同源子域 (0.00s)
+    --- PASS: TestCORSResolveOptions/生产拒绝同源前缀伪造 (0.00s)
+    --- PASS: TestCORSResolveOptions/生产通配项不盲放 (0.00s)
+    --- PASS: TestCORSResolveOptions/通配项不影响合法项 (0.00s)
+    --- PASS: TestCORSResolveOptions/生产同源无Origin无需跨域头 (0.00s)
+=== RUN   TestShouldCaptureRequestBody
+=== RUN   TestShouldCaptureRequestBody/普通POST小请求
+=== RUN   TestShouldCaptureRequestBody/GET不读取
+=== RUN   TestShouldCaptureRequestBody/HEAD不读取
+=== RUN   TestShouldCaptureRequestBody/OPTIONS不读取
+=== RUN   TestShouldCaptureRequestBody/忽略路由不读取
+=== RUN   TestShouldCaptureRequestBody/空体不读取
+=== RUN   TestShouldCaptureRequestBody/未知空体允许限长读取
+=== RUN   TestShouldCaptureRequestBody/64KB边界允许
+=== RUN   TestShouldCaptureRequestBody/声明超大包拒绝
+--- PASS: TestShouldCaptureRequestBody (0.00s)
+    --- PASS: TestShouldCaptureRequestBody/普通POST小请求 (0.00s)
+    --- PASS: TestShouldCaptureRequestBody/GET不读取 (0.00s)
+    --- PASS: TestShouldCaptureRequestBody/HEAD不读取 (0.00s)
+    --- PASS: TestShouldCaptureRequestBody/OPTIONS不读取 (0.00s)
+    --- PASS: TestShouldCaptureRequestBody/忽略路由不读取 (0.00s)
+    --- PASS: TestShouldCaptureRequestBody/空体不读取 (0.00s)
+    --- PASS: TestShouldCaptureRequestBody/未知空体允许限长读取 (0.00s)
+    --- PASS: TestShouldCaptureRequestBody/64KB边界允许 (0.00s)
+    --- PASS: TestShouldCaptureRequestBody/声明超大包拒绝 (0.00s)
+=== RUN   TestCtxSkipsOversizedChunkedBody
+--- PASS: TestCtxSkipsOversizedChunkedBody (0.00s)
+=== RUN   TestCtxCapturesNormalBody
+--- PASS: TestCtxCapturesNormalBody (0.00s)
+=== RUN   TestCtxDoesNotCreateFakeMiddlewareSpan
+2026-12-10T14:00:01.345+08:00 [INFO] pid[7030]: http server started listening on [:64285]
+2026-12-10T14:00:01.345+08:00 [INFO] openapi specification is disabled
+
+----------|--------|----------|------------------------------------------------------------------------------|--------------------
+| ADDRESS | METHOD |  ROUTE   |                                   HANDLER                                    |    MIDDLEWARE     |
+----------|--------|----------|------------------------------------------------------------------------------|--------------------
+| :64285  | ALL    | /*       | hotgo/internal/logic/middleware.(*sMiddleware).Ctx                           | GLOBAL MIDDLEWARE |
+----------|--------|----------|------------------------------------------------------------------------------|--------------------
+| :64285  | ALL    | /context | hotgo/internal/logic/middleware.TestCtxDoesNotCreateFakeMiddlewareSpan.func2 |                   |
+----------|--------|----------|------------------------------------------------------------------------------|--------------------
+
+2026-12-10T14:00:01.345+08:00 [INFO] pid[7030]: all servers shutdown
+--- PASS: TestCtxDoesNotCreateFakeMiddlewareSpan (0.00s)
+=== RUN   TestCtxPreservesRequestCancellation
+2026-12-10T14:00:01.345+08:00 [INFO] pid[7030]: http server started listening on [:64286]
+2026-12-10T14:00:01.345+08:00 [INFO] openapi specification is disabled
+
+----------|--------|----------|---------------------------------------------------------------------------|--------------------
+| ADDRESS | METHOD |  ROUTE   |                                  HANDLER                                  |    MIDDLEWARE     |
+----------|--------|----------|---------------------------------------------------------------------------|--------------------
+| :64286  | ALL    | /*       | hotgo/internal/logic/middleware.(*sMiddleware).Ctx                        | GLOBAL MIDDLEWARE |
+----------|--------|----------|---------------------------------------------------------------------------|--------------------
+| :64286  | ALL    | /context | hotgo/internal/logic/middleware.TestCtxPreservesRequestCancellation.func1 |                   |
+----------|--------|----------|---------------------------------------------------------------------------|--------------------
+
+2026-12-10T14:00:01.345+08:00 [INFO] pid[7030]: all servers shutdown
+--- PASS: TestCtxPreservesRequestCancellation (0.00s)
+=== RUN   TestTraceTenant
+    tenant_trace_test.go:37:   [PASS] TR01 开关开启产出租户span                                    n=1
+    tenant_trace_test.go:37:   [PASS] TR02 租户身份属性正确（真实归属）                                  map[member_id:8 tenant_id:8 view_tenant_id:0]
+    tenant_trace_test.go:37:   [PASS] TR03 代管视图属性正确（真实0+视图8）                               n=2
+    tenant_trace_test.go:37:   [PASS] TR04 开关关闭不产生span                                     n=2
+    tenant_trace_test.go:116: G-10 链路租户属性断言：通过 4，失败 0
+--- PASS: TestTraceTenant (0.00s)
+PASS
+ok  	hotgo/internal/logic/middleware	0.311s
+
+$ bash scripts/check-arch.sh
+架构体检：7 条规则，0 个 ERROR
+
+[PASS] ARCH-01 内核单向依赖（0）
+[PASS] ARCH-02 插件完全隔离（0）
+[PASS] ARCH-03 薄控制器分层（0）
+[PASS] ARCH-04 模块运行期熔断（0）
+[PASS] ARCH-05 归属域显式声明（0）
+[PASS] ARCH-06 前端 HTTP/UI 规范（0）
+[PASS] ARCH-07 双端迁移成对（0）
+
+全绿：当前仓库基线 0 ERROR
+
+$ go build -o /dev/null .
+PASS: build
+
+Safety checklist (§5.2):
+[x] 未新增任何第三方 Go / npm 依赖（go.mod/go.sum/package.json 零变更）
+[x] 未修改任何已发布迁移文件（p1～p21 零变更）与代码生成模板（零变更）
+[x] internal/library/ 严格限定 GF1-01 已授权 token/token.go:258 一行
+[x] 未修改本地私有 config.yaml，无新增明文密码/密钥
+[x] TDD 单测与 Gate GF1-A 真实执行 PASS，无 t.Skip
+[x] bash scripts/check-arch.sh 返回 0 ERROR
