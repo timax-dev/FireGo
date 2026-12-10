@@ -2,8 +2,9 @@
 system:
   # 应用名称
   appName: "firego"
-  # debug开关，开启后接口出现错误时会向前端输出堆栈信息，可选：false|true，默认为true
-  debug: true
+  # debug开关，开启后接口出现错误时会向前端输出堆栈信息，可选：false|true
+  # 缺省 false（fail-closed）；product 模式下代码强制关闭（堆栈含服务器绝对路径与内部包结构）
+  debug: false
   # gf运行模式，可选：not-set|develop|testing|staging|product。product模式下后台【开发工具】菜单自动隐藏
   mode: "develop"
   # IP归属地解析方法，可选：cz88|whois，默认为whois
@@ -60,9 +61,9 @@ server:
   accessLogPattern: "access/{Y-m-d}.log"      # 访问日志文件格式。默认为"access-{Ymd}.log"
   maxHeaderBytes: "100KB"                     # 请求头大小限制，请求头包括客户端提交的Cookie数据，默认设置为100KB
   clientMaxBodySize: "200MB"                  # 客户端提交的Body大小限制，同时也影响文件上传大小，默认设置为200MB
-  serverAgent: "HG HTTP Server"               # 服务端Agent信息。默认为"HG HTTP Server"
+  serverAgent: "HG HTTP Server"               # 服务端Agent信息。默认为"HG HTTP Server"；product 模式下代码强制置空（避免响应头暴露框架指纹）
   # PProf配置
-  pprofEnabled: true                          # 是否开启PProf性能调试特性。默认为false
+  pprofEnabled: false                         # 是否开启PProf性能调试特性。默认为false；product 模式下代码强制关闭（协程栈会泄露依赖模块与精确版本号）
   pprofPattern: "/pprof"                      # 开启PProf时有效，表示PProf特性的页面访问路径，对当前Server绑定的所有域名有效。
   # 服务日志配置
   logger:

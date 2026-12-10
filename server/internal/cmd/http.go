@@ -28,6 +28,18 @@ var (
 			// 初始化http服务
 			s := g.Server()
 
+			// 生产模式关闭调试/文档/指纹面（fail-closed）：
+			//   - pprof 无需登录即可拿到协程栈/堆快照/cmdline，栈里含依赖模块与精确版本
+			//     （如 gogf/gf/v2@v2.10.7），可直接反查已知漏洞；
+			//   - openapiPath 与 swaggerPath 会暴露全部接口契约；
+			//   - serverAgent 会通过 Server 响应头暴露框架指纹。
+			// 开发/测试环境保持开启，便于本地调试与「文档中心-API文档」。
+			if gmode.IsProduct() {
+				if err = applyProductSecurityConfig(s); err != nil {
+					return err
+				}
+			}
+
 			// 初始化请求前回调
 			s.BindHookHandler("/*any", ghttp.HookBeforeServe, service.Hook().BeforeServe)
 

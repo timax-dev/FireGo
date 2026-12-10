@@ -56,6 +56,10 @@ PKGS=(
   ./internal/logic/middleware/
   ./internal/global/
   ./internal/library/storager/
+  ./internal/cmd/
+  ./internal/controller/admin/common/
+  ./internal/controller/home/base/
+  ./utility/simple/
   ./utility/aikit/...
 )
 

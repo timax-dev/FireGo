@@ -39,15 +39,27 @@ func (c *cSite) Ping(_ context.Context, _ *common.SitePingReq) (res *common.Site
 }
 
 // Config 获取配置
+//
+// 该接口在登录前被调用（前端需要 wsAddr/domain 才能建立连接），因此不能挂鉴权。
+// 响应里只回运维必需字段：version 与 mode 属于部署指纹（精确版本号 + 是否 develop），
+// 一旦泄露即可反向定位已知漏洞与调试面，故生产模式下置空，仅开发/测试环境返回。
 func (c *cSite) Config(ctx context.Context, _ *common.SiteConfigReq) (res *common.SiteConfigRes, err error) {
 	request := ghttp.RequestFromCtx(ctx)
 	res = &common.SiteConfigRes{
-		Version: consts.VersionApp,
-		WsAddr:  c.getWsAddr(ctx, request),
-		Domain:  c.getDomain(ctx, request),
-		Mode:    gmode.Mode(),
+		WsAddr: c.getWsAddr(ctx, request),
+		Domain: c.getDomain(ctx, request),
 	}
+	res.Version, res.Mode = siteConfigPublicFields(gmode.IsProduct())
 	return
+}
+
+// siteConfigPublicFields 决定 /site/config 是否回部署指纹字段。
+// product 模式下两者一律为空：version 是精确版本号、mode 会暴露 develop（即调试面开启）。
+func siteConfigPublicFields(isProduct bool) (version, mode string) {
+	if isProduct {
+		return "", ""
+	}
+	return consts.VersionApp, gmode.Mode()
 }
 
 func (c *cSite) getWsAddr(ctx context.Context, request *ghttp.Request) string {

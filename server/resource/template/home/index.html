@@ -21,7 +21,7 @@
 <body>
 <div style="padding-top: 100px;text-align:center;">
     <h1><p>Hello，@{.Data.name}!!</p></h1>
-    <h2><p>当前版本：@{.Data.version}</p></h2>
+    @{if .Data.version}<h2><p>当前版本：@{.Data.version}</p></h2>@{end}
 </div>
 </body>
 <script>

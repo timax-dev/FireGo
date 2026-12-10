@@ -8,6 +8,7 @@ package base
 import (
 	"context"
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/util/gmode"
 	"hotgo/api/home/base"
 	"hotgo/internal/consts"
 	"hotgo/internal/model"
@@ -30,10 +31,18 @@ func (a *cSite) Index(ctx context.Context, _ *base.SiteIndexReq) (res *base.Site
 }
 
 // Home 欢迎页：保留原有渲染逻辑，路径迁到 /home。
+// 生产模式下隐藏精确版本号，避免未登录页面暴露部署指纹。
 func (a *cSite) Home(ctx context.Context, _ *base.SiteHomeReq) (res *base.SiteHomeRes, err error) {
 	service.View().Render(ctx, model.View{Data: g.Map{
 		"name":    simple.AppName(ctx),
-		"version": consts.VersionApp,
+		"version": homePublicVersion(gmode.IsProduct()),
 	}})
 	return
+}
+
+func homePublicVersion(isProduct bool) string {
+	if isProduct {
+		return ""
+	}
+	return consts.VersionApp
 }
