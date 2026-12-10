@@ -11,6 +11,34 @@
 
 > 如果升级(覆盖)代码后打开会出现 sql 报错, 请检查更新的数据库格式或自行调整
 
+### v3.2.0（AI 时代黄金样板底座封板）
+
+updated 2026.12.10
+
+**模块中心与套餐闭环（UPG-M1）**
+- 升级：退场历史插件应用市场，落地模块中心（`/system/module`）与套餐按模块分组授权闭环、支持一键同步存量租户权限
+- 新增：`hg_sys_addons_config` 多租户覆盖（`p16`/`p17`），平台模板（0）与租户覆盖（T）隔离，只读代管态禁止写入
+- 安全：补齐模块运行期软启停全链路熔断（HTTP / WebSocket / Cron / Queue + 集群同步），并移除 `hgexample` 运行期注册与演示前端
+
+**双热更新开发流（UPG-D1）**
+- 新增：`scripts/dev.sh` 一键启动后端 `gf run`（@8000）+ 前端 Vite HMR（@8001）双热更新，支持 `--check` / `--status` / `--stop` / `--install-gf`
+- 优化：`scripts/start.sh` 全面兼容 macOS / Linux，统一资源打包口径为 `resource/public,resource/template`
+
+**AI-Native 工程底座（UPG-A1）**
+- 新增：无头 CLI `inspect` / `doctor` / `gen`（`addon`/`crud`/`dao`/`service`）与 `scripts/check-arch.sh` 7 条架构体检规则
+- 新增：只读实时「AI 代码」工作台（`/develop/aiCode`，`p18`），精简 `AGENTS.md`（235 行）并沉淀 4 份仓库级 `.agents/skills/firego-*`
+
+**菜单架构与安全去指纹（UPG-IA1 + 安全收口）**
+- 重构：后台顶层菜单收敛为 4 组可见一级菜单（工作台 / 组织权限 / 系统设置 / 系统运维，`p19`/`p20`/`p21`），`generateDemo` 生产自动隐藏，`asset` 升格一级默认停用
+- 安全：物理删除「关于」页及 `vite.config.ts` 依赖版本注入泄露；生产模式强制关闭 `pprof`/OpenAPI/Swagger/`Server` 指纹头与堆栈回吐，剥离 `/site/config` 与 `/home` 未登录版本号
+
+**GoFrame 运行期与交付底座加固（UPG-GF1）**
+- 修复：移除全局 `r.GetNeverDoneCtx()` 恢复 HTTP 主链路 Context 取消与超时传播，9 处 HTTP/Hook 异步协程显式切换 `simple.SafeGoDetached`
+- 安全：移除 0ms 假 `middleware.ctx` span、按需限长（≤ 64KB）采集请求体、访问日志脱敏 `Authorization`/`Cookie` 与递归敏感字段、生产 CORS 白名单 fail-closed（保留 `X-Tenant-Id` 与预检自定义头兼容）
+- 优化：修复 `PreFilter` 非指针 panic 并消除非 Filter 路由双重解析；`migrate.go` 升级为底座 `p<N>` 数值序优先 + 业务 `biz_*` 排后执行，`ARCH-07` 同步校验 `biz_*` 双端成对
+- 交付：重写多阶段官方镜像 `Dockerfile`（`golang:1.25-alpine` → `alpine:3.21`，禁止打入 `hack/` 与本地 `config.yaml`）、`entrypoint.sh` 改为 `exec` PID 1 支持优雅停机、脱敏 `hack/config.yaml` 并清理 `Makefile`
+- 回归：全量 **882+ 断言** 全绿，`check-arch.sh` 7/7 PASS
+
 ### v3.1.0（代码生成器能力增强）
 
 updated 2026.12.10

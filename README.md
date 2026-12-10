@@ -8,7 +8,7 @@
     </p>
     <p align="center">
         <a href="https://goframe.org/pages/viewpage.action?pageId=1114119" target="_blank">
-	        <img src="https://img.shields.io/badge/goframe-2.10.6-green" alt="goframe">
+	        <img src="https://img.shields.io/badge/goframe-2.10.7-green" alt="goframe">
 	    </a>
 	    <a href="https://v3.vuejs.org/" target="_blank">
 	        <img src="https://img.shields.io/badge/vue.js-vue3.5-green" alt="vue">
@@ -23,7 +23,7 @@
 		    <img src="https://img.shields.io/badge/vite-%3E6.4.4-yellow" alt="vite">
 		</a>
 		<img src="https://img.shields.io/badge/license-MIT-success" alt="license">
-		<img src="https://img.shields.io/badge/version-v3.1.0-orange" alt="version">
+		<img src="https://img.shields.io/badge/version-v3.2.0-orange" alt="version">
 		<img src="https://img.shields.io/badge/multi--tenant-C%20architecture-purple" alt="multi-tenant">
 	</p>
 </div>
@@ -36,7 +36,7 @@ Naive UI + Vite + TypeScript），重点扩展**多租户能力**，并落地「
 C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营、审计与代管。
 
 > **品牌与发版**：FireGo 使用独立版本线，不沿用上游 2.x 编号。
-> 版本线：`v1.0.0` 品牌首版 → `v2.x` 二开阶段（沿用上游编号，已冻结）→ **`v3.0.0` 起品牌自主发版**（当前 `v3.1.0`）。
+> 版本线：`v1.0.0` 品牌首版 → `v2.x` 二开阶段（沿用上游编号，已冻结）→ **`v3.0.0` 起品牌自主发版**（当前 `v3.2.0`）。
 > 上游基线版本见下表「二次开发基线」，两者是不同维度的编号。
 
 ## 二次开发基线
@@ -46,7 +46,7 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 | 上游项目 | [bufanyun/hotgo](https://github.com/bufanyun/hotgo)（HotGo v2.0 分支） |
 | 二次开发基线版本 | **HotGo v2.0 / `2.19.0`**，上游提交 `5f6aae1`（2026-11-21） |
 | 基线技术栈 | GoFrame v2、Vue 3、Naive UI、Vite、TypeScript、Casbin、JWT |
-| 当前平台版本 | **`v3.1.0`**（后端 `consts.VersionApp`、前端 `web/package.json`） |
+| 当前平台版本 | **`v3.2.0`**（后端 `consts.VersionApp`、前端 `web/package.json`） |
 | 变更记录 | [更新历史](docs/guide-zh-CN/start-update-log.md) |
 | 品牌 | FireGo / 火狗（展示名：FireGo管理系统） |
 
@@ -56,15 +56,16 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 
 | 阶段 | 升级内容 |
 |---|---|
-| **依赖升级** | GoFrame 由基线的 **v2.10.3** 升级至 **v2.10.6**（前端 Vue 3.5 / Naive UI 2.45 / Vite 6 / TypeScript 5 沿用基线版本） |
+| **依赖升级** | GoFrame 由基线的 **v2.10.3** 升级至 **v2.10.7**（前端 Vue 3.5 / Naive UI 2.45 / Vite 6 / TypeScript 5 沿用基线版本） |
 | **多租户基础（G-01～G-16）** | 租户主数据与身份上下文、读写行级隔离默认化、租户级配置与字典覆盖、跨租户审计、平台超管只读代管、租户维度统计、集群缓存失效广播、并发启动迁移互斥、启动时迁移执行器、种子 SQL 多租户结构、CI 回归门禁 |
 | **隔离加固（P0）** | 显式 `SystemScope`（platform/tenant/specified/all/account，无身份 fail-closed）、共享表白名单、平台默认只读 `tenant_id=0`、只读代管写守卫、超管平台条件、ORM Hook 防覆盖、集群强制 Redis、Pub/Sub 自动重连与全量兜底、迁移 checksum 不一致中止、WebSocket 身份失效、多租户关闭自助注册 |
 | **全局账号 C 架构（P1–P5）** | `hg_admin_account` 账号表与事务双写、账号权威登录、Token 版本（`auth_version`/`session_version`）、登录选租户挑战、会话内切换、邀请与两阶段开通状态机、成员列表 Join 账号、成员软删/恢复、账号与成员凭据权限拆分 |
 | **收尾与门禁（P6–P7）** | 全量回归至 **673 断言**、前端构建、备份/迁移演练/监控告警/smoke/回滚演练脚本 |
 | **安全加固** | 移除登录页「演示角色登录」与演示页硬编码种子凭据、`system.isDemo` 缺省改为 `false`（fail-closed）、种子账号初始口令改为 `admin@123`（上线前须改强口令） |
 | **代码生成器（v3.1.0）** | 数据归属域三态（platform/tenant/account）、归属列七个输出面统一收敛、平台/账号域守卫与表登记、菜单页面级结构、id 隐藏与查询字段放开、新增/编辑统一抽屉 |
+| **AI 时代黄金样板底座（v3.2.0）** | 模块中心与套餐分组授权闭环（UPG-M1）、双热更新开发流与 macOS 兼容（UPG-D1）、AI-Native 工具链 `inspect`/`doctor`/`gen` + `AGENTS.md` + 4 Skills 与只读工作台（UPG-A1）、4 组精简一级菜单与清除关于页依赖泄露（UPG-IA1）、生产去指纹/调试面关闭/日志脱敏/CORS 白名单/Context 取消/`p<N>`+`biz_*` 分轨排序/多阶段 Docker（UPG-GF1） |
 
-> 升级过程与设计细节见 [多租户文档](docs/multi-tenant/README.md)：[设计规范](docs/multi-tenant/01-design.md) · [安装与部署](docs/multi-tenant/02-deployment.md) · [运维手册](docs/multi-tenant/03-operations.md) · [C 架构](docs/multi-tenant/04-global-account-membership.md) · [Goal 执行计划](docs/multi-tenant/05-goal-plan.md)。
+> 升级过程与设计细节见 [多租户文档](docs/multi-tenant/README.md) 与 [框架升级文档](docs/framework-upgrade/README.md)。
 
 ### 多租户能力一览
 
