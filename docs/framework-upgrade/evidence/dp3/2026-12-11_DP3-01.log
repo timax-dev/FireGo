@@ -1,0 +1,72 @@
+# DP3-01 证据：后端系统配置 /config/get 防密钥泄露与测试通道平台守卫
+
+日期：2026-12-11
+Goal：FG-UPG-DP3-2026Q4
+
+## TDD RED（实现前：守卫入口未定义，编译期失败）
+
+```
+$ go vet ./internal/logic/sys/
+vet: internal/logic/sys/config_dual_plane_test.go:116:35:
+  service.SysConfig().GetConfigForBackstage undefined
+  (type "hotgo/internal/service".ISysConfig has no field or method GetConfigForBackstage)
+```
+
+## 实现方案（最小合规，守住内部读取不受影响）
+
+1. 新增 `service.ISysConfig.GetConfigForBackstage`（logic/sys/config.go）：
+   仅 HTTP `/config/get` 后台配置页使用；租户身份（`contexts.GetUser != nil && !IsCompanyDept`，
+   含 Handoff 目标租户身份）读取分组时：
+   经 `tenantconf.EffectiveRows` 取生效行后仅保留 `tenantconf.IsOverridable` 白名单键；
+   分组内无任何可覆盖键（smtp/sms/pay/wechat/upload/geo/login/cash 等纯平台分组）→
+   报错「配置分组[%v]属于平台统一配置，不支持租户查看或修改」。
+2. `GetConfigByGroup` 保持不鉴权：内部 `GetBasic/GetLogin/GetSmtp/GetGeo`
+   与 `logic/admin/cash.go` 提现业务读取不受影响（用户约束 1）。
+3. `controller/admin/sys/config.go GetConfig` 改调 `GetConfigForBackstage`；
+   `/config/getCash` 保持原状（租户提现页依赖且 cash 分组无密钥，仅开关/费率）。
+4. `cEms.SendTest` / `cSms.SendTest` 首行 `RequirePlatformIdentity(ctx, "配置联调测试")`
+   （有 controller 守卫先例 cron.go）；`SendBindEms`/`SendBindSms` 不动。
+
+## TDD GREEN（fresh 副本库 firego_dp3_verify 上运行，不触开发库）
+
+```
+$ bash /tmp/dp3_test.sh ./internal/logic/sys/ -run TestDp3 -v
+--- PASS: TestDp3BackstageConfigTenantReadGuard (0.09s)
+--- PASS: TestDp3BackstageConfigTenantWriteScope (0.01s)
+--- PASS: TestDp3BackstageConfigPlatformReadWrite (0.01s)
+--- PASS: TestDp3InternalConfigReadsUnaffected (0.00s)
+--- PASS: TestDp3SendTestPlatformGuard (0.00s)
+PASS
+ok  	hotgo/internal/logic/sys	0.843s
+[config.yaml restored]
+```
+
+## 基线预存失败说明（不属于本任务卡引入）
+
+`TestPackageModuleGroupsAndSync` 的 PS08/PS10/PS11/PS14 在 fresh 副本库上失败
+（期望 AddedGrantCount=3，实际 4）。经 `git stash push -u -- server/` 撤掉全部 DP3
+改动后重测**同样失败**，确认与 DP3-01 无关，系本地种子菜单与测试期望漂移的预存问题。
+权威门禁 `scripts/test-tenant.sh --fresh` 的最终判定由 DP3-06 统一跑。
+
+## 改动文件
+
+```
+server/internal/logic/sys/config.go                        +60
+server/internal/service/sys.go                             +4
+server/internal/controller/admin/sys/config.go             +2
+server/internal/controller/admin/common/ems.go             +4（import + SendTest 守卫）
+server/internal/controller/admin/common/sms.go             +4（import + SendTest 守卫）
+server/internal/logic/sys/config_dual_plane_test.go        新增 300+ 行
+```
+
+## 检查项
+
+- [x] 租户身份调后台配置入口请求 smtp/sms/upload/pay/wechat/geo/login/cash → 全部拒绝，零密钥返回（C1）
+- [x] 租户身份读 basic → 仅含 basicName/basicLogo/basicCopyright/basicIcpCode/basicCloseText 白名单键，绝不含 basicDomain/basicWsAddr/basicSystemOpen（C2）
+- [x] 租户与 Handoff super 写 basicName → 落库 tenant_id=8，tenant_id=0 平台默认行未被污染；写 basicDomain → 拒绝（C3）
+- [x] 平台身份后台读写 basic/smtp/pay 等全部分组 → 正常（C4，写验证用同值回写不产生脏数据）
+- [x] 租户身份内部 GetSmtp/GetLogin/GetBasic/GetGeo 与提现业务 GetConfigByGroup(cash) → 全部正常（C5）
+- [x] 租户调 Ems.SendTest/Sms.SendTest → 被平台守卫拒绝；平台身份通过鉴权校验（C6，不触发真实投递）
+- [x] SendBindEms/SendBindSms 换绑发信路径未加守卫，租户可用
+- [x] 测试仅在 fresh 副本库运行，夹具 zzdp3_ 前缀用完清理，租户配置缓存失效
+- [x] 无 SKIP 项

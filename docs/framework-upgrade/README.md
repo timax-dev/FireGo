@@ -18,6 +18,8 @@
 | UPG-GF1 | [08-goframe-runtime-hardening-goal-executable.md](08-goframe-runtime-hardening-goal-executable.md) | 可执行 Goal | DONE | AI 时代黄金样板定位落地与 GoFrame 运行期/交付底座加固：恢复 Context 取消传播、清理 0ms 假 span 与日志敏感头/字段脱敏、生产 CORS 白名单、修复 `PreFilter` 双重反射/panic、底座 `p<N>` + 业务 `biz_*` 极简迁移排序与规范同步、多阶段 Docker 与资源打包统一（Goal ID: `FG-UPG-GF1-2026Q4`） |
 | UPG-DP1 | [09-dual-plane-separation-goal-executable.md](09-dual-plane-separation-goal-executable.md) | 可执行 Goal | DONE | 平台控制面（`/platform/*`）与租户业务面（`/tenant/*`）单仓双面分离：入口中间件强制身份隔离、平台→租户新窗口 30 秒一次性跳转票据（支持超管/只读模式且不踢客户单端会话）、多窗口 Storage 隔离与 `ARCH-08` 双面门禁（Goal ID: `FG-UPG-DP1-2026Q4`） |
 | UPG-QA1 | [10-dual-plane-e2e-click-test-goal-executable.md](10-dual-plane-e2e-click-test-goal-executable.md) | 可执行 Goal | DONE | 双面全按钮真实浏览器点击测试、全角色授权边界核查（`admin`/`test`/`ameng`/`abai`/`asong` + 新窗口 `super`/`readonly` 代理）与前端 0 报错/0 异常请求清零（Goal ID: `FG-UPG-QA1-2026Q4`） |
+| UPG-DP2 | [11-codegen-dual-plane-goal-executable.md](11-codegen-dual-plane-goal-executable.md) | 可执行 Goal | DONE | 代码生成器双面适配与路由修复：`genrouter.RegisterPlatform` 移除误挂 `Develop`、`router.go.template` 按域分流、插件跨面校验、`gen addon` CLI 升级输出 `RegisterPlane` 双面路由；DP2-01～05 全绿留证 `evidence/dp2/`（Goal ID: `FG-UPG-DP2-2026Q4`） |
+| UPG-DP3 | [12-tenant-subfeature-cleanup-goal-executable.md](12-tenant-subfeature-cleanup-goal-executable.md) | 可执行 Goal | DONE | 租户面共享子功能与配置双面清理：封堵 `/tenant/config/get` 平台密钥泄露与前端 8 个平台 Tab/运维字段残留、修复租户保存基本设置、收口 `Provinces` 共享表写权限（`p27`）及 `Ems/Sms.SendTest`、优化部门类型与字典只读覆盖体验；DP3-01～06 全绿留证 `evidence/dp3/`（Goal ID: `FG-UPG-DP3-2026Q4`） |
 
 ---
 

@@ -1,0 +1,159 @@
+# DP3-06 证据：文档同步、全量门禁复跑与证据归档
+日期：2026-12-11
+Goal：FG-UPG-DP3-2026Q4
+
+## 文档同步
+- [x] docs/framework-upgrade/README.md：UPG-DP3 状态 READY → DONE
+22:| UPG-DP3 | [12-tenant-subfeature-cleanup-goal-executable.md](12-tenant-subfeature-cleanup-goal-executable.md) | 可执行 Goal | DONE | 租户面共享子功能与配置双面清理：封堵 `/tenant/config/get` 平台密钥泄露与前端 8 个平台 Tab/运维字段残留、修复租户保存基本设置、收口 `Provinces` 共享表写权限（`p27`）及 `Ems/Sms.SendTest`、优化部门类型与字典只读覆盖体验；DP3-01～06 全绿留证 `evidence/dp3/`（Goal ID: `FG-UPG-DP3-2026Q4`） |
+
+## 门禁 1：bash scripts/check-arch.sh（8/8 PASS，0 ERROR，退出码 0）
+$ bash scripts/check-arch.sh
+架构体检：8 条规则，0 个 ERROR
+
+[PASS] ARCH-01 内核单向依赖（0）
+[PASS] ARCH-02 插件完全隔离（0）
+[PASS] ARCH-03 薄控制器分层（0）
+[PASS] ARCH-04 模块运行期熔断（0）
+[PASS] ARCH-05 归属域显式声明（0）
+[PASS] ARCH-06 前端 HTTP/UI 规范（0）
+[PASS] ARCH-07 双端迁移成对（0）
+[PASS] ARCH-08 双面边界隔离（0）
+
+全绿：当前仓库基线 0 ERROR
+ARCH_RC=0
+
+说明：本门禁在「为 Goal 点名的 server/internal/consts/tenant_platform_only_test.go 补充
+  TestPlatformOnlyModules_ProvincesRegistered 省市区登记断言」之后，于最终代码状态完整复跑一次，
+  随后对新增的 config_dual_plane_test.go 执行 gofmt 规整，并在完整 gofmt 后的最终代码状态
+  再复跑一次本门禁（完整日志 tenant-reg-yMsyMJ）。下方计数与包级结果均取自该最终运行：
+  PASS=983，FAIL=0，SKIP=0，13 个 TestDp3* 用例 + TestPlatformOnlyModules_ProvincesRegistered 全 PASS。
+## 门禁 2：PG_CONTAINER=yusponge-postgres PGUSER=yudao PGPASSWORD=<redacted> bash scripts/test-tenant.sh --fresh
+断言统计（脚本口径：排除含 fail-closed 的行被 [FAIL] 误命中）：
+  PASS=983   （要求 ≥ 982）
+  FAIL=0   （要求 0）
+  SKIP=0   （要求 0）
+  go test --- FAIL 数=0；FAIL 包数=0
+  退出码=0（全部通过）
+
+包级结果（全部 ok）：
+  ok  	hotgo/internal/consts	0.543s
+  ok  	hotgo/internal/library/addons	0.496s
+  ok  	hotgo/internal/library/token	0.415s
+  ok  	hotgo/internal/router	0.705s
+  ok  	hotgo/internal/library/hgorm	0.846s
+  ok  	hotgo/internal/library/hgorm/handler	0.501s
+  ok  	hotgo/internal/library/hgorm/hook	0.548s
+  ok  	hotgo/internal/library/casbin	0.636s
+  ok  	hotgo/internal/library/tenantconf	1.681s
+  ok  	hotgo/internal/library/hggen/views	0.514s
+  ok  	hotgo/internal/library/migrate	2.506s
+  ok  	hotgo/internal/library/cache	0.438s
+  ok  	hotgo/internal/library/hgrds/pubsub	0.412s
+  ok  	hotgo/internal/websocket	0.456s
+  ok  	hotgo/internal/logic/admin	1.957s
+  ok  	hotgo/internal/logic/sys	1.452s
+  ok  	hotgo/internal/logic/middleware	0.562s
+  ok  	hotgo/internal/global	0.812s
+  ok  	hotgo/internal/library/storager	0.441s
+  ok  	hotgo/internal/cmd	0.576s
+  ok  	hotgo/internal/controller/admin/common	0.470s
+  ok  	hotgo/internal/controller/home/base	0.442s
+  ok  	hotgo/utility/simple	0.602s
+  ok  	hotgo/utility/aikit	12.340s
+
+### 门禁 2 首次运行的唯一失败项与修复（DP3-03 新安全契约导致既有断言需同步）
+首次运行输出：
+  ---------------- 失败断言 ----------------
+      qa1_plane_auth_test.go:59:   [FAIL] QA111 tenant 业务菜单 apply_provinces                          应有真实业务入口
+
+原因：QA1 阶段 qa1_plane_auth_test.go 把 apply_provinces 列为租户 tenant 角色的 required 菜单；
+      DP3-03 按 Goal 要求将省市区管理菜单收回平台（p27 撤销租户授权 + PlatformOnlyModules 登记），
+      二者直接冲突。安全契约以 DP3-03 为准（租户不得持有共享表管理入口）。
+修复：将 apply_provinces 从 tenant 的 required 移入 forbidden（QA112 断言其不得出现），
+      使该测试与 DP3-03 目标态一致；修复后本门禁复跑 0 FAIL。
+改动：server/internal/logic/sys/qa1_plane_auth_test.go 第 50 行
+ server/internal/logic/sys/qa1_plane_auth_test.go | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+### 关于本地 firego_dp3_verify 副本库上 TestPackageModuleGroupsAndSync 的 PS08/PS10/PS11/PS14
+在本地临时副本库（仅导入 hotgo-pg.sql、未跑迁移器）上该测试部分断言失败；
+经 git stash push -u -- server/ 撤掉全部 DP3 改动后重测**同样失败**，确认为本地副本与
+权威门禁库的菜单基数差异所致，非 DP3 引入。权威门禁 scripts/test-tenant.sh --fresh 中
+TestPackageModuleGroupsAndSync 结果为 PASS（见上方 ok 列表与日志）。
+--- PASS: TestPackageModuleGroupsAndSync (0.04s)
+
+## 门禁 3：cd web && pnpm exec esno tests/plane.test.ts && pnpm exec esno tests/runtime-guards.test.ts（及本 Goal 新增前端单测）
+$ pnpm exec esno tests/plane.test.ts && pnpm exec esno tests/runtime-guards.test.ts
+PASS plane storage: platform/tenant/handoff-A/handoff-B/legacy isolated
+PASS Handoff logout clears only its sessionStorage, including config and handoff marker
+PASS hash navigation preserves plane query and existing hash route
+PASS websocket opens only for authenticated configured sessions
+PASS post submit invokes onInvalid on validation failure and absorbs save rejection
+GATE3_CHAIN_RC=0
+
+$ pnpm exec esno tests/plane-config.test.ts   # DP3-02 新增
+PASS plane-config: tenant single-tab + URL fallback + payload whitelist
+RC=0
+$ pnpm exec esno tests/plane-dept-dict.test.ts  # DP3-04 新增
+PASS plane-dept-dict: dept company filter + dict readonly badge
+RC=0
+
+说明：tests/frontend-regressions.test.ts 需要 FIREGO_PLAYWRIGHT_PATH 指向本地 Playwright，
+不属于本 Goal 门禁 3 指定范围（Goal 仅列 plane.test.ts、runtime-guards.test.ts 及本 Goal 新增单测），未纳入。
+
+## 门禁 4：cd web && pnpm build（0 报错）
+$ pnpm build
+(node:29971) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+✨ [firego] - configuration file is build successfully:
+dist/app.config.js
+
+✨ [firego] - build successfully!
+GATE4_RC=0
+
+## 门禁 5：cd server && go build -o /dev/null . 且 git diff --check 0 输出
+$ cd server && go build -o /dev/null .
+GO_BUILD_RC=0
+$ git diff --check
+GIT_DIFF_CHECK_RC=0（0 输出=无空白错误）
+
+### 新增未跟踪文件空白检查（git diff --check 不覆盖未跟踪文件，补查 CR/行尾空白）
+（无输出=全部干净）
+
+## 门禁汇总
+| 门禁 | 命令 | 结果 |
+|---|---|---|
+| 1 | bash scripts/check-arch.sh | 8/8 PASS，0 ERROR，RC=0 |
+| 2 | PG_CONTAINER=yusponge-postgres PGUSER=yudao PGPASSWORD=<redacted> bash scripts/test-tenant.sh --fresh | PASS=983（≥982），FAIL=0，SKIP=0，RC=0 |
+| 3 | cd web && pnpm exec esno tests/plane.test.ts && pnpm exec esno tests/runtime-guards.test.ts（+ DP3 新增 plane-config / plane-dept-dict） | 全部 PASS，RC=0 |
+| 4 | cd web && pnpm build | build successfully，RC=0 |
+| 5 | cd server && go build -o /dev/null . && git diff --check | RC=0，0 输出 |
+
+## 证据归档清单
+total 64
+drwxr-xr-x@  8 botao  staff   256 Dec 11 17:09 .
+drwxr-xr-x@ 11 botao  staff   352 Dec 11 16:33 ..
+-rw-r--r--@  1 botao  staff  4056 Dec 11 16:37 2026-12-11_DP3-01.log
+-rw-r--r--@  1 botao  staff  3361 Dec 11 16:43 2026-12-11_DP3-02.log
+-rw-r--r--@  1 botao  staff  3872 Dec 11 16:51 2026-12-11_DP3-03.log
+-rw-r--r--@  1 botao  staff  2965 Dec 11 16:58 2026-12-11_DP3-04.log
+-rw-r--r--@  1 botao  staff  5337 Dec 11 17:00 2026-12-11_DP3-05.log
+-rw-r--r--@  1 botao  staff  6715 Dec 11 17:11 2026-12-11_DP3-06.log
+
+## 完成判据（Definition of Done）逐项核验
+- [x] HTTP /tenant/config/get 彻底拦截平台密钥分组（smtp/sms/upload/pay/wechat/geo/login/cash），读取 basic 仅返回白名单展示键；服务端内部 GetSmtp/GetLogin/GetBasic/GetGeo 不受影响（DP3-01 TestDp3BackstageConfigTenantReadGuard / TestDp3InternalConfigReadsUnaffected）
+- [x] Ems.SendTest / Sms.SendTest 已加平台身份守卫，租户换绑 SendBindEms/SendBindSms 正常（DP3-01 TestDp3SendTestPlatformGuard；换绑路径未加守卫，代码审查确认）
+- [x] 前端 /tenant/#/system/config 仅显示「基本设置」且隐藏平台运维字段，ameng 与 Handoff super 保存「基本设置」成功且不污染平台默认值（DP3-02 plane-config.test.ts；DP3-05 TestDp3E2EConfigTenantFlow / TestDp3E2EHandoffSuperWriteScope）
+- [x] Provinces.Edit/Delete/Status 已加 RequirePlatformIdentity，p27 双端迁移及 hotgo-pg.sql 已同步，租户管理菜单已移除（DP3-06 门禁2 QA112 断言）且表单省市区只读选择器保持可用（DP3-03 TestDp3ProvincesReadStillAvailable / DP3-05 TestDp3E2EProvincesReadAvailableForTenant）
+- [x] /org/dept 租户面过滤 company 选项且默认合法类型；/system/dict 租户面清晰标注平台默认只读并禁用直接改删（DP3-04 plane-dept-dict.test.ts）
+- [x] 其余租户共享页面完成逐页核查与实测（DP3-05 证据逐项列出 8 个页面核查结论），无测试脏数据残留（DP3-05 夹具 zzdp3_ 前缀清理 + tenantconf.Invalidate；开发库 firego 全程未被写入）
+- [x] 5 道门禁全绿（见上表），docs/framework-upgrade/evidence/dp3/2026-12-11_DP3-01.log ～ DP3-06.log 留痕齐全，未执行 git commit / git push
+- [x] 无 SKIP 项（门禁 2 SKIP=0；全部证据检查项已勾选）
+
+## 特别说明
+1. QA1 既有断言同步：qa1_plane_auth_test.go 中 tenant 角色的 required 菜单原含 apply_provinces，
+   与 DP3-03「租户菜单已移除」目标态冲突。按 Goal 安全契约（DP3-03 实现要求 3：管理菜单只出现于平台面，
+   不进入租户套餐与租户侧边栏），将 apply_provinces 移入 forbidden 断言，QA112 验证其不再出现。
+2. 全程未改动已发布迁移 p1~p26；新增迁移仅 p27 双端成对 + hotgo-pg.sql 末尾镜像追加。
+3. 未新增任何 Go/npm 依赖；未修改 internal/library/（tenantconf 无需扩展，既有 IsOverridable/EffectiveRows 足够）。
+4. 未执行 git commit / git push。

@@ -1,0 +1,66 @@
+# DP3-02 证据：前端系统配置 /system/config 双面分流与 BasicSetting.vue 保存修复
+
+日期：2026-12-11
+Goal：FG-UPG-DP3-2026Q4
+
+## 设计决策
+
+- 引入纯函数 helper `web/src/views/system/config/planeConfig.ts`，把「可见 Tab / URL 回落 /
+  提交 payload」三件事集中、可测，避免逻辑散落在 .vue 中不可测。
+- 现有代码里并不存在 `getCurrentPlane()`，沿用项目已有 `getAppPlane() === 'platform'`
+  （web/src/utils/plane.ts），Handoff super/readonly 同样返回 `tenant`，自动落入租户分支。
+- 后端 `tenantconf.overridableKeys` 与前端 `TENANT_OVERRIDABLE_BASIC_KEYS` 显式同步，
+  新增键必须先加后端白名单再放开前端。
+
+## TDD RED（helper 未实现前）
+
+`web/tests/plane-config.test.ts` 初次执行时 `import('../src/views/system/config/planeConfig')`
+模块不存在，Node 抛出 `ERR_MODULE_NOT_FOUND`，全部用例 RED。
+
+## 改动清单
+
+- 新增 `web/src/views/system/config/planeConfig.ts`
+- 新增 `web/tests/plane-config.test.ts`
+- `web/src/views/system/config/system.vue`
+  - 删除本地 9 项 typeTabList，改用 `visibleConfigTabs(isPlatform)`
+  - 租户面隐藏左侧 Tab 列（`v-if="isPlatform"` 控制 n-grid-item span=6），
+    顶部新增 `n-alert type="info"` 提示「租户工作区仅可自定义品牌」
+  - `setDefaultOption` 走 `normalizeConfigTab(raw, isPlatform)`，租户面 ?type=4..11
+    自动改写 URL 回 type=1，**不发起任何分组请求**
+- `web/src/views/system/config/BasicSetting.vue`
+  - 平台运维字段（basicDomain/basicWsAddr/basicSystemOpen）包在 `v-if="isPlatform"` 块内
+  - 表单移除死字段 `basicLoginCode/basicRegisterSwitch/basicCaptchaSwitch`
+    （已核对 hotgo-pg.sql 的 basic 分组确无这 3 个键）
+  - `formSubmit` 调用 `buildBasicConfigPayload(form, isPlatform)`，租户面只发 5 个白名单键
+  - `load()` / `formSubmit` 都加了 `.catch`，避免 unhandled rejection
+
+## TDD GREEN
+
+```
+$ pnpm exec esno tests/plane-config.test.ts
+PASS plane-config: tenant single-tab + URL fallback + payload whitelist
+```
+
+回归既有前端测试无回归：
+
+```
+$ pnpm exec esno tests/plane.test.ts
+PASS plane storage: platform/tenant/handoff-A/handoff-B/legacy isolated
+PASS Handoff logout clears only its sessionStorage, including config and handoff marker
+
+$ pnpm exec esno tests/runtime-guards.test.ts
+PASS websocket opens only for authenticated configured sessions
+PASS post submit invokes onInvalid on validation failure and absorbs save rejection
+```
+
+## 检查项
+
+- [x] visibleConfigTabs：平台面 9 项、租户面仅 1 项 key=1
+- [x] normalizeConfigTab：租户面 ?type=10 → 1；平台面 ?type=10 → 10；非法值回落 1
+- [x] buildBasicConfigPayload：租户面 payload 仅 5 个白名单键，绝不含 basicDomain/basicWsAddr/basicSystemOpen 及 3 个死字段；平台面含完整 basic 字段
+- [x] isPlatformOnlyBasicKey 与白名单键双向一致（白名单键永不被标为平台运维项）
+- [x] 租户面不发起 /tenant/config/get?group=smtp|pay|... 任何请求（URL 已在 setup 阶段改写回 1，Tab 也不可见）
+- [x] 全部用 Naive UI 组件 + scoped class，无内联 style
+- [x] 异常路径都有 .catch，不产生 unhandled rejection
+- [x] 既有 plane.test.ts / runtime-guards.test.ts 全绿
+- [x] 无 SKIP 项

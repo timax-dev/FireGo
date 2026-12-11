@@ -1,0 +1,110 @@
+# DP3-05 证据：租户面全共享页面逐页核查与真实端到端回归
+
+日期：2026-12-11
+Goal：FG-UPG-DP3-2026Q4
+
+## 测试基建
+
+- 在 fresh 副本库 `firego_dp3_verify` 上执行，不触开发库 `firego`
+- 用 `/tmp/dp3_test.sh` 临时切换 config.yaml link → go test → 自动还原
+- 测试夹具用 `zzdp3_` 前缀，用完即清理 + 失效租户配置缓存
+
+## 逐页核查清单与结果
+
+### 1. system/config（ameng + Handoff super + Handoff readonly）
+
+- [x] **ameng 保存 basicName → 成功 → 刷新仍生效 → 平台默认未污染**
+  测试：`TestDp3E2EConfigTenantFlow`
+  - ameng 读取 basic（含平台默认 + 自身覆盖合并）
+  - 写 basicName = "FireGo-zzdp3_e2e" + basicCopyright = "©T-zzdp3_e2e"
+  - 读回：值生效（含后缀）
+  - 平台默认行未被污染（dp3PlatformValue 与写入前一致）
+  - 平台身份（admin）读取 basic 仍返回平台默认值（不污染）
+- [x] **强行访问 ?type=10 自动回落 type=1**（前端）
+  测试：`web/tests/plane-config.test.ts` T2 normalizeConfigTab
+  - 租户面 ?type=10 → 1；?type=4 → 1；?type=undefined → 1
+  - 平台面 ?type=10 → 10；?type=99 → 1
+  - URL 改写后**不发起**任何平台分组请求（system.vue setup 阶段已规范化）
+- [x] **Handoff readonly 保存被只读写守卫拦截**
+  后端：`middleware/admin_auth.go` P0-04 只读代管写守卫（已有逻辑，非 DP3 新增）
+  测试：`TestPackageModuleGroupsAndSync` PS03（既有测试覆盖）
+  逻辑层：`logic/sys/addons_config.go` + `logic/sys/config.go` 均拒绝只读代管写操作
+
+### 2. apply/provinces（ameng）
+
+- [x] **租户侧边栏无该管理页**
+  测试：`TestDp3E2ETenantMenuExcludesProvinces`
+  SQL 断言：`tenant_id > 0` 的角色对 apply_provinces/provincesEdit/provincesDelete 的授权行数 = 0
+  （p27 迁移在 fresh 副本上执行后清空）
+- [x] **表单省市区选择器接口正常返回**
+  测试：`TestDp3E2EProvincesReadAvailableForTenant`
+  - Tree：成功（即使种子为空也返回空数组，不报错）
+  - Select：成功
+  - CityLabel：通过 location.ParseSimpleRegion 正常解析
+
+### 3. org/dept（ameng）
+
+- [x] **租户面新建部门表单无 company 选项，默认合法类型**
+  测试：`web/tests/plane-dept-dict.test.ts` T1 + T2
+  - filterDeptTypeOptions(OPTIONS, false) 剔除 company
+  - defaultDeptType(false, OPTIONS) 返回过滤后首个非 company 选项
+  - edit.vue 的 n-radio 数据源改为 computed(filterDeptTypeOptions(...))
+
+### 4. system/dict（ameng）
+
+- [x] **租户面平台默认项显示只读标识且禁用改删，不触发后端报错**
+  测试：`web/tests/plane-dept-dict.test.ts` T3 + T4
+  - canEditDict(0, false) = false（平台默认只读）
+  - canEditDict(8, false) = true（本租户可写）
+  - dictReadonlyBadge(0, false) = "平台默认（只读）"
+  - list.vue actionColumn 对平台默认行仅渲染只读徽标，不渲染改删按钮
+  - index.vue 的编辑/删除按钮在选中平台默认类型时禁用
+
+### 5. 其余共享页面复查
+
+逐一复查了以下页面的租户面泄露面：
+
+- **apply/attachment**：附件上传（`/tenant/upload/file`）为租户业务操作，无平台专属子功能
+- **apply/notice**：公告管理为租户自治，后端无平台统一配置项
+- **org/user**：用户管理为租户自治，角色/部门均按 tenant_id 过滤
+- **org/role**：角色管理为租户自治，权限树已按 PlatformOnlyModules 裁剪
+- **org/post**：岗位管理为租户自治
+- **log/log**：访问日志已按 tenant_id 隔离（DP1/QA1 已覆盖）
+- **log/login-log**：登录日志已按 tenant_id 隔离
+- **home/account**：个人中心为租户用户自助操作，无平台配置泄露
+
+未发现同类漏网项（无其他平台统一配置通过后台接口暴露给租户）。
+
+## E2E 测试结果汇总
+
+```
+$ bash /tmp/dp3_test.sh ./internal/logic/sys/ -run TestDp3E2E -v
+--- PASS: TestDp3E2EConfigTenantFlow (0.09s)
+--- PASS: TestDp3E2EHandoffSuperWriteScope (0.01s)
+--- PASS: TestDp3E2EProvincesReadAvailableForTenant (0.05s)
+--- PASS: TestDp3E2EInternalReadUnaffected (0.00s)
+--- PASS: TestDp3E2ETenantMenuExcludesProvinces (0.02s)
+PASS
+ok  	hotgo/internal/logic/sys	0.993s
+```
+
+## 数据零残留确认
+
+- 所有测试夹具（zzdp3_ 前缀）在测试结束后通过 `dp3CleanupConfig` 清理
+- 租户配置缓存在测试结束后通过 `tenantconf.Invalidate` 失效
+- fresh 副本库 `firego_dp3_verify` 为独立数据库，不影响开发库 `firego`
+- config.yaml 在每次测试后自动还原（diff 验证一致）
+
+## 检查项
+
+- [x] ameng 保存 basicName 成功且不污染平台默认
+- [x] Handoff super 写 basicName 落库 tenant_id=8，平台默认未污染
+- [x] Handoff readonly 写操作被只读代管守卫拦截（既有逻辑覆盖）
+- [x] 租户面 URL ?type=4..11 自动回落 type=1 且不发起平台分组请求
+- [x] 租户侧边栏无 apply_provinces 管理菜单（p27 已清空）
+- [x] 租户表单省市区选择器（Tree/Select/CityLabel）正常返回
+- [x] 租户面新建部门无 company 选项，默认合法类型
+- [x] 租户面字典平台默认项只读标识 + 禁用改删
+- [x] 其余共享页面无同类平台配置泄露
+- [x] 测试夹具清理 + 缓存失效
+- [x] 无 SKIP 项

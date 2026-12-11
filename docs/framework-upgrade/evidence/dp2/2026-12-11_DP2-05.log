@@ -1,0 +1,95 @@
+# DP2-05 证据：规范同步、全量门禁复跑与证据归档
+日期：2026-12-11  Goal：FG-UPG-DP2-2026Q4
+
+## 文档同步
+1. AGENTS.md §3 genrouter 片段：注明 PlatformLoginRequiredRouter（platform 域）与 LoginRequiredRouter（tenant/account 域与插件）分流口径，RegisterPlatform 不挂 Develop
+2. .agents/skills/firego-crud-codegen/SKILL.md §3.6：补双面分流（DP2-02）与 RegisterTenant 类型去重、RegisterPlatform 仅 PlatformAuth、插件跨面 validateAddonDataScope 说明
+3. .agents/skills/firego-new-module/SKILL.md §4：补 gen addon 骨架自带 RegisterPlane + legacyCompat、双面访问路径与 doctor ARCH-08 校验说明
+4. docs/framework-upgrade/README.md：UPG-DP2 状态 READY → DONE
+
+## 门禁 1：bash scripts/check-arch.sh（8/8 PASS，0 ERROR）
+$ bash scripts/check-arch.sh
+架构体检：8 条规则，0 个 ERROR
+
+[PASS] ARCH-01 内核单向依赖（0）
+[PASS] ARCH-02 插件完全隔离（0）
+[PASS] ARCH-03 薄控制器分层（0）
+[PASS] ARCH-04 模块运行期熔断（0）
+[PASS] ARCH-05 归属域显式声明（0）
+[PASS] ARCH-06 前端 HTTP/UI 规范（0）
+[PASS] ARCH-07 双端迁移成对（0）
+[PASS] ARCH-08 双面边界隔离（0）
+
+全绿：当前仓库基线 0 ERROR
+EXIT=0
+
+## 门禁 2：PG_CONTAINER=yusponge-postgres PGUSER=yudao PGPASSWORD=Yudao@123456 bash scripts/test-tenant.sh --fresh（PASS>=982，FAIL=0，SKIP=0）
+$ PG_CONTAINER=yusponge-postgres PGUSER=yudao PGPASSWORD=Yudao@123456 bash scripts/test-tenant.sh --fresh
+================ 结果 ================
+断言 PASS=982  FAIL=0  (go test exit=0)
+ok  	hotgo/internal/consts	0.390s
+ok  	hotgo/internal/library/addons	0.471s
+ok  	hotgo/internal/library/token	0.422s
+ok  	hotgo/internal/router	0.711s
+ok  	hotgo/internal/library/hgorm	0.868s
+ok  	hotgo/internal/library/hgorm/handler	0.464s
+ok  	hotgo/internal/library/hgorm/hook	0.556s
+ok  	hotgo/internal/library/casbin	0.649s
+ok  	hotgo/internal/library/tenantconf	1.715s
+ok  	hotgo/internal/library/hggen/views	0.535s
+ok  	hotgo/internal/library/migrate	3.285s
+ok  	hotgo/internal/library/cache	0.443s
+ok  	hotgo/internal/library/hgrds/pubsub	0.427s
+ok  	hotgo/internal/websocket	0.476s
+ok  	hotgo/internal/logic/admin	1.966s
+ok  	hotgo/internal/logic/sys	1.324s
+ok  	hotgo/internal/logic/middleware	0.571s
+ok  	hotgo/internal/global	0.806s
+ok  	hotgo/internal/library/storager	0.436s
+ok  	hotgo/internal/cmd	0.588s
+ok  	hotgo/internal/controller/admin/common	0.493s
+ok  	hotgo/internal/controller/home/base	0.459s
+ok  	hotgo/utility/simple	0.610s
+ok  	hotgo/utility/aikit	12.394s
+全部通过。完整日志: /var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T//tenant-reg-dq5YoE
+TEST_TENANT_EXIT=0
+详细日志 SKIP 计数：0
+说明：首轮运行 aikit TestGenAddonGeneratedCodeCompiles 在 test-tenant 扁平 server 副本（无 <repo>/server 父层）下失败，
+      已修复测试为「临时仓库根 + server 符号链接」适配布局（server/utility/aikit/gen_addon_test.go），本地扁平副本模拟复验通过后复跑本轮全绿。
+
+## 门禁 3：cd web && pnpm exec esno tests/plane.test.ts && pnpm exec esno tests/runtime-guards.test.ts && pnpm build
+$ pnpm exec esno tests/plane.test.ts
+PASS plane storage: platform/tenant/handoff-A/handoff-B/legacy isolated
+PASS Handoff logout clears only its sessionStorage, including config and handoff marker
+PLANE_EXIT=0
+$ pnpm exec esno tests/runtime-guards.test.ts
+PASS websocket opens only for authenticated configured sessions
+PASS post submit invokes onInvalid on validation failure and absorbs save rejection
+GUARDS_EXIT=0
+$ pnpm build
+✨ [firego] - configuration file is build successfully:
+dist/app.config.js
+
+✨ [firego] - build successfully!
+PNPM_BUILD_EXIT=0
+
+## 门禁 4：cd server && go build -o /dev/null .
+$ go build -o /dev/null .
+GO_BUILD_EXIT=0
+
+## 门禁 5：git diff --check（0 空白错误）
+$ git diff --check
+（无输出）GIT_DIFF_CHECK_EXIT=0
+
+## 残留检查
+$ git status --porcelain | grep -E "zzdp2|tmpgen"  → （空）
+（空，零残留）
+
+## 完成判据（Definition of Done）
+- [x] genrouter.RegisterPlatform 已移除 Develop 中间件，生产非白名单 IP 访问 /platform/package/list 不再被误拦（结构+行为双断言）
+- [x] router.go.template 已支持主模块 platform → PlatformLoginRequiredRouter、主模块 tenant/account 与插件 → LoginRequiredRouter（5 组合真实渲染验证）
+- [x] curd_data_scope.go 已对插件内生成 CRUD 执行 Addon.Scope 与 DataScope 同面校验（fail-closed，6 场景矩阵）
+- [x] gen addon CLI 及只读参考模板已输出 RegisterPlane + PlaneRouterPrefix + legacyCompat，生成插件 /tenant/<name>/* 与 /platform/<name>/* 可用且 doctor 0 ERROR、真实模块编译零错误
+- [x] 全量门禁全绿（check-arch 8/8、test-tenant 982/0/0 exit=0、双 esno 测试 + pnpm build、go build、git diff --check）
+- [x] evidence/dp2/2026-12-11_DP2-01.log ~ DP2-05.log 齐全，无未勾选项、无残留文件、未执行 git commit / git push
+- [x] 无 SKIP 项

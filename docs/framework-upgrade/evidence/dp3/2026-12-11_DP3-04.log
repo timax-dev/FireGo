@@ -1,0 +1,64 @@
+# DP3-04 证据：部门管理 /org/dept 与字典管理 /system/dict 租户面体验收口
+
+日期：2026-12-11
+Goal：FG-UPG-DP3-2026Q4
+
+## 设计决策
+
+- 新增纯函数 helper `web/src/views/org/dept/planeDept.ts` 承载：
+  - `filterDeptTypeOptions`：租户面剔除 `company`；
+  - `defaultDeptType`：租户面默认首个非 company 选项；
+  - `canEditDict(tenantId, isPlatform)` / `dictReadonlyBadge`：字典只读判定与徽标。
+- `getAppPlane()` 是项目已有的面判断工具（Handoff super/readonly 同样返回 `tenant`）。
+
+## TDD RED
+
+初次运行 `web/tests/plane-dept-dict.test.ts` 时 helper 不存在 → `ERR_MODULE_NOT_FOUND`。
+
+## 改动清单
+
+- 新增 `web/src/views/org/dept/planeDept.ts`
+- 新增 `web/tests/plane-dept-dict.test.ts`
+- `web/src/views/org/dept/model.ts`：`newState(null)` 在租户面把默认 `type` 重写为 `defaultDeptType(false, dictOptions)`
+- `web/src/views/org/dept/edit.vue`：`n-radio` 数据源改为 `computed(filterDeptTypeOptions(...))`
+- `web/src/views/system/dict/index.vue`：
+  - 新增 `isCurrentTypeReadonly = computed(...)`（租户面 + 选中类型 tenantId=0 时 true）
+  - 编辑/删除按钮 `:disabled` 同时受 `isCurrentTypeReadonly` 控制
+  - 选中平台默认类型时右侧展示 `n-alert type="info"`「平台默认字典（只读），如需自定义请点击"添加"创建本租户字典」
+- `web/src/views/system/dict/list.vue`：
+  - actionColumn.render 按 `canEditDict` + `dictReadonlyBadge` 分流：
+    - 平台面/本租户行：保留「编辑/删除」
+    - 租户面平台默认行：仅渲染「平台默认（只读）」NTag，不渲染改删按钮
+  - 行内新增 `dict-action-cell` scoped class 布局
+
+## TDD GREEN
+
+```
+$ pnpm exec esno tests/plane-dept-dict.test.ts
+PASS plane-dept-dict: dept company filter + dict readonly badge
+
+$ pnpm exec esno tests/plane-config.test.ts
+PASS plane-config: tenant single-tab + URL fallback + payload whitelist
+
+$ pnpm exec esno tests/plane.test.ts
+PASS × 2
+
+$ pnpm exec esno tests/runtime-guards.test.ts
+PASS × 3
+
+$ pnpm build
+✨ [firego] - build successfully!
+```
+
+## 检查项
+
+- [x] 部门类型过滤：租户面 OPTIONS 不含 company，平台面完整
+- [x] 默认部门类型：租户面取过滤后首个合法类型（company→tenant→department），空数组回退 'department'
+- [x] 字典可写判定：canEditDict(0, false)=false、canEditDict(8, false)=true、平台面任意 tenantId 均可写
+- [x] 字典只读标签：租户面平台默认项显示「平台默认（只读）」；其他情况空
+- [x] 字典类型级编辑/删除按钮在租户面选中平台默认项时被禁用，并显示 n-alert 提示
+- [x] 字典数据行级：平台默认行不渲染改删按钮，仅显示只读徽标
+- [x] 全部用 Naive UI 组件 + scoped class，无内联 style
+- [x] pnpm build 0 报错
+- [x] 既有前端测试全绿（plane / plane-config / runtime-guards）
+- [x] 无 SKIP 项

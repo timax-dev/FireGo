@@ -1,0 +1,57 @@
+# DP2-03 证据：gen addon CLI 与插件参考模板全面支持双面路由
+日期：2026-12-11  Goal：FG-UPG-DP2-2026Q4
+
+## TDD RED（实现前失败测试输出）
+$ go test ./utility/aikit/ -run "TestGenAddonDualPlaneRouter|TestArch08AddonGenrouterPlaneRegistration"
+--- FAIL: TestArch08AddonGenrouterPlaneRegistration
+--- FAIL: TestGenAddonDualPlaneRouter (0.01s)
+    --- FAIL: TestGenAddonDualPlaneRouter/tenant
+        gen_addon_test.go:212: scope=tenant 生成的路由骨架缺少 "RegisterPlane"
+        gen_addon_test.go:212: scope=tenant 生成的路由骨架缺少 "addons.PlaneRouterPrefix"
+        gen_addon_test.go:212: scope=tenant 生成的路由骨架缺少 "PlatformAuth"
+        gen_addon_test.go:212: scope=tenant 生成的路由骨架缺少 "TenantAuth"
+        gen_addon_test.go:212: scope=tenant 生成的路由骨架缺少 "router.admin.legacyCompat"
+    --- FAIL: TestGenAddonDualPlaneRouter/platform ...
+
+## TDD GREEN（实现后 aikit 全包通过）
+$ go test ./utility/aikit/ -run "TestGenAddonDualPlaneRouter|TestGenAddonGeneratedCodeCompiles|TestArch08AddonGenrouterPlaneRegistration" -v
+=== RUN   TestArch08AddonGenrouterPlaneRegistration
+--- PASS: TestArch08AddonGenrouterPlaneRegistration (0.01s)
+=== RUN   TestGenAddonDualPlaneRouter
+=== RUN   TestGenAddonDualPlaneRouter/tenant
+=== RUN   TestGenAddonDualPlaneRouter/platform
+=== RUN   TestGenAddonDualPlaneRouter/account
+--- PASS: TestGenAddonDualPlaneRouter (0.01s)
+=== RUN   TestGenAddonGeneratedCodeCompiles
+--- PASS: TestGenAddonGeneratedCodeCompiles (0.12s)
+PASS
+ok  	hotgo/utility/aikit	0.335s
+
+## aikit 全包回归（含 TestDoctorRealRepoBaseline 真实仓库基线 0 ERROR，hgexample 不误报）
+ok  	hotgo/utility/aikit	0.985s
+
+## 真实模块编译验证
+TestGenAddonGeneratedCodeCompiles：GenAddon 落盘 zzdp2compile 到真实仓库 → go build ./addons/zzdp2compile/... 退出码 0 → t.Cleanup 全量清理（server/addons、modules、web 两处 .gitkeep）
+$ git status --porcelain | grep -E "zzdp2|tmpgen"  → （空，零残留）
+
+## 改动文件
+ server/utility/aikit/doctor_dual_plane.go | 60 ++++++++++++++++++++++++++++++-
+ server/utility/aikit/gen_addon.go         | 46 ++++++++++++++++++++----
+ 2 files changed, 99 insertions(+), 7 deletions(-)
+ M server/utility/aikit/doctor_test.go
+ M server/utility/aikit/gen_addon_test.go
+ .../generate/default/addon/main.go.template        |  5 +++-
+ .../default/addon/router/admin.go.template         | 29 +++++++++++++++++++---
+ .../addon/router/genrouter/init.go.template        | 23 +++++++++++++++--
+ 3 files changed, 50 insertions(+), 7 deletions(-)
+
+## 检查项
+- [x] gen addon 生成的 router/admin.go：RegisterPlane + router.admin.legacyCompat 条件注册（go/parser 合法）
+- [x] gen addon 生成的 router/genrouter/init.go：RegisterPlane（PlaneRouterPrefix + PlatformAuth/TenantAuth 按域切换）+ legacy Register
+- [x] scope=tenant/platform/account 三种归属域骨架全部 0 ERROR 通过 doctor 8 规则
+- [x] NextSteps 补充双面访问路径提示（platform → /platform/<name>/，tenant/account → /tenant/<name>/）
+- [x] 生成的插件骨架在真实模块上下文 go build 零编译错误（无未定义符号/未使用 import）
+- [x] doctor ARCH-08 加固：genrouter/init.go 缺失 RegisterPlane/PlaneRouterPrefix 报 ERROR；hgexample 等合法插件不误报
+- [x] 参考模板 main.go.template 补齐 Scope + MenuRoot；admin.go.template / init.go.template 对齐 RegisterPlane + legacyCompat
+- [x] 编译验证测试自清理，仓库零残留
+- [x] 无 SKIP 项

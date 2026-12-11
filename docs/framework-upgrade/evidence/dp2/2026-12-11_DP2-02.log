@@ -1,0 +1,64 @@
+# DP2-02 证据：CRUD 路由模板按域分流 + 插件跨面 fail-closed 校验
+日期：2026-12-11  Goal：FG-UPG-DP2-2026Q4
+
+## TDD RED 1（模板分流缺失）
+$ go test ./internal/library/hggen/views/ -run TestRenderRouterTemplateDualPlane -v  （模板更新前）
+--- FAIL: TestRenderRouterTemplateDualPlane
+    --- FAIL: TestRenderRouterTemplateDualPlane/主模块platform进平台面 （旧模板恒输出 LoginRequiredRouter）
+    --- PASS: 其余 4 组合（既有行为）
+
+## TDD RED 2（校验函数未实现）
+$ go test ./internal/library/hggen/views/ -run TestValidateAddonDataScope
+internal/library/hggen/views/curd_addon_scope_test.go:103:13: undefined: validateAddonDataScope
+internal/library/hggen/views/curd_addon_scope_test.go:174:9: undefined: findAddonsRoot
+
+## TDD GREEN（实现后全部通过）
+$ go test ./internal/library/hggen/views/ -run "TestRenderRouterTemplateDualPlane|TestValidateAddonDataScope|TestValidateAddonDataScopeMissingAddon|TestFindAddonsRoot" -v
+=== RUN   TestValidateAddonDataScope
+=== RUN   TestValidateAddonDataScope/主模块不校验
+=== RUN   TestValidateAddonDataScope/已注册模块路径
+=== RUN   TestValidateAddonDataScope/tenant插件加tenant表放行
+=== RUN   TestValidateAddonDataScope/tenant插件加account表放行
+=== RUN   TestValidateAddonDataScope/tenant插件加platform表拒绝
+=== RUN   TestValidateAddonDataScope/platform插件加platform表放行
+=== RUN   TestValidateAddonDataScope/platform插件加tenant表拒绝
+=== RUN   TestValidateAddonDataScope/常量与字面量等价
+--- PASS: TestValidateAddonDataScope (0.00s)
+=== RUN   TestValidateAddonDataScopeMissingAddon
+--- PASS: TestValidateAddonDataScopeMissingAddon (0.00s)
+=== RUN   TestFindAddonsRoot
+--- PASS: TestFindAddonsRoot (0.00s)
+=== RUN   TestRenderRouterTemplateDualPlane
+=== RUN   TestRenderRouterTemplateDualPlane/主模块platform进平台面
+=== RUN   TestRenderRouterTemplateDualPlane/主模块tenant进租户面
+=== RUN   TestRenderRouterTemplateDualPlane/主模块account进租户面
+=== RUN   TestRenderRouterTemplateDualPlane/插件platform走插件注册表
+=== RUN   TestRenderRouterTemplateDualPlane/插件tenant走插件注册表
+--- PASS: TestRenderRouterTemplateDualPlane (0.01s)
+PASS
+ok  	hotgo/internal/library/hggen/views	0.284s
+
+## 回归（hggen 全包 + router 包）
+ok  	hotgo/internal/library/hggen/views	(cached)
+ok  	hotgo/internal/router	(cached)
+
+## 真实模板渲染验证说明
+gview 条件语法采用仓库既有写法 @{ if and (eq .options.Step.DataScope "platform") (eq .options.Step.IsAddon false) }...@{ else }...@{end}；
+eq 对 DataScope(string 别名) 与字符串字面量的比较经 5 组合真实渲染单测验证，非盲猜。
+
+## 改动文件
+ server/internal/library/hggen/views/curd.go        |   6 +
+ .../library/hggen/views/curd_data_scope.go         | 128 +++++++++++++++++++++
+ .../generate/default/curd/router.go.template       |   5 +-
+ 3 files changed, 138 insertions(+), 1 deletion(-)
+?? server/internal/library/hggen/views/curd_addon_scope_test.go
+
+## 检查项
+- [x] router.go.template：主模块 platform → PlatformLoginRequiredRouter；主模块 tenant/account 与全部插件 → LoginRequiredRouter
+- [x] TestRenderRouterTemplateDualPlane：5 种组合渲染 + go/parser 语法校验全绿
+- [x] validateAddonDataScope 已实现并接入 curd.go 校验链（validateDataScope 之后）
+- [x] Scope 解析：TryGetModule 优先 → 回退解析 addons/<name>/main.go（常量+字面量）→ 缺失时报错提示先执行 gen addon
+- [x] 跨面矩阵：tenant 插件+tenant 放行 / tenant 插件+account 放行 / tenant 插件+platform 拒绝 / platform 插件+platform 放行 / platform 插件+tenant 拒绝 / 未编译插件正确读取 Scope
+- [x] 既有 validateDataScope / validatePlatformMenuRegistry 行为未变（原测试全绿）
+- [x] 临时插件目录写入 t.TempDir()，t.Chdir 自动还原，仓库零残留
+- [x] 无 SKIP 项

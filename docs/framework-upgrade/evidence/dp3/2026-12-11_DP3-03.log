@@ -1,0 +1,93 @@
+# DP3-03 证据：地区编码 /apply/provinces 写操作平台独占 + 双端迁移 p27
+
+日期：2026-12-11
+Goal：FG-UPG-DP3-2026Q4
+
+## TDD RED（实现前）
+
+```
+$ bash /tmp/dp3_test.sh ./internal/logic/sys/ -run TestDp3Provinces -v
+--- FAIL: TestDp3ProvincesWritePlatformOnly (0.09s)   # 租户写未被拒
+--- PASS: TestDp3ProvincesReadStillAvailable (0.07s)  # 只读接口本来就通
+--- FAIL: TestDp3ProvincesMenuRegistry (0.00s)        # apply_provinces 未登记为平台专属
+```
+
+## 实现要点
+
+1. **logic/sys/provinces.go**：`Edit` / `Delete` / `Status` 首行加 `hgorm.RequirePlatformIdentity(ctx, "地区编码管理")`；
+   只读接口 `Tree/Select/View/ChildrenList/MaxSort/UniqueId` 不动，租户表单选择器不受影响。
+2. **consts/tenant.go PlatformOnlyModules**：
+   - 新增菜单名 `apply_provinces` / `provincesEdit` / `provincesDelete`；
+   - 新增三个精确写权限前缀 `/provinces/edit` / `/provinces/delete` / `/provinces/status`
+     （前缀匹配只命中自身，不影响 `/provinces/tree|select|cityLabel|list|view|childrenList|uniqueId|maxSort`）。
+3. **双端迁移** `p27_dp3_provinces_platform_only_{pgsql,mysql}.sql`：
+   - `UPDATE hg_admin_menu` 把 `apply_provinces` 的 permissions 收敛为只读集合；
+   - `DELETE FROM hg_admin_role_menu` 撤销所有 `tenant_id > 0` 的角色对 `apply_provinces` / 写按钮的授权；
+   - 平台端（tenant_id=0）保持不变。
+4. **hotgo-pg.sql 末尾追加 p27 镜像**，保证 fresh 副本与已运行迁移的生产库最终态一致。
+
+## TDD GREEN
+
+```
+$ bash /tmp/dp3_test.sh ./internal/logic/sys/ -run TestDp3Provinces -v
+--- PASS: TestDp3ProvincesWritePlatformOnly (0.08s)
+--- PASS: TestDp3ProvincesReadStillAvailable (0.08s)
+--- PASS: TestDp3ProvincesMenuRegistry (0.00s)
+PASS
+ok  	hotgo/internal/logic/sys	0.899s
+```
+
+## 迁移幂等验证（fresh 副本库 firego_dp3_verify）
+
+```
+$ docker exec -i yusponge-postgres psql -U yudao -d firego_dp3_verify -v ON_ERROR_STOP=1 \
+    < server/storage/data/migrate/p27_dp3_provinces_platform_only_pgsql.sql
+UPDATE 1     # apply_provinces permissions 收敛
+DELETE 0     # 租户侧在 fresh 种子已被末尾镜像回收，无残留
+
+$ # 平台端授权行数仍为 4（apply_provinces + 写按钮 × 平台超管/平台管理员 两组角色）
+SELECT COUNT(*) FROM hg_admin_role_menu rm
+JOIN hg_admin_role r ON r.id=rm.role_id
+JOIN hg_admin_menu m ON m.id=rm.menu_id
+WHERE r.tenant_id=0 AND m.name IN ('apply_provinces','provincesEdit','provincesDelete');
+-- 4
+```
+
+## 改动文件
+
+```
+server/internal/logic/sys/provinces.go                            +9（三处守卫）
+server/internal/consts/tenant.go                                  +5（4 个登记项）
+server/internal/logic/sys/provinces_guard_test.go                 新增
+server/internal/consts/tenant_platform_only_test.go               +40（Goal 点名文件：
+    TestPlatformOnlyModules_ProvincesRegistered——写权限登记、只读选择器反向锁定、
+    管理菜单名登记、禁止泛前缀 /provinces/ 登记）
+server/storage/data/migrate/p27_dp3_provinces_platform_only_pgsql.sql  新增
+server/storage/data/migrate/p27_dp3_provinces_platform_only_mysql.sql  新增
+server/storage/data/hotgo-pg.sql                                  +13（p27 镜像）
+```
+
+### consts 包登记断言（Goal 点名文件补充验证）
+
+```
+$ cd server && go test ./internal/consts/ -run "TestPlatformOnlyModules_ProvincesRegistered|TestIsPlatformOnlyMenuName|TestIsPlatformOnlyPermission" -v
+--- PASS: TestIsPlatformOnlyPermission_ExistingPrefixesUnchanged (0.00s)
+--- PASS: TestIsPlatformOnlyPermission_TenantAllowed (0.00s)
+--- PASS: TestIsPlatformOnlyMenuName (0.00s)
+--- PASS: TestPlatformOnlyModules_ProvincesRegistered (0.00s)
+ok  	hotgo/internal/consts	0.534s
+```
+
+## 检查项
+
+- [x] 租户身份调用 Provinces.Edit / Delete / Status → 全部被 RequirePlatformIdentity 拒绝
+- [x] 租户身份调用 Tree/Select/View/ChildrenList/MaxSort/UniqueId → 全部正常返回
+- [x] 平台身份守卫通过（不真写数据，仅校验鉴权结果）
+- [x] IsPlatformOnlyMenuName("apply_provinces"/"provincesEdit"/"provincesDelete") = true
+- [x] IsPlatformOnlyPermission("/provinces/edit|delete|status") = true
+- [x] IsPlatformOnlyPermission("/provinces/tree|select|cityLabel|list|view|childrenList|uniqueId|maxSort") = false
+- [x] p27 双端 SQL 无 \r、无 COMMIT（事务由外层迁移器管理）
+- [x] hotgo-pg.sql 末尾追加 p27 镜像
+- [x] 迁移在 fresh 副本上重放幂等（DELETE 0）
+- [x] 平台端授权行（4 行）保持完好
+- [x] 无 SKIP 项

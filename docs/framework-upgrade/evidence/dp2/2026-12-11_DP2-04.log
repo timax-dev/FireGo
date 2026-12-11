@@ -1,0 +1,57 @@
+# DP2-04 证据：端到端真实验证（CLI + 双面路由冒烟 + Web 代码生成接口）
+日期：2026-12-11  Goal：FG-UPG-DP2-2026Q4
+
+## 1. CLI gen addon 闭环（dry-run，退出码 0，10 文件，零落盘）
+$ cd server && go run main.go gen addon --name zzdp2 --label 双面验证 --scope tenant --dry-run --json
+exit=0  success=True dryRun=True files=10 scope=tenant
+nextSteps 首条: 双面路由：本插件归属 tenant 域，生成路由经 genrouter.RegisterPlane 注册到 /tenant/zzdp2/...（legacyCompat=true 时保留 /admin/zzdp2/ 过渡）
+
+## 2. CLI gen crud 预览（dry-run，退出码 0，11 文件清单合法）
+说明：Goal 中 --table hg_sys_curd_demo 为简写；种子库中 CURD 演示表实际名为 hg_sys_gen_curd_demo（storage/data/hotgo-pg.sql:1075），按真实表名执行。
+$ cd server && go run main.go gen crud --table hg_sys_gen_curd_demo --scope tenant --dry-run --json
+exit=0  success=True  files=11：
+  - server/api/admin/sysgencurddemo/sysgencurddemo.go
+  - server/internal/controller/admin/sys/sys_gen_curd_demo.go
+  - server/internal/model/input/sysin/sys_gen_curd_demo.go
+  - server/internal/logic/sys/sys_gen_curd_demo.go
+  - server/internal/router/genrouter/sys_gen_curd_demo.go
+  - server/storage/data/generate/sys_gen_curd_demo_menu.sql
+  - web/src/api/sysGenCurdDemo/index.ts
+  - web/src/views/sysGenCurdDemo/{edit.vue,index.vue,model.ts,view.vue}
+
+## 3. 隔离单测：platform/tenant 表 CRUD 渲染产物（真实模板渲染，不落仓库）
+$ go test ./internal/library/hggen/views/ -run TestDp2CrudRenderArtifacts -v
+=== RUN   TestDp2CrudRenderArtifacts
+=== RUN   TestDp2CrudRenderArtifacts/platform表产物
+=== RUN   TestDp2CrudRenderArtifacts/tenant表产物
+--- PASS: TestDp2CrudRenderArtifacts (0.01s)
+PASS
+ok  	hotgo/internal/library/hggen/views	(cached)
+断言：platform 表 → router.go 走 PlatformLoginRequiredRouter、logic.go 含 RequirePlatformIdentity、web/api 相对路径 '/testModule/list' 且无 /platform//tenant/ 前缀；
+      tenant 表 → router.go 走 LoginRequiredRouter、logic.go 无平台守卫、web/api 相对路径。
+
+## 4. 真实 HTTP 双面路由冒烟（TCP 监听 + net/http 真请求）
+$ go test ./internal/router/ -run TestDp2RealHttpDualPlaneSmoke -v
+=== RUN   TestDp2RealHttpDualPlaneSmoke
+=== RUN   TestDp2RealHttpDualPlaneSmoke/平台生成工具正常鉴权且租户面404
+=== RUN   TestDp2RealHttpDualPlaneSmoke/空白名单不误拦套餐管理
+--- PASS: TestDp2RealHttpDualPlaneSmoke (0.03s)
+PASS
+ok  	hotgo/internal/router	(cached)
+断言：
+  - GET /platform/genCodes/list 与 POST /platform/genCodes/preview（hggen.allowedIPs=["*"]）：非 404、非白名单拦截、返回 401 未授权（正常进入鉴权链路）
+  - GET /tenant/genCodes/list → 404
+  - hggen.allowedIPs=[] 时 GET /platform/package/list → 非 404、响应体无「白名单」、401 未授权（不被 Develop 误拦）
+
+## 5. 回归与残留检查
+$ git status --porcelain | grep -E "zzdp2|tmpgen|SysGenCurdDemo"  → （空，零残留）
+ok  	hotgo/internal/router	(cached)
+ok  	hotgo/internal/library/hggen/views	(cached)
+
+## 检查项
+- [x] gen addon dry-run：10 文件、退出码 0、零落盘
+- [x] gen crud dry-run：预览清单合法（11 文件）、无报错、零落盘
+- [x] platform/tenant 表 CRUD 渲染产物隔离单测全绿（router 面 / web api 相对路径 / logic 守卫）
+- [x] 平台面 genCodes list+preview 正常鉴权；租户面 genCodes 404；空白名单不误拦 package
+- [x] git status 无 zzdp2/tmpgen/生成残留
+- [x] 无 SKIP 项

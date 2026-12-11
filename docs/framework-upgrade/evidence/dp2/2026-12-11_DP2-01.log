@@ -1,0 +1,56 @@
+# DP2-01 证据：重构主模块 genrouter 双面注册机制并移除 Develop 误拦
+日期：2026-12-11  Goal：FG-UPG-DP2-2026Q4
+
+## TDD RED（实现前失败测试输出）
+$ cd server && go test ./internal/router/ -run "TestGenRouterPlatformDynamicDispatch|TestGenRouterPlatformNotBlockedByDevelopWhitelist" -v
+---
+=== RUN   TestGenRouterPlatformDynamicDispatch
+    dual_plane_router_test.go:226: 路由 GET /tenant/dp2Probe/list 存在性=true（HTTP 200），期望=false
+--- FAIL: TestGenRouterPlatformDynamicDispatch (0.03s)
+=== RUN   TestGenRouterPlatformNotBlockedByDevelopWhitelist
+    dual_plane_router_test.go:248: 平台生成路由 /platform/aiCode/doctor 仍绑定 Develop 白名单中间件，middleware=service.IMiddleware.PlatformAuth-fm,service.IMiddleware.Develop-fm
+--- FAIL: TestGenRouterPlatformNotBlockedByDevelopWhitelist (0.02s)
+FAIL
+FAIL	hotgo/internal/router	0.394s
+---
+
+## TDD GREEN（实现后全部通过）
+$ cd server && go test ./internal/router/ -run "TestGenRouterPlatformDynamicDispatch|TestGenRouterPlatformNotBlockedByDevelopWhitelist|TestDualPlaneRouterBoundaries|TestDualPlaneLegacyCompatibility" -v
+=== RUN   TestDualPlaneRouterBoundaries
+--- PASS: TestDualPlaneRouterBoundaries (0.01s)
+=== RUN   TestDualPlaneLegacyCompatibility
+=== RUN   TestDualPlaneLegacyCompatibility/legacy=true
+=== RUN   TestDualPlaneLegacyCompatibility/legacy=false
+--- PASS: TestDualPlaneLegacyCompatibility (0.08s)
+=== RUN   TestGenRouterPlatformDynamicDispatch
+--- PASS: TestGenRouterPlatformDynamicDispatch (0.01s)
+=== RUN   TestGenRouterPlatformNotBlockedByDevelopWhitelist
+--- PASS: TestGenRouterPlatformNotBlockedByDevelopWhitelist (0.01s)
+PASS
+ok  	hotgo/internal/router	(cached)
+
+## 全包回归
+$ cd server && go test ./internal/router/
+ok  	hotgo/internal/router	(cached)
+
+## 编译验证
+$ cd server && go build ./...
+exit=0（编译通过）
+
+## 改动文件
+ server/internal/router/dual_plane_router_test.go | 115 ++++++++++++++++++++++-
+ server/internal/router/genrouter/ai_code.go      |   2 +-
+ server/internal/router/genrouter/init.go         |  63 ++++++++++---
+ server/internal/router/genrouter/package.go      |   2 +-
+ 4 files changed, 166 insertions(+), 16 deletions(-)
+
+## 检查项
+- [x] PlatformLoginRequiredRouter 改为零值切片，不再硬编码 sys.Package/sys.AiCode
+- [x] package.go / ai_code.go 改为 PlatformLoginRequiredRouter = append(...)
+- [x] RegisterPlatform 仅挂 PlatformAuth，删除 Develop 中间件
+- [x] RegisterTenant 按类型去重自动排除平台注册表控制器（消除硬编码 switch）
+- [x] Register（旧 /admin）去重绑定 LoginRequiredRouter + PlatformLoginRequiredRouter，legacyCompat 不回退
+- [x] TestGenRouterPlatformDynamicDispatch：/platform 命中、/tenant 404、legacy /admin 命中
+- [x] TestGenRouterPlatformNotBlockedByDevelopWhitelist：hggen.allowedIPs=[] 时结构断言无 Develop + 行为断言 401 未授权（非白名单拦截）
+- [x] TestDualPlaneRouterBoundaries 与 TestDualPlaneLegacyCompatibility 保持全绿
+- [x] 无 SKIP 项
