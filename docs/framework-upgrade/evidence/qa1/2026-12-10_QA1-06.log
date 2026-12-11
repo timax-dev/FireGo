@@ -1,0 +1,104 @@
+# QA1-06 缺陷 TDD 修复与全量点击复测
+
+执行：2026-12-10 跨午夜至 2026-12-11。Goal FG-UPG-QA1-2026Q4。
+
+## 缺陷修复对照
+
+| 缺陷 | 根因与修复 | 回归证据 |
+|---|---|---|
+| D01 ameng 凭据漂移 | `UpdatePwd` 只改成员表，事务内同步全局账号并递增认证版本；本地 ameng 恢复文档初始口令 | DW15/DW16 RED→GREEN，账号双写 18/18 |
+| D02 自身账号服务 62 | `/site/myTenants`、`/site/switchTenant` 身份认证后跳过角色鉴权，业务仍按 account_id 限定，不免登录 | `TestDualPlaneAccountServicesSkipOnlyRoleAuthorization` 正反例；普通业务仍受 Casbin |
+| D03 WebSocket/图标 | 未登录不创建或重连 socket，订阅登录状态启停；一级菜单直接使用既有图标渲染器 | runtime-guards 与浏览器登录/工作台 0 Error |
+| D04 错面 PageError | 路由守卫消费预期鉴权拒绝，清理错误平面会话，保留 HTTP 中文提示 | admin 错进 tenant：0 Console/PageError，code62 预期 |
+| D05/D15/D16/D17 租户菜单 | p24 按角色分层授权，ameng 业务管理、abai 商户附件、asong 最小权限；移除平台运维/敏感日志 | `TestQA1PlaneMenuAndRoleAuthorization` 全通过；三角色浏览器实测 |
+| D06 模块为 0 | 生产恢复 `addons/modules` 示例导入链；测试不再直接导入插件掩盖生产空注册 | 模块中心 1 运行中/1 租户模块，AM01～AM19 |
+| D07 URL 污染 | 新 `hashNavigation` 分离顶层 query 与 hash query，保留 plane/handoff | runtime-guards 连续切换；实际配置/个人 URL 正确 |
+| D08 图表卸载 | LoadChart 判空后使用/dispose DOM | 服务监控→在线服务 0 PageError |
+| D09 hljs 缺失 | 现有 highlight.js core 注册 html 并传 n-code | 调度日志真实打开 0 Error |
+| D10 生成演示死菜单 | 停用 generateDemo 子树，动态菜单按平面过滤，不把租户控制器挂回平台 | admin 无生成演示，旧 16 个 404 消失 |
+| D11 平台汇总与历史数据 | 平台超管跨租户汇总属运维语义；租户列表严格 tenant_id=8，未删除非 zzqa 历史夹具 | ameng 只见 abai/asong，隔离负向均拒绝 |
+| D12 辅助接口 62 | p24 补 dept/provinces/netconn/loginLog/config/dict 等只读权限节点 | QA120 全部放行；test 页面无业务错误 |
+| D13/D14 超管边界 | addons/status 在模块查找前强制平台超管；test 的 handoff/open/sync 仍 Casbin 拒绝 | AM04a RED→GREEN；真实 hgexample code62 |
+| 强制下线 | 控制器强制平台超管，前端按 `/monitor/userOffline` 显隐 | `TestMonitorOfflineRequiresPlatformSuper` |
+| 只读提交 PageError | 岗位表单 try/catch/finally 消费预期业务拒绝，不关闭表单、不假报成功 | readonly 提交 0 PageError，服务端 code62 |
+| 审计缺失 | 访问日志模块配置补 platform/tenant，保留代理字段与敏感头脱敏 | `/tenant/post/edit` 落库 X-Impersonated-By=1、Name=admin、Mode=super/readonly |
+| 迁移事务 | p24 去掉文件内 BEGIN/COMMIT，复用迁移器外层事务 | p24 二次执行幂等，后端启动成功 |
+| 测试环境 | 迁移测试读取 PG 环境变量；Redis 测试注册既有驱动；旧跳过全部改显式失败 | 并发迁移、全新安装、Redis 全通过；全仓无 t.Skip |
+
+## 浏览器复测结果
+
+- 正常 ameng：登录后 myTenants=200、tenant/info=200，0 Console/PageError/异常 HTTP/业务码。
+- admin 错进 tenant：中文提示，0 Console/PageError，预期 code62。
+- test 平台：myTenants=200，18 个可见页面与辅助接口正常；Handoff/open/packageSync 拒绝；真实 hgexample addons/status 拒绝。
+- admin 平台：组织、配置、日志、运维、个人中心、AI 工作台页面无错误；generateDemo 不再展示。
+- 模块中心：1 个运行中模块，hgexample，1 个租户业务模块。
+- 配置/个人中心 URL 保持 `?plane=platform#/...?...type=N`，不再污染 plane。
+- TagsView 切换与关闭、调度日志、服务监控切换均 0 Error。
+- abai 商户保留附件；asong 无附件/组织管理/平台运维；跨平台/跨面请求精准拒绝。
+- Handoff super 新增岗位成功；readonly 同名提交被「只读排查模式禁止写入」拒绝，均 0 Console/PageError。
+- 真实代理审计落库 tenant_id=8，super/readonly 的 impersonator 字段齐全；只读登出 HTTP 200、窗口关闭。
+- `zzqa_handoff` 通过真实 UI 删除，列表与 DB 均 0 残留。
+
+## Gate QA1-B
+
+- 关键双面/角色/按钮复测无意外 Console Error、PageError、4xx/5xx 或业务报错。
+- 负向测试仅包含明确标注的跨面、越权、只读和票据重放拒绝，不将其计为正向异常。
+- `bash scripts/check-arch.sh` 8/8 0 ERROR。
+- `test-tenant.sh --fresh` 在 Gate QA1-C 最终为 **978 PASS / 0 FAIL**，无 t.Skip。
+- `go build`、`pnpm build`、`plane.test.ts`、`runtime-guards.test.ts` 全绿。
+
+## §5.2 安全自查
+
+- [x] 未新增任何第三方 Go / npm 依赖，依赖清单零变化
+- [x] 未修改 p1～p22 与 `server/resource/generate/default/**`；仅新增 p23（原有工作）与 p24
+- [x] 种子账号角色与验证码配置未被破坏，zzqa 数据清理完成
+- [x] 真实浏览器挂载 console/pageerror/异常网络监听并记录明细
+- [x] 修复均附自动化回归；无 t.Skip、无删断言、无吞掉错误日志
+- [x] `check-arch.sh` 返回 8/8 0 ERROR
+
+## 前端缺陷 RED→GREEN 与全量复验（2026-12-11）
+
+正式回归：`web/tests/frontend-regressions.test.ts`（真实 Chromium，使用本机 Playwright，无新增依赖）。
+
+| 缺陷 | 实际 RED | GREEN 断言 |
+|---|---|---|
+| LoadChart 空 DOM | 真实 `useEcharts(null).resize()` 抛出 `getAttribute` 异常 | 空 DOM 跳过；有效 DOM 释放一次；服务监控→在线服务页面无 PageError |
+| 一级菜单嵌套 NIcon | 真实 DOM `n-icon=2`，并出现 `don't wrap n-icon inside n-icon` | 真实 DOM `n-icon=1`；生产 SFC 编译为 `resolveDynamicComponent(menu.icon)`，无第二包裹 |
+| cron n-code 缺 hljs | `[naive/code]: hljs is not set.` | 配置后 Console 错误为空；真实调度日志弹窗正常；SFC 传入已注册 HTML 的 hljs |
+| readonly 岗位提交 | 旧回调式提交产生 1 个 `unhandledRejection` | `submitPostForm` 消费服务端拒绝，弹窗与输入保留、loading 释放、不假报成功 |
+| Naive UI 校验返回值 | 复验发现 `{warnings:undefined}` 被误判为错误而跳过保存 | 仅数组形式的校验错误阻止保存；真实 readonly 提交确实到服务端并返回 code=62 |
+
+- `submitPostForm` 是 `post.vue` 实际调用的函数，不是测试复制的实现。
+- `plane.test.ts` 增加 `clearHandoffStorage` 回归，只清 Handoff `sessionStorage`，不清平台/普通租户 `localStorage`。
+- 本轮 admin 平台 27 个页面及日志四子页、调度日志：47 次操作，意外错误 0；配置 9 项与 AI 三视图/重新体检 8/8，意外错误 0。
+- test 可见菜单 46 次操作，意外错误 0；Handoff、addons/status 均 code=62，强制下线精准拒绝平台非超管。
+- ameng 28 次操作、abai 6 次、asong 2 次，均按实际角色可见菜单逐页点击，意外错误 0，未出现平台专属菜单。
+- 跨面登录 `ameng→platform`、`admin→tenant` 均未进入工作台；`/member/info` 分别 code=62 并返回明确中文原因，停留登录页，无白屏/死循环。
+- Gate QA1-C 本轮实测：架构 8/8、fresh **978 PASS / 0 FAIL**、Go/前端构建、plane/runtime-guards/frontend-regressions 全绿、`git diff --check` 通过。
+
+## Gate QA1-B 补点与新增 TDD（2026-12-11）
+
+### LoadChart 生产组件回归
+
+- `frontend-regressions.test.ts` 直接导入并挂载/卸载生产 `LoadChart.vue`，读取真实组件实例的 `onBeforeUnmount` 钩子；同一实例分别以 live DOM 和 null 执行生产卸载路径。
+- 新增 `disposeChartElement` 作为生产 ECharts 生命周期边界：live DOM 返回 true 并释放，null 返回 false 且不调用 ECharts；生产组件卸载路径无异常。测试不再用内联组件或新建 div 代替生产组件。
+
+### D18 普通管理员可见辅助接口
+
+- RED：fresh `TestQA1PlaneMenuAndRoleAuthorization` 证明 `/serveLicense/view` 与 `/cron/dispatchLog` 被 manage 拒绝，真实点击分别产生 PageError。
+- 新增 p25 补只读权限；p25 全量回归暴露误覆盖 `/monitor/netOnlineList` 的 1 个 FAIL，因此新增 p26 恢复原列表权限（未修改已应用迁移）。
+- GREEN：p26 fresh **982 PASS / 0 FAIL**；真实 test 点击编辑许可证与调度日志均成功打开并取消，Console/PageError/异常业务码为 0。
+
+### D19 租户个人中心提现 Tab
+
+- RED：ameng 切换提现设置时 `cash=null`，出现 `Cannot set properties of null (setting 'password')`。
+- `normalizeMemberCash` 处理空值并保留已有收款字段，附空值/已有值/旧行为失败测试。
+- GREEN：真实 ameng/abai/asong 个人中心五 Tab 全部无异常。
+
+### QA1-02～QA1-05 补点范围
+
+- 平台：租户/套餐/用户/部门/岗位/角色/菜单行操作与弹窗；后台用户 6 Tab；配置 9 项及短信/云存储内层 Tab；字典 5 类树；通知与附件全部非破坏弹窗；许可证、定时任务、黑名单、代码生成、AI、日志详情/堆栈；消息/个人中心/TagsView。
+- 普通管理员：可见行操作与配置 Tab，D18 修复后复测全绿；高危接口负向拒绝保持。
+- 租户三角色：按授权逐项补可见行操作、附件与通知弹窗、个人中心；最小权限未扩大。
+- Handoff：super 创建并删除 `zzqa_final`、F5 横幅保持；readonly 搜索/查看/拒绝；三窗口在线、登出关闭、`sessionStorage=[]`。
+- 破坏性按钮仅打开确认后取消；没有删除种子数据、发送消息、上传文件或写源码。

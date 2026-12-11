@@ -1,0 +1,59 @@
+# QA1-01 真实浏览器登录与跨面隔离巡检（2026-12-10 执行，跨午夜后归档）
+
+Goal ID: FG-UPG-QA1-2026Q4
+浏览器: Google Chrome for Testing / Chromium 真实渲染，Playwright 驱动；1440×1000。
+驱动与截图仅放 `/tmp/firego-qa1/`，最终清理，不进入仓库。
+全程监听 `console.error`、`pageerror`、HTTP >= 400 / requestfailed、JSON 业务 code != 0。
+
+## 环境与基线
+
+- 开发前端 `http://127.0.0.1:8001` HTTP 200；后端 `:8000` 在线。
+- `GET /ops` 302 Location `/admin/?plane=platform#/login`。
+- `GET /app` 302 Location `/admin/?plane=tenant#/login`。
+- `bash scripts/check-arch.sh` PASS：8 条规则 0 ERROR，原始输出 `/tmp/firego-qa1/QA1-01-check-arch.log`。
+- 本地 `loginCaptchaSwitch=1`，全程未关闭。验证码均点击真实图片刷新，以本地 OCR + 人工看图复核填入，无生产配置改动。
+- 起始已存在未提交的 DP1/Handoff 改动，保留并纳入实测；没有覆盖这些改动。
+
+## 六项点击明细
+
+| # | 真实 URL / 点击 | 实测结果 | 错误/证据 |
+|---|---|---|---|
+| 1 | `/?plane=platform#/login`；平台控制面 Tag；验证码图片刷新；密码眼睛；「切换到租户业务工作台」；再点「切换到平台控制面」 | 标签与账号/密码/验证码/登录按钮可见，眼睛点击后 password 变 text；切换分别进入 `?plane=tenant#/login`、`?plane=platform#/login`；验证码图片和 cid 均刷新 | 页面渲染非空；有 QA1-01 未登录 WebSocket Console Error。截图 `QA1-01-01-platform-login.png`、`QA1-01-02-tenant-login.png`、`QA1-01-admin-tenant-denied-password-visible.png` |
+| 2 | `?plane=platform#/login` 填 `ameng` + 文档初始口令；刷新验证码；点登录 | `/platform/site/accountLogin` 200 code=0 后 `GET /platform/member/info` code=62「该入口仅限平台管理员访问」；停留登录页，中文错误 Toast 清晰，无白屏、无死循环 | 预期负向业务拒绝；截图 `QA1-01-login-ameng-result-4.png`。修复前的错凭据问题见 D-01 |
+| 3 | `?plane=platform#/login` 填 `admin` + 文档初始口令；刷新验证码；点登录 | 进入 `#/dashboard/console`，主控台卡片、租户概览、流量/客户端图表均渲染；登录/信息/配置/动态路由/字典/我的租户/统计请求全部走 `/platform/*`，正向业务 code=0 | 4 条嵌套 n-icon Console Error，截图 `QA1-01-admin-workbench.png` |
+| 4 | `?plane=tenant#/login` 填 `admin` + 文档初始口令；刷新验证码；点登录 | `/tenant/site/accountLogin` code=0 后 `GET /tenant/member/info` code=62，提示「租户业务入口仅允许真实租户身份访问，请使用租户账号或从平台『进入租户』打开」；停留登录页，无白屏/死循环 | 预期负向拒绝；另有 1 条同文案未捕获 PageError（D-04）与 WebSocket Error。截图 `QA1-01-admin-tenant-denied-result.png` |
+| 5 | `?plane=tenant#/login` 填 `ameng` + 文档初始口令；刷新验证码；点登录 | 进入 `#/dashboard/console`，`/tenant/tenant/info` 200 code=0，租户名称/编码/启用状态可见；登录/信息/配置/动态路由/字典/消息请求均走 `/tenant/*` | `GET /tenant/site/myTenants` 200 code=62「你没有访问权限！」（D-02）；WebSocket + 3 次嵌套 n-icon Error（D-03）；截图 `QA1-01-ameng-workbench.png` |
+| 6 | 浏览器前置可达性检查 + HTTP `GET /ops`、`GET /app`，不跟随重定向 | 两者均 302，Location 与 §4 QA1-01 指定目标逐字一致 | `ops-headers.txt`、`app-headers.txt`；既有 DP1-03 ServeHTTP 测试也覆盖此断言 |
+
+首轮有 3 次 OCR 误读，后端真实返回「验证码错误」，刷新后重试成功；均是测试输入重试，不是产品缺陷。最终成功登录用的验证码由截图目视复核。首轮密码眼睛选择器写错后已改为真实 `.n-input__eye`，未改产品代码。
+
+## 缺陷登记（全部转 QA1-06）
+
+| ID | 现象与根因线索 | 等级 | 当前处置 |
+|---|---|---|---|
+| QA1-D01 | 本地 `ameng` 的 `hg_admin_account` 凭据与相同 account_id 的 tenant_id=8 成员凭据不一致，文档口令登录返回「用户名或密码错误」；其余四个种子账号全局/成员凭据一致 | P1 | 环境恢复：从事务内用该成员 salt/password_hash 同步唯一 `ameng` 全局账号，UPDATE 1；已验证恢复为文档口令。后续 QA1-06 检查同步入口并补针对性回归；不修改其他种子账号 |
+| QA1-D02 | 正常 `ameng` 登录自动 `GET /tenant/site/myTenants` 返回 200/code=62；路由已注册但角色 Casbin 校验未放行账号自身基础接口 | P1 | 待 TDD：确保仅自身账号关系可读写，不扩大平台业务权限 |
+| QA1-D03 | 登录页没有 token 时仍每 10 秒重连 WebSocket，`console.error('[WebSocket] 用户未登录，稍后重试...')`；主控台另有 `[naive/icon]: don't wrap n-icon inside n-icon`（admin 4 次、ameng 3 次） | P1 | 待 TDD：未登录不启动/不重连；定位实际嵌套图标并改为单层渲染 |
+| QA1-D04 | `admin` 在租户面被 code=62 拒绝时，除了预期中文提示还抛出同文案未捕获 PageError | P1 | 待 TDD：消费预期的鉴权失败，保证路由守卫无未处理 Promise rejection |
+| QA1-D05 | `ameng` 初始侧边栏出现「系统运维」，存在平台专属菜单残留风险 | P1 | 转 QA1-04 逐项核查可见子页、403/404 与菜单授权来源 |
+
+## 浏览器原始记录
+
+- 登录 UI + ameng 跨面：`QA1-01.json`、`QA1-01-browser-part1.log`
+- admin 正常：`QA1-01-admin.json`、`QA1-01-admin.log`
+- admin 跨面：`QA1-01-admin-tenant-denied.json`、同名 `.log`
+- ameng 正常：`QA1-01-ameng.json`、同名 `.log`
+- 原始截图均由工具生成并逐张查看，不将未查看的截图视为验收证据。
+
+## 结论
+
+六个指定登录/隔离/快捷入口场景全部实际执行，隔离提示可见；但本任务**不能宣称 0 Error**。缺陷 D01～D05 保留至 QA1-06 闭环，并在修复后完整重跑本任务。
+
+## §5.2 安全自查
+
+- [x] 未新增任何第三方 Go / npm 依赖（`go.mod`/`go.sum`/`package.json`/`pnpm-lock.yaml` SHA256 零变化）
+- [x] 未修改任何已发布迁移文件（`p1`～`p22` SHA256 零变化）与代码生成模板（`server/resource/generate/default/**` 零变化）
+- [x] 未破坏本地 `firego` 种子账号密码、角色权限与 `loginCaptchaSwitch` 配置，无 `zzqa_` 脏数据残留（ameng 仅恢复 Goal 指定的文档初始口令；最终再次核验）
+- [x] 真实浏览器点击巡检全量挂载 `console.error` / `pageerror` / 异常网络监听，无遗漏跳过
+- [x] 本任务未修改产品代码、未新增/删除/跳过测试；缺陷已登记，QA1-06 所有修复必须附自动化单测，无 `t.Skip`
+- [x] `bash scripts/check-arch.sh` 返回 8/8 0 ERROR

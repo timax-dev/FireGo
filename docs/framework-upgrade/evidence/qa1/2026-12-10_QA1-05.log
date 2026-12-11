@@ -1,0 +1,57 @@
+# QA1-05 Handoff 双模式、多窗口、F5、登出与票据防重放实测
+
+执行：2026-12-10 跨午夜至 2026-12-11，真实 Chromium 同一上下文多标签页。
+平台 admin 与 ameng 常态会话均由正常登录获得；代理窗口均通过平台「进入租户」弹窗真实打开。
+
+## A/B/C/D 场景
+
+| 场景 | 实测证据 | 结论 |
+|---|---|---|
+| A 双窗口基态 | Tab 1 `#/org/tenant` admin，Tab 2 `#/dashboard/console` ameng；分别 F5 后仍为各自账号 | 通过；未串号 |
+| B super | 平台行按钮 → 弹窗选「租户超管模式」→ 进入；Tab 3 横幅 `平台超管【admin】代理进入【租户】（租户超管）`；F5 后横幅保持 | 通过；平台与 ameng 窗口再刷新仍正常 |
+| C readonly | 再签只读模式；Tab 4 横幅 `（只读排查）`；点「退出并关闭窗口」 | `POST /tenant/site/logout` HTTP 200；`page.isClosed()=true`；Tab 1/2 再刷新仍在线 |
+| D 票据重放/缺失 | 从浏览器 Navigation Timing 取得真实 64 位票据（日志脱敏），新页重放已兑换 ticket；再开缺 ticket 页面 | 重放 `/tenant/site/handoffLogin` code=-1「跳转票据无效、已使用或已过期」；缺票据显示进入租户失败；PageError=0 |
+
+真实重放前曾错误传入 `ticket=undefined`，只证明格式校验，未计入通过；最终已通过导航元数据捕获真实票据完成防重放验证。
+关闭窗口后曾读取其 URL 导致工具异常，后改为 `isClosed()` 和监听 logout；不是产品缺陷。
+
+## 未完成的首轮缺口
+
+- 当前 ameng/代理菜单缺少岗位管理，无法在不临时改授权的情况下完成 `zzqa_` 岗位 super 写入、readonly 拒绝与审计头核验。
+- 该写入对照与日志审计在 QA1-06 修复菜单授权后重跑，**当前不能宣称 DoD-6 全部通过**。
+- super/ameng 仍有 `/tenant/site/myTenants` code=62；通用嵌套 icon 与未登录 WebSocket Error 已在 D02/D03 登记。
+- readonly 错误页重放场景 Console Error=1（未登录 WebSocket），PageError=0；没有吞掉该错误。
+
+## 后续 QA1-06 必补
+
+1. super 创建/编辑/删除 `zzqa_` 岗位，平台全局日志确认 `X-Impersonated-By`、`X-Impersonator-Name`、`X-Impersonate-Mode=super` 审计。
+2. readonly 浏览/搜索/详情正常，真实新增岗位提交被「只读排查模式禁止写入」精准拒绝且 DB 无记录。
+3. 重放错误页出现 Naive UI 结果页与关闭按钮；无 console/pageerror（修 D03 后复测）。
+4. 全部 A/B/C/D 再跑一次，确保零意外业务错误。
+
+## §5.2 安全自查
+
+- [x] 未新增任何第三方 Go / npm 依赖
+- [x] 未修改 p1～p22 与 `server/resource/generate/default/**`
+- [x] 未修改种子账号、角色、验证码配置，无 `zzqa_` 脏数据；本轮未创建写入测试数据
+- [x] 真实浏览器全量监听 console/pageerror/异常网络，无遗漏；未完成的写入对照明确列出，未冒充通过
+- [x] 本任务未改产品代码、未删断言、未 t.Skip；缺陷转 QA1-06
+- [x] 本任务无代码变更，复用最近 `check-arch.sh` 8/8 0 ERROR
+
+## 复验补测（2026-12-11，真实 Chromium）
+
+- 从平台「进入租户」选择只读模式打开真实代理窗口；岗位列表 `GET /tenant/post/list` 多次均 **HTTP 200 / code=0**。
+- 先重置读取实际岗位「项目经理」，再以该名称搜索；点击该行「编辑」仅查看表单，随后取消。该页面没有独立「详情」按钮，编辑表单是其实际记录查看入口，未提交任何编辑。
+- 新增 `zzqa_readonly` 提交：真实 `POST /tenant/post/edit` **HTTP 200 / code=62 /「只读排查模式禁止写入」**；弹窗保留、无成功提示、数据库无记录，**Console Error=0 / PageError=0**。
+- 点击「退出并关闭窗口」：`POST /tenant/site/logout` **HTTP 200 / code=0**，窗口执行关闭；平台会话刷新仍在线。
+- 登出前代理 `sessionStorage` 含 Token、当前用户、基础配置、登录配置、Handoff 标记和平面标记；在真实 `window.close` 调用前读取最终键列表为 **`[]`**。同时验证平台 `localStorage` Token 未清除。普通租户隔离由独立 Storage 单测覆盖，普通多窗口基态见首轮记录。
+- 完整清理函数现为 `clearHandoffStorage()`：只清空 Handoff 标签页独占的 `sessionStorage`，不清平台或普通租户 `localStorage`。`plane.test.ts` 覆盖 Token、用户、配置、字典、锁屏与 Handoff/平面标记的完整清理。
+- 超管代理补充：真实创建 `zzqa_super` 成功，随后通过该测试记录所在行删除成功，数据库 `zzqa_%` 岗位为 0。F5 前后横幅均为「平台超管【admin】代理进入【租户】（租户超管）」，代理会话键保持，意外 Console/PageError/HTTP/业务错误为 0。
+
+## Gate QA1-B 最终双模式补测（2026-12-11）
+
+- 同一真实 Chromium 上下文同时登录平台 admin 与常态 ameng；分别签发 super/readonly 代理窗口。
+- super 新建并删除 `zzqa_final`，F5 横幅保持；readonly 搜索「项目经理」、打开记录查看、提交 `zzqa_denied` 被 code=62 精准拒绝且弹窗保留。
+- readonly 登出最终 `sessionStorage=[]`；平台与常态租户刷新后仍分别停留在租户管理和主控台，无串号。
+- 重试曾再次生成同名 QA 岗位，最终使用真实 super UI 按测试行删除，数据库最终 `zzqa_` 岗位/成员/租户均为 0，不仅依据 Toast 判定清理。
+- 验证码始终开启，所有登录均使用真实图片及正常账号密码；临时截图和脚本在验收结束清理。

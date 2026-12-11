@@ -17,6 +17,7 @@
 | UPG-IA1 | [07-menu-ia-reorg-goal-executable.md](07-menu-ia-reorg-goal-executable.md) | 可执行 Goal | DONE | 后台菜单已收敛为 4 组可见一级菜单（工作台 / 组织权限 / 系统设置 / 系统运维）、安全清除「关于」及依赖版本泄露、`generateDemo` 入系统运维、`asset` 升独立一级默认隐藏；Gate IA1-A～IA1-C 全绿（Goal ID: `FG-UPG-IA1-2026Q4`） |
 | UPG-GF1 | [08-goframe-runtime-hardening-goal-executable.md](08-goframe-runtime-hardening-goal-executable.md) | 可执行 Goal | DONE | AI 时代黄金样板定位落地与 GoFrame 运行期/交付底座加固：恢复 Context 取消传播、清理 0ms 假 span 与日志敏感头/字段脱敏、生产 CORS 白名单、修复 `PreFilter` 双重反射/panic、底座 `p<N>` + 业务 `biz_*` 极简迁移排序与规范同步、多阶段 Docker 与资源打包统一（Goal ID: `FG-UPG-GF1-2026Q4`） |
 | UPG-DP1 | [09-dual-plane-separation-goal-executable.md](09-dual-plane-separation-goal-executable.md) | 可执行 Goal | DONE | 平台控制面（`/platform/*`）与租户业务面（`/tenant/*`）单仓双面分离：入口中间件强制身份隔离、平台→租户新窗口 30 秒一次性跳转票据（支持超管/只读模式且不踢客户单端会话）、多窗口 Storage 隔离与 `ARCH-08` 双面门禁（Goal ID: `FG-UPG-DP1-2026Q4`） |
+| UPG-QA1 | [10-dual-plane-e2e-click-test-goal-executable.md](10-dual-plane-e2e-click-test-goal-executable.md) | 可执行 Goal | DONE | 双面全按钮真实浏览器点击测试、全角色授权边界核查（`admin`/`test`/`ameng`/`abai`/`asong` + 新窗口 `super`/`readonly` 代理）与前端 0 报错/0 异常请求清零（Goal ID: `FG-UPG-QA1-2026Q4`） |
 
 ---
 

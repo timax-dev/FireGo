@@ -22,6 +22,15 @@ scripts/test-tenant.sh 的 PKGS 已加入 ./internal/library/token/ 与 ./intern
 
 首次 Gate C 调用因从 server 子目录引用 scripts/check-arch.sh 而在任何测试开始前退出；改为绝对路径后完整重跑，以上均为最终结果。
 
+## 复验补漏：平台账号租户切换（2026-12-10）
+- 浏览器报告 `GET /platform/site/myTenants 404`：原因是 Platform 控制器清单遗漏 common.SiteAuth。
+- 先在 TestDualPlaneRouterBoundaries 增加 platform/tenant 两侧 myTenants、switchTenant 四个断言，修复前准确复现平台两路由缺失。
+- 最小修复：Platform 的 PlatformAuth 后注册 common.SiteAuth；未改中间件、接口实现或租户边界。
+- ARCH-08 首次命中 Platform 绑定 common.SiteAuth，随即修正规则归属：common.SiteAuth 是双平面共享的账号基础服务，并非租户业务专属；合法正例同步显式覆盖该控制器。
+- 复验：`go test -v ./internal/router/... -count=1` 全 PASS，`TestArch08DualPlaneBoundary` PASS，`bash scripts/check-arch.sh` 8/8 0 ERROR，`go build -o /dev/null .` PASS。
+- 再次执行 `bash scripts/test-tenant.sh --fresh`：**897 PASS、0 FAIL、go test exit=0**；完整日志：/var/folders/0z/63w0x9yx1ybcqhcrgmmslxcw0000gn/T/tenant-reg-PCoi6Z。`git diff --check` PASS。
+- 运行中的开发后端已热重载：`curl http://127.0.0.1:8001/platform/site/myTenants` 返回 HTTP 200 与统一未登录 code=61，不再 404；携带有效平台 Token 后进入正常接口流程。
+
 ## 红线核查
 - p1～p21 零修改；迁移目录 git 状态仅新增 p22_dual_plane_handoff_{pgsql,mysql}.sql。
 - server/resource/generate/default/** 零修改。

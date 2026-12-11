@@ -1,0 +1,63 @@
+# QA1-03 test 平台普通管理员真实浏览器权限巡检
+
+执行：2026-12-10 跨午夜至 2026-12-11，真实 Chromium。
+正向与负向请求分别记录；负向接口均由 `test` 的有效平台会话发起。
+
+## 可见页面与按钮实测
+
+实际可见菜单：
+- Dashboard：主控台、工作台。
+- 组织权限：后台用户、部门管理、岗位管理、角色权限、菜单权限；无租户/套餐/模块中心。
+- 系统设置：配置管理、字典管理、通知公告、附件管理、地区编码、日志管理父项。
+- 系统运维：在线用户、服务监控、在线服务、定时任务、黑名单、API 文档；无代码生成/AI 代码/生成演示。
+
+对以上 18 个可见页面逐一点击，点击查询/重置及可见添加/编辑弹窗并取消，未保存数据。
+- 后台用户数据范围只见下级 `test_finance`，编辑表单正常。
+- 配置、字典、通知、附件、定时任务、黑名单等页面可见。
+- **部门管理**：`GET /platform/dept/treeOption`、`GET /platform/dept/view` code=62，并有 2 个未捕获 PageError。
+- **地区编码**：`GET /platform/provinces/maxSort` code=62，有 PageError。
+- **在线服务**：`GET /platform/monitor/netOnlineList` 三次 code=62，并产生 3 条 Console Error。
+- `/platform/site/myTenants` code=62，与 ameng 的共享账号基础接口缺陷相同。
+- 平台通用嵌套 n-icon Error 持续出现。
+- 字典/地区“编辑”工具命中禁用按钮，未强行点击，后续用真实选择项补测。
+- 日志父菜单未在首轮遍历中展开四个子页，QA1-06 后补齐。
+
+## 越权实测（负向）
+
+| 请求 | 实测结果 | 判定 |
+|---|---|---|
+| `POST /platform/tenant/handoff` `{tenantId:8,mode:readonly}` | HTTP 200 code=61「登录身份已失效，请重新登录！」 | 未签发票据，但错误语义不正确；同会话可正常打开平台页面，待定位 |
+| `POST /platform/tenant/open` `{}` | HTTP 200 code=51「租户名称不能为空」 | **未按超管边界拒绝，进入参数校验**；完整有效参数复验必须阻止创建 |
+| `POST /platform/package/sync` | HTTP 404 | 探测路径错误（实际为 `/package/syncToTenants`），不作为授权通过证据，QA1-06 用正确路由重测 |
+| `POST /platform/addons/status` `{name:forbidden,status:1}` | HTTP 200 code=-1「模块『forbidden』未注册」 | **已进入业务模块查找，未按超管拒绝** |
+| `POST /platform/menu/edit` `{id:1}` | HTTP 200 code=-1「菜单名称不能为空」 | 已有 RequirePlatformIdentity；Goal 超管专属范围需补完整参数验证，不误报为已越权成功 |
+
+所有请求均未创建租户、票据或改变模块状态。权限漏洞不是实际“操作成功”才算成立：请求越过授权进入业务执行链就必须修复。
+
+## 新增缺陷
+
+| ID | 缺陷 | 修复要求 |
+|---|---|---|
+| QA1-D12 | test 可见部门/地区/在线服务页面但对应 API code=62，出现 PageError/Console Error | 菜单权限与 Casbin 授权一致；有权限可见即正常，无权限则不可见且直调拒绝 |
+| QA1-D13 | test 可调 `/tenant/open` 进入参数校验、`/addons/status` 进入模块查找，只检查平台身份 | 增加平台超管业务守卫 + 有效参数负向回归，不能仅隐藏按钮 |
+| QA1-D14 | test 的 Handoff 被“登录身份失效”拒绝，与正常有效会话不一致 | 定位 Token/权限中间件，要求精准超管拒绝且不影响其他接口 |
+
+## 结论
+
+`test` 菜单裁剪存在，但正向可见页面并不全绿，且超管边界不完整。**不能宣称 QA1-03 通过**，全部转 QA1-06 TDD 清零。
+
+## §5.2 安全自查
+
+- [x] 未新增任何第三方 Go / npm 依赖
+- [x] 未修改 p1～p22 与 `server/resource/generate/default/**`
+- [x] 未修改种子账号、角色、验证码配置，无 `zzqa_` 数据；越权测试未产生业务写入
+- [x] 真实浏览器全量监听 console/pageerror/异常网络，无跳过；工具定位失败已列明
+- [x] 本任务未改产品代码、未删断言、未 t.Skip；缺陷转 QA1-06
+- [x] 本任务复用 QA1-02 实测 `check-arch.sh` 8/8 0 ERROR，无代码变更
+
+## QA1-B 补充行操作复验（2026-12-11）
+
+- 真实点击后台用户编辑、部门/岗位/角色/菜单弹窗、通知发送抽屉、附件上传、许可证列表/编辑、定时任务调度日志、黑名单、配置 9 项、字典树及日志子页。
+- **发现新缺陷 D18**：`test` 点击可见的「编辑许可证」后 `GET /platform/serveLicense/view` 返回 code=62，并产生未捕获 PageError；点击「调度日志」后 `POST /platform/cron/dispatchLog` 返回 code=62，并产生未捕获 PageError。
+- 以上两项正向可见操作不满足零错误，当前 QA1-03/QA1-B 不通过，转 QA1-06 按 TDD 修复；其余已点操作未出现意外错误。
+- 负向复核：Handoff 与 addons/status 均 code=62；强制下线返回「强制下线仅限平台超管操作」，均未执行状态变更。

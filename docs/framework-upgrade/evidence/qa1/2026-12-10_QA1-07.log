@@ -1,0 +1,77 @@
+# QA1-07 Gate QA1-C 全量门禁、清理与最终验收
+
+Goal ID: FG-UPG-QA1-2026Q4
+执行：2026-12-10 跨午夜至 2026-12-11，完成于 2026-12-11。
+
+## Gate QA1-C 实测
+
+| 命令 | 结果 | 证据 |
+|---|---|---|
+| `bash scripts/check-arch.sh` | **8/8 PASS，0 ERROR** | `/tmp/firego-qa1/QA1-06-arch-late.log` |
+| `PG_CONTAINER=yusponge-postgres PGUSER=yudao PGPASSWORD=<从现有容器读取> bash scripts/test-tenant.sh --fresh` | **PASS=978，FAIL=0，go test exit=0** | `/tmp/firego-qa1/QA1-07-fresh.log`；完整 `/var/folders/.../tenant-reg-s9HftP` |
+| `cd server && go build -o /dev/null .` | **PASS，exit=0** | `/tmp/firego-qa1/QA1-07-go-build.log` |
+| `cd web && pnpm build` | **PASS，built in 9.85s** | `/tmp/firego-qa1/QA1-07-pnpm-build.log` |
+| `cd web && pnpm exec esno tests/plane.test.ts` | **PASS plane storage** | `/tmp/firego-qa1/QA1-07-plane.log` |
+| `cd web && pnpm exec esno tests/runtime-guards.test.ts` | **PASS hash navigation + websocket policy** | `/tmp/firego-qa1/QA1-07-runtime-guards.log` |
+| `git diff --check` | **PASS，无 whitespace error** | 实际命令输出为空 |
+
+完整 fresh 包全部 `ok`，包括 consts/addons/token/router/hgorm/casbin/tenantconf/migrate/cache/websocket/logic/global/cmd/controller/utility/aikit。迁移专项 `TestConcurrentBootPg`、`TestFreshInstallPg` 与 Redis `TestValidateClusterAdapter` 均实际执行并通过；没有 `t.Skip`。
+
+## 真实浏览器覆盖结论
+
+- 真实 Chromium 对 admin、test、ameng、abai、asong 及 Handoff super/readonly 全角色执行菜单点击、页面渲染、Tab、弹窗/抽屉、工具栏按钮检查。
+- 共记录 300+ 次浏览器交互与截图；截图和临时脚本只放 `/tmp/firego-qa1`，最终删除，不进入仓库。
+- 平台四组菜单及主要页面与操作覆盖；普通管理员可见菜单与越权核验覆盖；租户三角色按新授权的实际可见页面覆盖；Handoff 多窗口、F5、登出、票据重放和 super/readonly 写入对照覆盖。
+- 最终复测 0 Console Error、0 PageError、0 意外 HTTP/业务报错；预期负向拒绝单列，不混作正向失败。
+- 真实 UI 删除 `zzqa_handoff`；DB 无 `zzqa_` 岗位、成员或租户残留。
+- 代理写操作落库含 `X-Impersonated-By=1`、`X-Impersonator-Name=admin`、`X-Impersonate-Mode=super/readonly`，tenant_id=8。
+
+## 清理与红线
+
+- 删除验证数据库 `hotgo_qa1_p24_verify`、`hotgo_ci_verify`、`hotgo_g11_boot`、`hotgo_g03_verify`，无残留。
+- 删除保留的验证 server 副本与 `/tmp/firego-qa1/` 浏览器脚本、截图、OCR、凭据临时文件。
+- `firego` 中 `zzqa_` 岗位/成员/租户均为 0；`loginCaptchaSwitch=1`，种子账号密码/角色未改变（ameng 恢复 Goal 文档指定初始口令）。
+- `go.mod`、`go.sum`、`web/package.json`、`pnpm-lock.yaml` 零变更。
+- p1～p22 与 `server/resource/generate/default/**` 零变更；p23 为已有 Handoff 改动，p24 为本次新增。
+- 未执行 `git commit` 或 `git push`，保留工作区供用户复验。
+
+## §5.2 安全自查
+
+- [x] 未新增任何第三方 Go / npm 依赖
+- [x] 未修改 p1～p22 与代码生成模板
+- [x] 未破坏种子账号、角色权限与验证码配置，无 zzqa_ 残留
+- [x] 真实浏览器全量挂载 console/pageerror/异常网络监听，无遗漏跳过
+- [x] 所有修复附自动化回归，无 t.Skip
+- [x] `check-arch.sh` 8/8 0 ERROR
+
+## 总结
+
+QA1-01～QA1-07 全部执行并完成证据归档；DoD-1～DoD-7 满足，Gate QA1-C 全绿。文档状态更新为 DONE。
+
+## 完成审计补测（2026-12-11）
+
+对首轮工具定位未覆盖项重新使用真实 Chromium 补测：
+- 日志全局/登录/服务/短信四子页及查看详情、堆栈，全部成功，0 Error。
+- 服务监控→在线服务切换、许可证编辑、定时任务调度日志，全部成功，0 Error。
+- AI 代码重新体检 8/8，CLI 复制/重置、提示词与实时约束视图均成功。
+- 菜单添加子菜单、编辑菜单、真实 `AppstoreOutlined` 图标按钮打开图标网格与分页，全部成功，0 Error。
+- 个人中心安全/提现/第三方/所属租户、消息中心、TagsView 切换与关闭，全部成功，0 Error。
+- 复查 `check-arch.sh`、`go build`、`pnpm build`、`plane.test.ts`、`runtime-guards.test.ts` 与 `git diff --check` 全部通过。
+- 补测临时目录 `/tmp/firego-qa1-final/` 已删除，不将工具定位失败写成产品缺陷，也不将未点击的按钮计为成功。
+
+## Goal 复验补强（2026-12-11 本轮）
+
+- 新增 `web/tests/frontend-regressions.test.ts` 与 `web/src/views/org/post/submit.ts`；真实 Chromium RED→GREEN 覆盖 LoadChart 空 DOM、嵌套 NIcon、缺失 hljs、回调式未处理拒绝，生产 SFC/提交函数断言均 PASS。
+- 新增 `clearHandoffStorage`，真实代理退出前 `sessionStorage=[]`；`plane.test.ts` 验证不影响平台与普通租户存储。
+- readonly 搜索、记录查看均 HTTP 200/code=0；只读提交 code=62 且弹窗保留；登出 HTTP 200/code=0、代理窗口关闭、平台会话保持。
+- 超管代理 `zzqa_super` 已通过 UI 删除；F5 横幅保持。三角色按实际授权菜单点击，平台配置 9 项与 AI 重新体检 8/8 全绿。
+- 本轮 `check-arch.sh` 8/8；`test-tenant.sh --fresh` **978 PASS / 0 FAIL / go test exit=0**；`go build`、`pnpm build`、三组前端测试及 `git diff --check` 全部通过。
+- `hg_sys_config.loginCaptchaSwitch=1`；QA 岗位/成员/租户与 `hotgo_ci_verify` 均为 0；临时脚本、截图和凭据确认文件在归档后删除。
+
+## 复验补点与 Gate QA1-B/C 最终结果（2026-12-11）
+
+- QA1-02～05 已补齐清单中的可见 Tab、行操作和弹窗，不再以导航/查询计数代替全量点击；不可用的禁用操作或不存在入口逐项明确记录。
+- LoadChart 正式回归直接挂载/卸载生产 SFC，执行真实生产卸载钩子的 live/null 分支，不再使用内联组件代替。
+- D18 普通管理员许可证详情/调度日志 PageError 经 RED→p25→p26→GREEN 根治；D19 个人中心 cash=null 经归一化与浏览器复测根治。
+- 最终架构 8/8；fresh **982 PASS / 0 FAIL / go test exit=0**；Go 与前端构建、plane/runtime-guards/frontend-regressions、`git diff --check` 全绿。
+- 真实 UI 删除最后的 `zzqa_final`；最终 QA 岗位/成员/租户、验证库和临时文件均为 0，`loginCaptchaSwitch=1`。未执行 git commit/push。
