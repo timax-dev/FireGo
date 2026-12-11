@@ -64,6 +64,7 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 | **安全加固** | 移除登录页「演示角色登录」与演示页硬编码种子凭据、`system.isDemo` 缺省改为 `false`（fail-closed）、种子账号初始口令改为 `admin@123`（上线前须改强口令） |
 | **代码生成器（v3.1.0）** | 数据归属域三态（platform/tenant/account）、归属列七个输出面统一收敛、平台/账号域守卫与表登记、菜单页面级结构、id 隐藏与查询字段放开、新增/编辑统一抽屉 |
 | **AI 时代黄金样板底座（v3.2.0）** | 模块中心与套餐分组授权闭环（UPG-M1）、双热更新开发流与 macOS 兼容（UPG-D1）、AI-Native 工具链 `inspect`/`doctor`/`gen` + `AGENTS.md` + 4 Skills 与只读工作台（UPG-A1）、4 组精简一级菜单与清除关于页依赖泄露（UPG-IA1）、生产去指纹/调试面关闭/日志脱敏/CORS 白名单/Context 取消/`p<N>`+`biz_*` 分轨排序/多阶段 Docker（UPG-GF1） |
+| **双面分离与 E2E 加固（UPG-DP1 / UPG-QA1）** | 平台控制面（`/platform/*`）与租户业务面（`/tenant/*`）单二进制双面分离；平台→租户新窗口 30 秒一次性跳转票据（超管维护/只读排查双模式，不踢客户单端会话）与标签页 Storage 隔离；`ARCH-08` 门禁、全角色真实浏览器点击验收与前后端缺陷清零；独立验证库全量回归达 **982 断言（0 失败 / 0 跳过）** |
 
 > 升级过程与设计细节见 [多租户文档](docs/multi-tenant/README.md) 与 [框架升级文档](docs/framework-upgrade/README.md)。
 
@@ -74,7 +75,8 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 | 行级隔离 | 共享库 + `tenant_id`，ORM 统一入口自动过滤；显式 `SystemScope`，无身份查询 fail-closed |
 | 共享表白名单 | 未登记且无 `tenant_id` 的表对身份请求拒绝，避免漏加字段即跨租户可读 |
 | 平台边界 | 平台身份默认只读 `tenant_id=0`；跨租户运维需显式作用域 + 超管 + 审计 |
-| 只读代管 | 平台超管可代管租户查看；代管态写请求统一拒绝 |
+| 双面分离 | 平台控制面（`/platform/*`）与租户业务面（`/tenant/*`）入口强制身份隔离与菜单按面过滤，杜绝在平台端开发租户业务 |
+| 新窗口进入租户 | 平台超管在租户列表通过 30 秒一次性 Handoff 票据打开独立租户窗口，支持「超管维护 / 只读排查」双模式，`sessionStorage` 隔离且不踢客户会话；只读态写请求统一拒绝 |
 | 全局账号 | 一个账号可加入多个租户；同一手机号只属于一个账号 |
 | 登录与会话 | 登录选租户（`selectionToken` 挑战）、会话内切换租户、Token 版本失效 |
 | 邀请与开通 | 两阶段开通 + 邀请状态机（pending/accepted/cancelled/expired），P3 起不可回退旧登录模式 |
@@ -101,7 +103,10 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 ### 多租户回归与上线
 
 ```bash
-# 全量多租户回归（独立全新种子库，不影响开发库）
+# 架构体检（8 条规则：依赖/插件隔离/薄控制器/熔断/归属域/前端红线/双端迁移/双面边界）
+bash scripts/check-arch.sh
+
+# 全量多租户回归（独立全新种子库，不影响开发库，当前 982 断言）
 bash scripts/test-tenant.sh --fresh
 
 # 上线门禁脚本（备份/冒烟/回滚演练）
@@ -125,21 +130,25 @@ bash scripts/start.sh --status           # 查看状态
 bash scripts/start.sh --install-service  # 生成 systemd unit（长期运行）
 ```
 
-**两套入口不要混用：**日常开发访问 <http://127.0.0.1:8001/>，前端 Vite HMR、后端 `gf run` 监听 `.go`/`.yaml`/`.sql` 自动重编重启，代理覆盖 `/admin`、`/upload`、`/socket`、`/api`、`/home`、`/addons`，无需重新生成 `packed.go`。单二进制打包或生产验收使用 `bash scripts/start.sh`，访问 <http://127.0.0.1:8000/>。macOS 与 Linux 均可使用上述脚本。
+**双面入口与两套启动方式不要混用：**
+- **日常开发（`bash scripts/dev.sh`）**：前端 Vite HMR @8001、后端 `gf run` @8000 监听 `.go`/`.yaml`/`.sql` 自动重编重启，代理覆盖 `/platform`、`/tenant`、`/admin`、`/upload`、`/socket`、`/api`、`/home`、`/addons`，无需重新生成 `packed.go`：
+  - 平台控制面（租户/套餐/模块/系统运维）：<http://127.0.0.1:8001/?plane=platform#/login>
+  - 租户业务面（全部业务研发与 AI 调试默认入口）：<http://127.0.0.1:8001/?plane=tenant#/login>
+- **单二进制打包 / 生产验收（`bash scripts/start.sh`）**：访问 <http://127.0.0.1:8000/admin/?plane=platform#/login> 与 <http://127.0.0.1:8000/admin/?plane=tenant#/login>（旧 `/admin` 仅保留兼容过渡）。macOS 与 Linux 均可使用上述脚本。
 
 > 生产环境建议用 systemd 托管：`scripts/hotgo.service` 已配置 `Restart=always`，
 > 进程异常退出会自动拉起，避免「服务挂了没人管」。
 
 ### 使用文档
 
-[安装文档](docs/guide-zh-CN/start-installation.md) · [本地文档](docs/guide-zh-CN/README.md) · [更新历史](docs/guide-zh-CN/start-update-log.md) · [常见问题](docs/guide-zh-CN/start-issue.md) · [多租户文档](docs/multi-tenant/README.md)
+[安装文档](docs/guide-zh-CN/start-installation.md) · [本地文档](docs/guide-zh-CN/README.md) · [更新历史](docs/guide-zh-CN/start-update-log.md) · [常见问题](docs/guide-zh-CN/start-issue.md) · [多租户文档](docs/multi-tenant/README.md) · [框架升级文档](docs/framework-upgrade/README.md) · [AI 开发规范](AGENTS.md)
 
 ## 特征
 
-- 高生产率：极强的可扩展性，应用化、模块化、插件化机制敏捷开发，几分钟即可搭建一个应用开发骨架。
-- 多应用入口：多入口分为 Admin (后台)、Home (前台页面)、Api (对外通用接口)、WebSocket (即时通讯接口)，不同的业务，进入不同的应用入口。
-- 极致的插件化： 微核架构，功能隔离，高可定制性，可以渐进式开发，亦可以多人协同开发。支持一键创建插件模板、一键安装、更新、卸载插件、可以非常方便的将插件迁移到新项目中。
-- 快速生成代码：无需编写代码，只需创建表进行简单配置就能生成一个完善的 CURD、树表等常用的开发代码，其中所需表单控件也是勾选即可直接生成。
+- 高生产率：极强的可扩展性，应用化、模块化机制敏捷开发，配合 `inspect`/`doctor`/`gen` AI-Native CLI 与 `AGENTS.md` + Skills 快速构建规范业务。
+- 双面多应用入口：后台划分为 Platform（平台控制面）与 Tenant（租户业务面，保留 Admin 兼容入口），并配 Home（前台页面）、Api（对外通用接口）、WebSocket（即时通讯接口）。
+- 业务模块隔离：按业务域聚合目录（`server/addons/<name>`），插件间完全隔离，支持模块中心运行期启停、租户配置覆盖与套餐分组授权闭环。
+- 快速生成代码：支持 Web 可视化与本地无头 CLI（`go run main.go gen ...`）生成多租户三域 CURD、树表与插件骨架，内置 8 项架构体检门禁。
 - 认证机制：采用 JWT 的用户状态认证及 casbin 的权限认证
 - 路由模式：得益于 GoFrame 提供了规范化的路由注册方式，无需注解自动生成api文档
 - 模块化设计，面向接口开发
@@ -160,8 +169,8 @@ bash scripts/start.sh --install-service  # 生成 systemd unit（长期运行）
 12. 资金管理：支持在线充值、订单申请/原路退款、资金提现、资金/积分变动明细等通用模块。
 13. 在线用户：当前系统中活跃用户状态监控。
 14. 定时任务：在线（添加、修改、删除)任务调度包含执行结果日志。
-15. 代码生成：支持自动化生成前后端代码。CURD关联表、树表、消息队列、定时任务一键生成等。
-16. 插件应用：支持一键生成插件模板，每个插件之间开发隔离，拥有独立多应用入口、独立配置。完美支持多人协同开发、插件插拔不会对原系统产生影响等。
+15. 代码生成与 AI 工作台：支持自动化生成三域前后端代码（CURD/树表/插件骨架），内置本地 CLI（`inspect`/`doctor`/`gen`）与零漂移只读 AI 代码工作台。
+16. 模块中心与套餐授权：统一管理已编译业务模块，支持运行期启停熔断、多租户配置覆盖并与套餐管理形成 SaaS 售卖闭环。
 17. 服务监控：监视当前系统CPU、内存、磁盘、网络、堆栈等相关信息。
 18. 附件管理：文件图片上传，大文件分片上传、断点续传，支持本地、阿里云oss、腾讯云cos、ucloud对象存储、七牛云对象存储、minio等多种上传驱动，后台一键切换配置，并集成了文件选择器。
 19. TCP服务：基于gtcp的服务应用，支持长连接、断线重连、服务认证、路由分发、RPC消息、拦截器和数据绑定等。简化和规范了服务器开发流程。
@@ -169,7 +178,7 @@ bash scripts/start.sh --install-service  # 生成 systemd unit（长期运行）
 21. 通知公告：采用WebSocket实时推送在线用户最新通知、公告、私信消息。
 22. 地区编码：整合国内通用省市区编码，运用于项目于一身，支持动态省市区选项。
 23. 常用工具：集成常用的工具包和命令行工具，可以快速开发自定义命令行，多种启动入口。
-24. **多租户（SaaS）**：行级隔离 + 共享表白名单 + 系统作用域；「全局账号 + 租户成员关系」C 架构，一个账号加入多个租户、登录选租户与会话内切换、邀请/两阶段开通、平台只读代管、跨租户审计、租户维度统计。详见 [多租户文档](docs/multi-tenant/README.md)。
+24. **多租户（SaaS）与双面分离**：行级隔离 + 共享表白名单 + 系统作用域；「全局账号 + 租户成员关系」C 架构；平台控制面（`/platform`）与租户业务面（`/tenant`）分离、新窗口一次性票据安全跳转（超管维护/只读排查）、登录选租户与会话内切换、邀请/两阶段开通、跨租户审计、租户维度统计。详见 [多租户文档](docs/multi-tenant/README.md) 与 [框架升级文档](docs/framework-upgrade/README.md)。
 
 ## 感谢(排名不分先后)
 
