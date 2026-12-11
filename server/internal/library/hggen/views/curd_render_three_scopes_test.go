@@ -219,3 +219,117 @@ func TestTempGeneratePathOutsideRepo(t *testing.T) {
 		t.Errorf("临时生成目录落在仓库内: %s", abs)
 	}
 }
+
+// renderRouterTemplate 用真实 router.go.template 渲染路由注册文件（不查库、不落仓库）。
+// isAddon=true 模拟插件模板分组（importController 指向插件 controller 包）。
+func renderRouterTemplate(t *testing.T, scope DataScope, isAddon bool) string {
+	t.Helper()
+	ctx := context.Background()
+
+	view := gview.New()
+	tplPath, err := findCurdTemplateDir()
+	if err != nil {
+		t.Fatalf("定位模板目录失败: %+v", err)
+	}
+	if err := view.SetConfigWithMap(g.Map{
+		"Paths":      tplPath,
+		"Delimiters": []string{"@{", "}"},
+	}); err != nil {
+		t.Fatalf("初始化模板失败: %+v", err)
+	}
+	view.BindFuncMap(g.Map{
+		"NowYear":   func() int { return 2026 },
+		"ToLower":   strings.ToLower,
+		"LcFirst":   gstr.LcFirst,
+		"UcFirst":   gstr.UcFirst,
+		"ToTSArray": ToTSArray,
+	})
+
+	importController := "hotgo/internal/controller/admin/sys"
+	if isAddon {
+		importController = "hotgo/addons/blog/controller/admin/sys"
+	}
+	view.Assigns(gview.Params{
+		"templateGroup":    "sys",
+		"hgVersion":        "v3.0.0",
+		"varName":          "TestModule",
+		"tableComment":     "测试模块",
+		"importController": importController,
+		"options":          &CurdOptions{Step: &CurdStep{DataScope: scope, IsAddon: isAddon}},
+	})
+
+	out, err := view.Parse(ctx, "router.go.template", g.Map{})
+	if err != nil {
+		t.Fatalf("渲染 router.go.template 失败: %+v", err)
+	}
+	return out
+}
+
+// TestRenderRouterTemplateDualPlane 路由模板按域分流（DP2-02）：
+//   - 主模块 platform → 追加 PlatformLoginRequiredRouter（进 /platform 面）；
+//   - 主模块 tenant/account 与全部插件 → 追加 LoginRequiredRouter（插件包内不存在
+//     PlatformLoginRequiredRouter，误生成会直接编译失败）；
+//   - 全部产物必须 go/parser 语法合法。
+func TestRenderRouterTemplateDualPlane(t *testing.T) {
+	cases := []struct {
+		name         string
+		scope        DataScope
+		isAddon      bool
+		wantContains string
+		wantAbsent   []string
+	}{
+		{
+			name:         "主模块platform进平台面",
+			scope:        DataScopePlatform,
+			isAddon:      false,
+			wantContains: "PlatformLoginRequiredRouter = append(PlatformLoginRequiredRouter",
+			wantAbsent:   []string{"append(LoginRequiredRouter"},
+		},
+		{
+			name:         "主模块tenant进租户面",
+			scope:        DataScopeTenant,
+			isAddon:      false,
+			wantContains: "LoginRequiredRouter = append(LoginRequiredRouter",
+			wantAbsent:   []string{"PlatformLoginRequiredRouter"},
+		},
+		{
+			name:         "主模块account进租户面",
+			scope:        DataScopeAccount,
+			isAddon:      false,
+			wantContains: "LoginRequiredRouter = append(LoginRequiredRouter",
+			wantAbsent:   []string{"PlatformLoginRequiredRouter"},
+		},
+		{
+			name:         "插件platform走插件注册表",
+			scope:        DataScopePlatform,
+			isAddon:      true,
+			wantContains: "LoginRequiredRouter = append(LoginRequiredRouter",
+			wantAbsent:   []string{"PlatformLoginRequiredRouter"},
+		},
+		{
+			name:         "插件tenant走插件注册表",
+			scope:        DataScopeTenant,
+			isAddon:      true,
+			wantContains: "LoginRequiredRouter = append(LoginRequiredRouter",
+			wantAbsent:   []string{"PlatformLoginRequiredRouter"},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			out := renderRouterTemplate(t, c.scope, c.isAddon)
+
+			if _, err := parser.ParseFile(token.NewFileSet(), "router.go", out, parser.AllErrors); err != nil {
+				t.Fatalf("渲染产物语法非法（%s）: %+v\n----\n%s", c.name, err, out)
+			}
+			if !strings.Contains(out, c.wantContains) {
+				t.Errorf("%s 产物缺少 %q\n----\n%s", c.name, c.wantContains, out)
+			}
+			for _, absent := range c.wantAbsent {
+				if strings.Contains(out, absent) {
+					t.Errorf("%s 产物不应出现 %q\n----\n%s", c.name, absent, out)
+				}
+			}
+		})
+	}
+}

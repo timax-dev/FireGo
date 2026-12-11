@@ -8,12 +8,18 @@ package views
 import (
 	"context"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"strconv"
 
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/os/gfile"
 	"github.com/gogf/gf/v2/text/gstr"
 
 	"hotgo/internal/consts"
+	"hotgo/internal/library/addons"
 	"hotgo/internal/model/input/sysin"
 )
 
@@ -49,6 +55,133 @@ func inferDataScope(declared string, fields []*sysin.GenCodesColumnListModel) (D
 		return DataScopeTenant, "表含 tenant_id，推断为租户归属"
 	}
 	return DataScopePlatform, "表无归属列，推断为平台共享数据"
+}
+
+// validateAddonDataScope 插件内生成 CRUD 时，校验插件 Scope 与表 DataScope 是否同面（DP2-02，fail-closed）。
+//
+// 插件路由经 RegisterPlane + PlaneRouterPrefix 按 Skeleton.Scope 整体分流（platform 插件
+// 全部路由在 /platform/<name>，tenant/account 插件在 /tenant/<name>）；插件包内的
+// genrouter 只有一个 LoginRequiredRouter 注册表。因此跨面组合必然产生 404 或
+// 「路由在错误的面暴露」，必须在生成阶段拒绝：
+//   - platform 插件：仅允许生成 DataScope == platform 的表；
+//   - tenant/account 插件：禁止生成 DataScope == platform 的表（平台共享数据不属于插件面）。
+//
+// 插件 Scope 解析顺序：先查运行期已注册模块（addons.TryGetModule），未编译注册
+// （例如刚执行 gen addon 尚未重编）时回退解析 server/addons/<name>/main.go 中的
+// Skeleton.Scope 声明（支持 consts.ModuleScopeXxx 常量与字符串字面量）。
+func validateAddonDataScope(ctx context.Context, in *CurdPreviewInput) error {
+	if in.options.Step == nil || !in.options.Step.IsAddon || gstr.Trim(in.In.AddonName) == "" {
+		return nil
+	}
+
+	addonName := gstr.Trim(in.In.AddonName)
+	scope, err := resolveAddonScope(ctx, addonName)
+	if err != nil {
+		return err
+	}
+
+	tableScope := in.options.Step.DataScope
+	if scope == consts.ModuleScopePlatform {
+		if tableScope != DataScopePlatform {
+			return gerror.Newf("插件 [%s] 为 %s 域，仅允许生成 platform 归属域的表；当前表为 %s 域，属于跨面生成（会导致路由挂到错误的面并产生 404），已拒绝生成。"+
+				"请改用同域插件，或改在主模块生成该表", addonName, scope, tableScope)
+		}
+		return nil
+	}
+
+	// tenant/account 插件：禁止平台共享表。
+	if tableScope == DataScopePlatform {
+		plane := scope
+		if scope == consts.ModuleScopeAccount {
+			plane = consts.ModuleScopeTenant // account 插件路由同样落在 /tenant 面
+		}
+		return gerror.Newf("插件 [%s] 为 %s 域，禁止生成 platform 归属域的表（跨面冲突：平台共享数据经插件路由会暴露到 %s 面），已拒绝生成。"+
+			"请改用 platform 域插件承接该表，或改在主模块生成", addonName, scope, plane)
+	}
+	return nil
+}
+
+// resolveAddonScope 解析插件归属域：已注册模块优先，未编译时解析插件 main.go 声明。
+func resolveAddonScope(ctx context.Context, addonName string) (string, error) {
+	if module, ok := addons.TryGetModule(addonName); ok {
+		if sk := module.GetSkeleton(); sk != nil && gstr.Trim(sk.Scope) != "" {
+			return gstr.Trim(sk.Scope), nil
+		}
+	}
+
+	mainGo := gfile.Join(findAddonsRoot(), addonName, "main.go")
+	if !gfile.Exists(mainGo) {
+		return "", gerror.Newf("插件 [%s] 未编译注册且未找到 %s，无法确认其归属域（Scope），已拒绝生成。"+
+			"请先执行 gen addon 生成插件骨架后再生成 CRUD", addonName, mainGo)
+	}
+
+	scope, err := readAddonScopeDeclaration(mainGo)
+	if err != nil {
+		g.Log().Warningf(ctx, "代码生成：解析插件归属域失败 addon=%v file=%v err=%+v", addonName, mainGo, err)
+		return "", gerror.Newf("解析插件 [%s] 的 Scope 声明失败（%s），已拒绝生成。"+
+			"请检查 main.go 中 addons.Skeleton 的 Scope 字段是否为 consts.ModuleScopePlatform/Tenant/Account 或合法字面量", addonName, mainGo)
+	}
+	scope = gstr.Trim(scope)
+	switch scope {
+	case consts.ModuleScopePlatform, consts.ModuleScopeTenant, consts.ModuleScopeAccount:
+		return scope, nil
+	default:
+		return "", gerror.Newf("插件 [%s] 的 main.go 声明的 Scope=%q 不合法，已拒绝生成。"+
+			"请在 addons.Skeleton 中显式声明合法 Scope（consts.ModuleScopePlatform/Tenant/Account）", addonName, scope)
+	}
+}
+
+// readAddonScopeDeclaration 从插件 main.go 中读取 Skeleton.Scope 声明。
+// 支持 consts.ModuleScopePlatform/Tenant/Account 常量与双引号/反引号字符串字面量。
+func readAddonScopeDeclaration(path string) (string, error) {
+	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	if err != nil {
+		return "", gerror.Wrapf(err, "解析 %s 失败", path)
+	}
+	scope := ""
+	ast.Inspect(file, func(node ast.Node) bool {
+		field, ok := node.(*ast.KeyValueExpr)
+		if !ok {
+			return true
+		}
+		key, ok := field.Key.(*ast.Ident)
+		if !ok || key.Name != "Scope" {
+			return true
+		}
+		switch value := field.Value.(type) {
+		case *ast.BasicLit:
+			if unquoted, unquoteErr := strconv.Unquote(value.Value); unquoteErr == nil {
+				scope = unquoted
+			}
+		case *ast.SelectorExpr:
+			switch value.Sel.Name {
+			case "ModuleScopePlatform":
+				scope = consts.ModuleScopePlatform
+			case "ModuleScopeTenant":
+				scope = consts.ModuleScopeTenant
+			case "ModuleScopeAccount":
+				scope = consts.ModuleScopeAccount
+			}
+		}
+		return true
+	})
+	return scope, nil
+}
+
+// findAddonsRoot 从工作目录向上定位 server 根（含 go.mod）下的 addons 目录。
+// CLI 场景工作目录为 server/，测试场景由 t.Chdir 控制到临时 server 目录。
+func findAddonsRoot() string {
+	dir := gfile.Pwd()
+	for {
+		if gfile.Exists(gfile.Join(dir, "go.mod")) {
+			return gfile.Join(dir, "addons")
+		}
+		parent := gfile.Dir(dir)
+		if parent == dir {
+			return gfile.Join(gfile.Pwd(), "addons")
+		}
+		dir = parent
+	}
 }
 
 // validateDataScope 校验归属域与表结构/运行时能力是否自洽，返回用户可见错误。

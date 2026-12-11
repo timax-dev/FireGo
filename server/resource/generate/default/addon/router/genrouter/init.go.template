@@ -16,10 +16,29 @@ import (
 
 var (
 	NoLoginRouter       []interface{} // 无需登录
-	LoginRequiredRouter []interface{} // 需要登录
+	LoginRequiredRouter []interface{} // 需要登录（gen crud --addon 生成的模块在 init() 中追加）
 )
 
-// Register 注册通过代码生成的后台路由
+// RegisterPlane 按插件归属域注册生成路由（DP2-03 双面分流）：
+// platform 域挂 /platform/@{.name}（PlatformAuth），tenant/account 域挂 /tenant/@{.name}（TenantAuth）。
+func RegisterPlane(ctx context.Context, group *ghttp.RouterGroup, scope string) {
+	prefix := addons.PlaneRouterPrefix(ctx, scope, global.GetSkeleton().Name)
+	auth := service.Middleware().TenantAuth
+	if scope == consts.ModuleScopePlatform {
+		auth = service.Middleware().PlatformAuth
+	}
+	group.Group(prefix, func(group *ghttp.RouterGroup) {
+		if len(NoLoginRouter) > 0 {
+			group.Bind(NoLoginRouter...)
+		}
+		group.Middleware(auth)
+		if len(LoginRequiredRouter) > 0 {
+			group.Bind(LoginRequiredRouter...)
+		}
+	})
+}
+
+// Register 注册旧 /admin/@{.name} 生成路由（legacyCompat=true 过渡期兼容入口）。
 func Register(ctx context.Context, group *ghttp.RouterGroup) {
 	prefix := addons.RouterPrefix(ctx, consts.AppAdmin, global.GetSkeleton().Name)
 	group.Group(prefix, func(group *ghttp.RouterGroup) {

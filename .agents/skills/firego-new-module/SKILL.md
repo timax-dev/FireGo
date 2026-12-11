@@ -212,6 +212,8 @@ func init() {
 }
 ```
 
+`gen addon` CLI 生成的插件骨架已内置双面路由（DP2-03）：`router/admin.go` 调用 `genrouter.RegisterPlane(ctx, group, skeleton.Scope)` 并以 `router.admin.legacyCompat` 条件保留 `Register` 旧入口；`router/genrouter/init.go` 提供 `RegisterPlane`（`addons.PlaneRouterPrefix` + 按 `Scope` 切换 `PlatformAuth`/`TenantAuth`）。`platform` 插件生成路由位于 `/platform/<name>/...`，`tenant`/`account` 插件位于 `/tenant/<name>/...`；`doctor`（`ARCH-08`）会对只注册旧 `/admin` 单面路由的插件报 ERROR。
+
 ## 5. 路由前缀（禁止硬编码）
 
 ```

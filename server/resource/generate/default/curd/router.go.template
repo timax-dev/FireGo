@@ -10,5 +10,8 @@ package genrouter
 import "@{.importController}"
 
 func init() {
+@{ if and (eq .options.Step.DataScope "platform") (eq .options.Step.IsAddon false) }	// 平台域主模块：注册到平台控制面生成路由（/platform，仅 PlatformAuth 保护）
+	PlatformLoginRequiredRouter = append(PlatformLoginRequiredRouter, @{.templateGroup}.@{.varName}) // @{.tableComment}
+@{ else }	// 租户/账号域主模块与插件：注册到通用登录生成路由（插件经 RegisterPlane 按归属域分流）
 	LoginRequiredRouter = append(LoginRequiredRouter, @{.templateGroup}.@{.varName}) // @{.tableComment}
-}
+@{end}}

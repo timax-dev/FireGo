@@ -2,10 +2,14 @@ package aikit
 
 import (
 	"context"
+	"go/parser"
+	"go/token"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newGenRepo(t *testing.T) string {
@@ -168,5 +172,133 @@ func TestGenAddonValidates(t *testing.T) {
 		if _, err := GenAddon(context.Background(), repo, spec); err == nil {
 			t.Fatalf("%s 必须被拒绝", tc.name)
 		}
+	}
+}
+
+// ---- DP2-03：gen addon 双面路由 ----
+
+// TestGenAddonDualPlaneRouter 三种归属域生成的骨架必须通过 go/parser，
+// 且携带 RegisterPlane / PlaneRouterPrefix / PlatformAuth / TenantAuth / legacyCompat 双面注册要素，
+// 生成的插件还要通过 doctor 全部 8 条规则（0 ERROR）。
+func TestGenAddonDualPlaneRouter(t *testing.T) {
+	for _, scope := range []string{"tenant", "platform", "account"} {
+		t.Run(scope, func(t *testing.T) {
+			repo := newGenRepo(t)
+			spec := validAddonSpec()
+			spec.Scope = scope
+			result, err := GenAddon(context.Background(), repo, spec)
+			if err != nil {
+				t.Fatalf("GenAddon(%s) 失败: %v", scope, err)
+			}
+
+			// 双面路由文件必须语法合法
+			adminSrc := readAddonFile(t, repo, "server/addons/blog/router/admin.go")
+			initSrc := readAddonFile(t, repo, "server/addons/blog/router/genrouter/init.go")
+			for rel, src := range map[string]string{
+				"server/addons/blog/router/admin.go":          adminSrc,
+				"server/addons/blog/router/genrouter/init.go": initSrc,
+			} {
+				if _, err := parser.ParseFile(token.NewFileSet(), rel, src, parser.AllErrors); err != nil {
+					t.Fatalf("%s 语法非法: %v\n----\n%s", rel, err, src)
+				}
+			}
+
+			// 双面注册要素：admin.go 负责分流入口与 legacyCompat；genrouter/init.go 负责 RegisterPlane 实现
+			combined := adminSrc + "\n" + initSrc
+			for _, want := range []string{
+				"RegisterPlane", "addons.PlaneRouterPrefix", "PlatformAuth", "TenantAuth", "router.admin.legacyCompat",
+			} {
+				if !strings.Contains(combined, want) {
+					t.Errorf("scope=%s 生成的路由骨架缺少 %q\n----admin.go----\n%s\n----init.go----\n%s", scope, want, adminSrc, initSrc)
+				}
+			}
+
+			// doctor 8 条规则全部通过
+			report, err := RunDoctor(repo)
+			if err != nil {
+				t.Fatalf("RunDoctor 失败: %v", err)
+			}
+			if report.RuleCount != 8 || report.ErrorCount != 0 {
+				for _, issue := range report.Issues {
+					t.Logf("doctor 问题: %s %s:%d %s", issue.RuleID, issue.File, issue.Line, issue.Message)
+				}
+				t.Fatalf("scope=%s 生成骨架必须 0 ERROR，实际 rules=%d errors=%d", scope, report.RuleCount, report.ErrorCount)
+			}
+
+			// NextSteps 必须提示双面访问路径
+			joined := strings.Join(result.NextSteps, "\n")
+			wantPath := "/tenant/blog/"
+			if scope == "platform" {
+				wantPath = "/platform/blog/"
+			}
+			if !strings.Contains(joined, wantPath) {
+				t.Errorf("scope=%s 的 NextSteps 应提示双面路径 %s，实际: %v", scope, wantPath, result.NextSteps)
+			}
+		})
+	}
+}
+
+func readAddonFile(t *testing.T, repo, rel string) string {
+	t.Helper()
+	src, err := os.ReadFile(filepath.Join(repo, rel))
+	if err != nil {
+		t.Fatalf("读取 %s 失败: %v", rel, err)
+	}
+	return string(src)
+}
+
+// TestGenAddonGeneratedCodeCompiles 在真实模块上下文中编译生成的插件骨架（零编译错误）。
+// 生成目录使用唯一名称，测试结束即清理，不在仓库遗留任何文件。
+func TestGenAddonGeneratedCodeCompiles(t *testing.T) {
+	serverRoot := findServerRoot(t)
+	repo := filepath.Dir(serverRoot)
+	// GenAddon 按 <repoRoot>/server/addons/<name> 布局落盘。仓库布局（server/ 是子目录）直接用父目录；
+	// 扁平 server 树（test-tenant --fresh 副本：副本根即 server 目录）改用临时仓库根 + server 符号链接适配，
+	// 生成的文件经链接写入副本，go build 与清理均按同一路径解析。
+	if filepath.Join(repo, "server") != filepath.Clean(serverRoot) {
+		synthetic := t.TempDir()
+		if err := os.Symlink(serverRoot, filepath.Join(synthetic, "server")); err != nil {
+			t.Fatalf("创建 server 符号链接失败: %v", err)
+		}
+		repo = synthetic
+	}
+	name := "zzdp2compile"
+
+	// 清理范围必须覆盖全部生成产物（server/addons、modules、web 两处 .gitkeep）
+	addonDir := filepath.Join(repo, "server", "addons", name)
+	modulesFile := filepath.Join(repo, "server", "addons", "modules", name+".go")
+	webDirs := []string{
+		filepath.Join(repo, "web", "src", "api", "addons", name),
+		filepath.Join(repo, "web", "src", "views", "addons", name),
+	}
+	t.Cleanup(func() {
+		_ = os.RemoveAll(addonDir)
+		_ = os.Remove(modulesFile)
+		for _, dir := range webDirs {
+			_ = os.RemoveAll(dir)
+		}
+	})
+	for _, conflict := range append([]string{addonDir, modulesFile}, webDirs...) {
+		if _, err := os.Stat(conflict); err == nil {
+			t.Fatalf("编译验证目标已存在，请先清理：%s", conflict)
+		}
+	}
+
+	spec := validAddonSpec()
+	spec.Name = name
+	spec.Label = "DP2编译验证"
+	spec.Scope = "tenant"
+	if _, err := GenAddon(context.Background(), repo, spec); err != nil {
+		t.Fatalf("GenAddon 失败: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "go", "build", "./addons/"+name+"/...")
+	cmd.Dir = serverRoot
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	if out, err := cmd.Output(); err != nil {
+		t.Fatalf("生成的插件骨架编译失败: %v\nstderr:\n%s\nstdout:\n%s", err, stderr.String(), truncate(string(out), 2000))
 	}
 }

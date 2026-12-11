@@ -222,6 +222,12 @@ func (l *gCurd) initInput(ctx context.Context, in *CurdPreviewInput) (err error)
 		return err
 	}
 
+	// 插件内生成时，校验插件 Scope 与表 DataScope 是否同面（DP2-02 fail-closed）。
+	// 跨面组合会让生成路由挂到错误的面（404/越面暴露），必须在生成阶段拒绝。
+	if err = validateAddonDataScope(ctx, in); err != nil {
+		return err
+	}
+
 	// 平台归属域 + 生成菜单时，要求本模块已登记到 PlatformOnlyModules。
 	// 未登记则拒绝生成：目录节点权限为空、name 不在登记表，会作为空目录
 	// 泄漏给租户角色（MT-08 §4.6 / §10.2）。

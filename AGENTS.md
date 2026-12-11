@@ -100,8 +100,10 @@ func (s *sSysXxxModule) Model(ctx context.Context, option ...*handler.Option) *g
     return handler.Model(dao.XxxTable.Ctx(ctx), option...)
 }
 
-// router/genrouter/<module>.go
-func init() { LoginRequiredRouter = append(LoginRequiredRouter, sys.XxxModule) }
+// router/genrouter/<module>.go：按表归属域双面分流（DP2-02）
+// platform 域主模块（!IsAddon）→ PlatformLoginRequiredRouter（/platform，仅 PlatformAuth）；
+// tenant/account 域主模块与全部插件 → LoginRequiredRouter（/tenant 或插件 RegisterPlane 分流）。
+func init() { LoginRequiredRouter = append(LoginRequiredRouter, sys.XxxModule) } // platform 域改为 PlatformLoginRequiredRouter
 ```
 
 完整六件套模板、标准 CRUD 接口清单、字典/缓存/日志/错误/数据权限/树表模板见

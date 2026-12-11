@@ -121,7 +121,9 @@ func init() {
 }
 ```
 
-新建文件即可由 `genrouter/init.go` 的 `init()` 链自动加载。旧 `LoginRequiredRouter` 保持 legacy 兼容；`RegisterTenant` 自动纳入全部非平台白名单业务，`RegisterPlatform` 仅接受显式平台白名单。禁止把通用 `LoginRequiredRouter` 绑入 Platform（`ARCH-08`），禁止用平台账号验证租户 CRUD。
+新建文件即可由 `genrouter/init.go` 的 `init()` 链自动加载。旧 `LoginRequiredRouter` 保持 legacy 兼容；`RegisterTenant` 自动纳入全部非平台白名单业务（按注册表类型去重排除平台控制器），`RegisterPlatform` 仅挂 `PlatformAuth` 绑定 `PlatformLoginRequiredRouter`（不再挂 `Develop` 开发白名单，生产非白名单 IP 不误拦）。禁止把通用 `LoginRequiredRouter` 绑入 Platform（`ARCH-08`），禁止用平台账号验证租户 CRUD。
+
+**双面分流（DP2-02）**：`gen crud` 生成的路由文件按表归属域自动分流——主模块 `platform` 域（`!IsAddon`）追加到 `PlatformLoginRequiredRouter`（进 `/platform`）；主模块 `tenant`/`account` 域与全部插件追加到 `LoginRequiredRouter`（插件经各自 `RegisterPlane` 按 `Skeleton.Scope` 分流）。插件内生成 CRUD 时，生成器按插件 `Scope` 与表 `DataScope` 做同面校验（`validateAddonDataScope`，跨面 fail-closed 拒绝）。
 
 ## 4. 字典与枚举（后端统一维护）
 

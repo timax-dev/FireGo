@@ -8,5 +8,5 @@ package genrouter
 import "hotgo/internal/controller/admin/sys"
 
 func init() {
-	LoginRequiredRouter = append(LoginRequiredRouter, sys.Package) // 套餐
+	PlatformLoginRequiredRouter = append(PlatformLoginRequiredRouter, sys.Package) // 套餐（平台域）
 }

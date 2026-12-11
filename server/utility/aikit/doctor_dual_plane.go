@@ -34,7 +34,65 @@ func checkDualPlaneBoundary(serverRoot, _ string) ([]DoctorIssue, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(issues, addonIssues...), nil
+	issues = append(issues, addonIssues...)
+	registrationIssues, err := checkAddonPlaneRegistration(serverRoot)
+	if err != nil {
+		return nil, err
+	}
+	return append(issues, registrationIssues...), nil
+}
+
+// checkAddonPlaneRegistration 校验插件生成路由已按双面规范注册（DP2-03 加固）。
+//
+// 插件存在 router/genrouter/init.go（承接 gen crud --addon 的模块注册）时，该文件
+// 必须使用 RegisterPlane / PlaneRouterPrefix 完成双面注册；若仍只注册旧
+// consts.AppAdmin 单面路由，双面分离后生成路由在 /tenant|/platform/<name> 全部 404。
+// 已按规范注册的插件（如 hgexample）不会误报。
+func checkAddonPlaneRegistration(serverRoot string) ([]DoctorIssue, error) {
+	var issues []DoctorIssue
+	repoBase := filepath.Dir(serverRoot)
+	addonsRoot := filepath.Join(serverRoot, "addons")
+	entries, err := os.ReadDir(addonsRoot)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return issues, nil
+		}
+		return nil, err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || entry.Name() == "modules" {
+			continue
+		}
+		genInit := filepath.Join(addonsRoot, entry.Name(), "router", "genrouter", "init.go")
+		if !fileExists(genInit) {
+			continue
+		}
+		src, err := os.ReadFile(genInit)
+		if err != nil {
+			return nil, err
+		}
+		content := string(src)
+		if strings.Contains(content, "RegisterPlane") || strings.Contains(content, "PlaneRouterPrefix") {
+			continue
+		}
+		line := 1
+		for i, text := range strings.Split(content, "\n") {
+			if strings.Contains(text, "RouterPrefix") {
+				line = i + 1
+				break
+			}
+		}
+		issues = append(issues, DoctorIssue{
+			RuleID:   ArchRuleDualPlaneBoundary,
+			Severity: SeverityError,
+			File:     relFile(repoBase, genInit),
+			Line:     line,
+			Message: fmt.Sprintf("插件 %s 的 genrouter 仅注册旧 /admin 单面路由，缺失 RegisterPlane/PlaneRouterPrefix 双面注册，"+
+				"生成路由在 /tenant|/platform/%s 下不可达（404）", entry.Name(), entry.Name()),
+			FixHint: "对齐 hgexample：genrouter/init.go 提供 RegisterPlane（addons.PlaneRouterPrefix + PlatformAuth/TenantAuth），router/admin.go 调用 RegisterPlane 并以 router.admin.legacyCompat 条件保留 Register 过渡",
+		})
+	}
+	return issues, nil
 }
 
 func checkDualPlaneRouterFunctions(serverRoot string) ([]DoctorIssue, error) {

@@ -7,6 +7,7 @@ package router
 
 import (
 	"context"
+	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"hotgo/addons/@{.name}/controller/admin/sys"
 	"hotgo/addons/@{.name}/global"
@@ -16,9 +17,31 @@ import (
 	"hotgo/internal/service"
 )
 
-// Admin 后台路由
+// Admin 后台路由：按 Skeleton.Scope 双面分流（DP2-03）。
 func Admin(ctx context.Context, group *ghttp.RouterGroup) {
-	prefix := addons.RouterPrefix(ctx, consts.AppAdmin, global.GetSkeleton().Name)
+	skeleton := global.GetSkeleton()
+	planeAuth := service.Middleware().TenantAuth
+	if skeleton.Scope == consts.ModuleScopePlatform {
+		planeAuth = service.Middleware().PlatformAuth
+	}
+	group.Group(addons.PlaneRouterPrefix(ctx, skeleton.Scope, skeleton.Name), func(group *ghttp.RouterGroup) {
+		group.Bind(
+			sys.Index,
+		)
+		group.Middleware(planeAuth)
+		group.Bind(
+			sys.Config,
+		)
+	})
+
+	// 注册生成路由（按归属域进入 /platform/<name> 或 /tenant/<name>）
+	genrouter.RegisterPlane(ctx, group, skeleton.Scope)
+
+	// legacyCompat=true 时保留旧 /admin/<name> 过渡注册
+	if !g.Cfg().MustGet(ctx, "router.admin.legacyCompat", true).Bool() {
+		return
+	}
+	prefix := addons.RouterPrefix(ctx, consts.AppAdmin, skeleton.Name)
 	group.Group(prefix, func(group *ghttp.RouterGroup) {
 		group.Bind(
 			sys.Index,
@@ -28,7 +51,5 @@ func Admin(ctx context.Context, group *ghttp.RouterGroup) {
 			sys.Config,
 		)
 	})
-
-	// 注册生成路由
 	genrouter.Register(ctx, group)
 }

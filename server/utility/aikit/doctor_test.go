@@ -594,3 +594,131 @@ func TestDoctorCLIJSON(t *testing.T) {
 		t.Fatalf("规则数期望 8，实际 ruleCount=%d rules=%d", payload.RuleCount, len(payload.Rules))
 	}
 }
+
+// TestArch08AddonGenrouterPlaneRegistration ARCH-08 加固（DP2-03）：
+// 插件存在 router/genrouter/init.go（即承接 gen crud 生成的模块注册）但仍是旧单面
+// consts.AppAdmin 注册（缺失 RegisterPlane / PlaneRouterPrefix）时必须报 ERROR——
+// 双面分离后该插件的生成路由在 /tenant|/platform/<name> 全部 404；
+// 已按 RegisterPlane + PlaneRouterPrefix 双面注册的插件不得误报。
+func TestArch08AddonGenrouterPlaneRegistration(t *testing.T) {
+	repo := newTempRepo(t)
+
+	// 合法插件：genrouter/init.go 采用 RegisterPlane + PlaneRouterPrefix（hgexample 同构）
+	writeFile(t, filepath.Join(repo, "server", "addons", "good", "main.go"), `package good
+
+import "hotgo/internal/library/addons"
+
+var _ = addons.Skeleton{Scope: "tenant"}
+`)
+	writeFile(t, filepath.Join(repo, "server", "addons", "good", "router", "genrouter", "init.go"), `package genrouter
+
+import (
+	"context"
+
+	"github.com/gogf/gf/v2/net/ghttp"
+
+	"hotgo/addons/good/global"
+	"hotgo/internal/consts"
+	"hotgo/internal/library/addons"
+	"hotgo/internal/service"
+)
+
+func RegisterPlane(ctx context.Context, group *ghttp.RouterGroup, scope string) {
+	prefix := addons.PlaneRouterPrefix(ctx, scope, global.GetSkeleton().Name)
+	auth := service.Middleware().TenantAuth
+	if scope == consts.ModuleScopePlatform {
+		auth = service.Middleware().PlatformAuth
+	}
+	group.Group(prefix, func(group *ghttp.RouterGroup) { group.Middleware(auth) })
+}
+`)
+	writeFile(t, filepath.Join(repo, "server", "addons", "good", "router", "admin.go"), `package router
+
+import (
+	"context"
+
+	"github.com/gogf/gf/v2/net/ghttp"
+
+	"hotgo/addons/good/router/genrouter"
+)
+
+func Admin(ctx context.Context, group *ghttp.RouterGroup) {
+	genrouter.RegisterPlane(ctx, group, "tenant")
+}
+`)
+
+	// 违规插件：genrouter/init.go 只做旧 /admin 单面注册
+	writeFile(t, filepath.Join(repo, "server", "addons", "bad", "main.go"), `package bad
+
+import "hotgo/internal/library/addons"
+
+var _ = addons.Skeleton{Scope: "tenant"}
+`)
+	writeFile(t, filepath.Join(repo, "server", "addons", "bad", "router", "genrouter", "init.go"), `package genrouter
+
+import (
+	"context"
+
+	"github.com/gogf/gf/v2/net/ghttp"
+
+	"hotgo/addons/bad/global"
+	"hotgo/internal/consts"
+	"hotgo/internal/library/addons"
+	"hotgo/internal/service"
+)
+
+func Register(ctx context.Context, group *ghttp.RouterGroup) {
+	prefix := addons.RouterPrefix(ctx, consts.AppAdmin, global.GetSkeleton().Name)
+	group.Group(prefix, func(group *ghttp.RouterGroup) { group.Middleware(service.Middleware().AdminAuth) })
+}
+`)
+	writeFile(t, filepath.Join(repo, "server", "addons", "bad", "router", "admin.go"), `package router
+
+import (
+	"context"
+
+	"github.com/gogf/gf/v2/net/ghttp"
+
+	"hotgo/addons/bad/router/genrouter"
+)
+
+func Admin(ctx context.Context, group *ghttp.RouterGroup) {
+	genrouter.Register(ctx, group)
+}
+`)
+
+	report := mustRunDoctor(t, repo)
+	issues := issuesOf(report, ArchRuleDualPlaneBoundary)
+	if len(issues) != 1 {
+		t.Fatalf("期望仅 bad 插件命中 1 条，实际 %d: %+v", len(issues), issues)
+	}
+	if !strings.Contains(issues[0].File, "addons/bad/router/genrouter/init.go") {
+		t.Fatalf("应定位到 bad 插件 genrouter/init.go，实际: %s", issues[0].File)
+	}
+	if !strings.Contains(issues[0].Message, "RegisterPlane") {
+		t.Fatalf("错误信息应提示 RegisterPlane/PlaneRouterPrefix 修复方向: %s", issues[0].Message)
+	}
+
+	// 修复后应全绿
+	writeFile(t, filepath.Join(repo, "server", "addons", "bad", "router", "genrouter", "init.go"), `package genrouter
+
+import (
+	"context"
+
+	"github.com/gogf/gf/v2/net/ghttp"
+
+	"hotgo/addons/bad/global"
+	"hotgo/internal/library/addons"
+	"hotgo/internal/service"
+)
+
+func RegisterPlane(ctx context.Context, group *ghttp.RouterGroup, scope string) {
+	prefix := addons.PlaneRouterPrefix(ctx, scope, global.GetSkeleton().Name)
+	group.Group(prefix, func(group *ghttp.RouterGroup) { group.Middleware(service.Middleware().TenantAuth) })
+}
+`)
+	report = mustRunDoctor(t, repo)
+	if got := issuesOf(report, ArchRuleDualPlaneBoundary); len(got) != 0 {
+		t.Fatalf("修复后 ARCH-08 应变绿，仍有 %d 条: %+v", len(got), got)
+	}
+}

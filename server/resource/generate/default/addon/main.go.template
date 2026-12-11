@@ -14,6 +14,7 @@ import (
 	_ "hotgo/addons/@{.name}/logic"
 	_ "hotgo/addons/@{.name}/queues"
 	"hotgo/addons/@{.name}/router"
+	"hotgo/internal/consts"
 	"hotgo/internal/library/addons"
 	"hotgo/internal/service"
 	"sync"
@@ -34,6 +35,8 @@ func newModule() {
 		skeleton: &addons.Skeleton{
 			Label:       `@{.label}`,
 			Name:        `@{.name}`,
+			Scope:       consts.ModuleScopeTenant, // 归属域（必须显式声明）：platform/tenant/account，与 MenuRoot 对应套餐授权
+			MenuRoot:    `@{.name}`,               // 菜单根节点（hg_admin_menu.name），供套餐按模块授权
 			Group:       @{.group},
 			Logo:        "",
 			Brief:       `@{.brief}`,
@@ -51,7 +54,7 @@ func (m *module) Start(option *addons.Option) (err error) {
 	// 初始化模块
 	global.Init(m.ctx, m.skeleton)
 
-	// 注册插件路由
+	// 注册插件路由（router.Admin 内部经 PlaneRouterPrefix 双面分流）
 	option.Server.Group("/", func(group *ghttp.RouterGroup) {
 		group.Middleware(service.Middleware().Addon)
 		router.Admin(m.ctx, group)
