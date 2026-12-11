@@ -108,6 +108,8 @@
   import { cloneDeep } from 'lodash-es';
   import { Option, useDictStore } from '@/store/modules/dict';
   import { State } from '@/views/system/dict/model';
+  import { getAppPlane } from '@/utils/plane';
+  import { canEditDict, dictReadonlyBadge } from '@/views/org/dept/planeDept';
 
   interface Props {
     checkedId?: number;
@@ -177,6 +179,8 @@
   const formParams = ref<State>(new State());
   const options = ref<Option>();
   const typeId = ref(0);
+  // DP3-04：字典可写性按面 + tenantId 判定；租户面平台默认项只读
+  const isPlatform = getAppPlane() === 'platform';
 
   const params = ref({
     pageSize: 10,
@@ -186,24 +190,39 @@
   });
 
   const actionColumn = reactive({
-    width: 140,
+    width: 180,
     title: '操作',
     key: 'action',
     fixed: 'right',
     render(record) {
-      return h(TableAction as any, {
-        style: 'button',
-        actions: [
-          {
-            label: '编辑',
-            onClick: handleEdit.bind(null, record),
-          },
-          {
-            label: '删除',
-            onClick: handleDelete.bind(null, record),
-          },
-        ],
-      });
+      const tenantId = Number(record.tenantId ?? 0);
+      const editable = canEditDict(tenantId, isPlatform);
+      const badge = dictReadonlyBadge(tenantId, isPlatform);
+      const children: any[] = [];
+      if (badge) {
+        children.push(h(NTag, { type: 'default', size: 'small' }, { default: () => badge }));
+      }
+      if (editable) {
+        children.push(
+          h(TableAction as any, {
+            style: 'button',
+            actions: [
+              { label: '编辑', onClick: handleEdit.bind(null, record) },
+              { label: '删除', onClick: handleDelete.bind(null, record) },
+            ],
+          }),
+        );
+      }
+      if (children.length === 0) {
+        return h(TableAction as any, {
+          style: 'button',
+          actions: [
+            { label: '编辑', onClick: handleEdit.bind(null, record) },
+            { label: '删除', onClick: handleDelete.bind(null, record) },
+          ],
+        });
+      }
+      return h('div', { class: 'dict-action-cell' }, children);
     },
   });
 
@@ -322,4 +341,10 @@
   });
 </script>
 
-<style lang="less" scoped></style>
+<style lang="less" scoped>
+  .dict-action-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+</style>

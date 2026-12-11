@@ -1,7 +1,10 @@
 <template>
   <div>
+    <n-alert v-if="!isPlatform" type="info" class="plane-tip" :bordered="false">
+      当前为租户工作区，仅支持自定义本租户的站点品牌展示；邮件、短信、支付、存储、登录等基础设施由平台统一配置。
+    </n-alert>
     <n-grid cols="24 300:1 600:24" :x-gap="12">
-      <n-grid-item span="6">
+      <n-grid-item v-if="isPlatform" span="6">
         <n-card :bordered="false" size="small" class="proCard">
           <n-thing
             class="thing-cell"
@@ -15,7 +18,7 @@
           </n-thing>
         </n-card>
       </n-grid-item>
-      <n-grid-item span="18">
+      <n-grid-item :span="isPlatform ? 18 : 24">
         <n-card :bordered="false" size="small" :title="typeTitle" class="proCard">
           <BasicSetting v-if="type === 1" />
           <ThemeSetting v-if="type === 2" />
@@ -37,6 +40,8 @@
   import { defineAsyncComponent, defineComponent, reactive, toRefs, onMounted } from 'vue';
   import { useRouter } from 'vue-router';
   import { pushHashRouterParameter } from '@/utils/urlUtils';
+  import { getAppPlane } from '@/utils/plane';
+  import { visibleConfigTabs, normalizeConfigTab } from './planeConfig';
   /** 异步加载的组件，用到的时候再加载组件 */
   const BasicSetting = defineAsyncComponent(() => {
       return import('./BasicSetting.vue');
@@ -71,63 +76,6 @@
     LoginSetting = defineAsyncComponent(() => {
       return import('./LoginSetting.vue');
     });
-  const typeTabList = [
-    {
-      name: '基本设置',
-      desc: '系统常规设置',
-      key: 1,
-    },
-    // {
-    //   name: '主题设置',
-    //   desc: '系统主题设置',
-    //   key: 2,
-    // },
-    // {
-    //   name: '显示设置',
-    //   desc: '系统显示设置',
-    //   key: 3,
-    // },
-    {
-      name: '邮件设置',
-      desc: '系统邮件设置',
-      key: 4,
-    },
-    {
-      name: '短信配置',
-      desc: '短信验证码平台',
-      key: 5,
-    },
-    {
-      name: '登录注册',
-      desc: '登录注册配置',
-      key: 6,
-    },
-    {
-      name: '提现配置',
-      desc: '管理员提现规则配置',
-      key: 7,
-    },
-    {
-      name: '云存储',
-      desc: '配置上传文件驱动',
-      key: 8,
-    },
-    {
-      name: '地理位置',
-      desc: '配置地理位置工具',
-      key: 9,
-    },
-    {
-      name: '支付配置',
-      desc: '支付宝/微信/QQ支付配置等',
-      key: 10,
-    },
-    {
-      name: '微信配置',
-      desc: '公众号/开放平台/小程序配置等',
-      key: 11,
-    },
-  ];
   export default defineComponent({
     components: {
       BasicSetting,
@@ -144,10 +92,12 @@
     },
     setup() {
       const router = useRouter();
+      const isPlatform = getAppPlane() === 'platform';
       const state = reactive({
         type: 1,
         typeTitle: '基本设置',
       });
+      const typeTabList = visibleConfigTabs(isPlatform);
 
       function switchType(e) {
         state.type = e.key;
@@ -156,26 +106,26 @@
       }
 
       function setDefaultOption() {
-        const key = router.currentRoute.value.query.type as unknown as number;
-        if (key !== undefined && key > 0) {
-          for (const item of typeTabList) {
-            if (item.key == key) {
-              switchType(item);
-            }
-          }
+        const raw = router.currentRoute.value.query.type as unknown as number | string | undefined;
+        const normalized = normalizeConfigTab(raw, isPlatform);
+        const target = typeTabList.find((tab) => tab.key === normalized) ?? typeTabList[0];
+        state.type = target.key;
+        state.typeTitle = target.name;
+        // 租户面 URL 强跳 ?type=4..11 时主动把 URL 改写回 type=1，且不发起任何分组请求
+        if (String(raw ?? '') !== String(target.key)) {
+          pushHashRouterParameter(window.location.href, 'type', target.key);
         }
       }
 
       onMounted(() => {
-        if (router.currentRoute.value.query?.type) {
-          setDefaultOption();
-        }
+        setDefaultOption();
       });
 
       return {
         ...toRefs(state),
         switchType,
         typeTabList,
+        isPlatform,
       };
     },
   });
@@ -202,5 +152,9 @@
     &:hover {
       background: #f0faff;
     }
+  }
+
+  .plane-tip {
+    margin-bottom: 12px;
   }
 </style>

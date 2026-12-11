@@ -11,6 +11,7 @@ import (
 	"hotgo/api/admin/common"
 	"hotgo/internal/consts"
 	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/adminin"
 	"hotgo/internal/model/input/sysin"
@@ -21,8 +22,11 @@ var Ems = new(cEms)
 
 type cEms struct{}
 
-// SendTest 发送测试邮件
+// SendTest 发送测试邮件（配置联调通道，DP3-01 平台独占；换绑发信走 SendBindEms 不受影响）
 func (c *cEms) SendTest(ctx context.Context, req *common.SendTestEmailReq) (res *common.SendTestEmailRes, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "配置联调测试"); err != nil {
+		return nil, err
+	}
 	err = service.SysEmsLog().Send(ctx, &sysin.SendEmsInp{
 		Event: consts.EmsTemplateText,
 		Email: req.To,

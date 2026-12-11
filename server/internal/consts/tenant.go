@@ -78,6 +78,12 @@ var PlatformOnlyModules = []PlatformOnlyModule{
 	{PermissionPrefix: "/serveLog/", MenuNames: []string{"monitor_serve_log"}, Reason: "平台运行日志包含跨租户请求与堆栈"},
 	{PermissionPrefix: "/smsLog/", MenuNames: []string{"sms_log"}, Reason: "平台短信记录含验证码与其他租户手机号"},
 	{MenuNames: []string{"generateDemo"}, Reason: "代码生成演示属于租户样例数据，不得成为平台超管死菜单"},
+	// DP3-03：hg_sys_provinces 为全局共享表（无 tenant_id），仅平台可改删；
+	// 三个写操作按精确路径登记（前缀匹配只命中自身），只读选择器 /provinces/tree|select|cityLabel 等保持开放。
+	{MenuNames: []string{"apply_provinces", "provincesEdit", "provincesDelete"}, Reason: "省市区共享表写权限平台级，租户仅可使用只读选择器"},
+	{PermissionPrefix: "/provinces/edit", Reason: "省市区写：新增/编辑仅平台"},
+	{PermissionPrefix: "/provinces/delete", Reason: "省市区写：删除仅平台"},
+	{PermissionPrefix: "/provinces/status", Reason: "省市区写：状态切换仅平台"},
 }
 
 // PlatformOnlyPermissionPrefixes 平台专属权限前缀（租户角色不得获得）。

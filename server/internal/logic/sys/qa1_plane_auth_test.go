@@ -47,7 +47,7 @@ func TestQA1PlaneMenuAndRoleAuthorization(t *testing.T) {
 		forbidden     []string
 		expectedCount int
 	}{
-		{roleKey: "tenant", memberId: 8, required: []string{"user", "org_dept", "org_post", "permission_role", "system_config", "system_dict", "apply_notice", "apply_attachment", "apply_provinces", "log", "login_log"}, forbidden: []string{"Monitors", "apidocs", "monitor_serve_log", "sms_log", "permission_menu", "generateDemo"}},
+		{roleKey: "tenant", memberId: 8, required: []string{"user", "org_dept", "org_post", "permission_role", "system_config", "system_dict", "apply_notice", "apply_attachment", "log", "login_log"}, forbidden: []string{"Monitors", "apidocs", "monitor_serve_log", "sms_log", "permission_menu", "generateDemo", "apply_provinces"}},
 		{roleKey: "merchant", memberId: 11, required: []string{"dashboard_console", "dashboard_workplace", "apply_attachment", "home_message", "home_account"}, forbidden: []string{"Monitors", "user", "permission_role", "system_config", "apidocs"}},
 		{roleKey: "user", memberId: 12, required: []string{"dashboard_console", "dashboard_workplace", "home_message", "home_account"}, forbidden: []string{"Monitors", "apply_attachment", "uploadFile", "user", "permission_role", "apidocs"}},
 	} {

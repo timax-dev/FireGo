@@ -8565,3 +8565,17 @@ WHERE name = 'system_cron';
 UPDATE hg_admin_menu
 SET permissions = '/monitor/netOnlineList,/monitor/netOption,/serveLicense/list,/serveLicense/view', updated_at = now()
 WHERE name = 'monitor_netconn';
+
+-- p27_dp3_provinces_platform_only_pgsql.sql
+-- DP3 地区编码共享表写权限平台独占（PostgreSQL，幂等）
+-- hg_sys_provinces 为全局共享表（无 tenant_id），任何租户角色都不得改删。
+UPDATE hg_admin_menu
+SET permissions = '/provinces/list,/provinces/tree,/provinces/childrenList,/provinces/uniqueId,/provinces/view,/provinces/maxSort,/provinces/select,/provinces/cityLabel',
+    updated_at = now()
+WHERE name = 'apply_provinces';
+DELETE FROM hg_admin_role_menu rm
+USING hg_admin_role r, hg_admin_menu m
+WHERE rm.role_id = r.id
+  AND rm.menu_id = m.id
+  AND r.tenant_id > 0
+  AND m.name IN ('apply_provinces', 'provincesEdit', 'provincesDelete');

@@ -9,6 +9,8 @@ import { HelpCircleOutline } from '@vicons/ionicons5';
 import { TreeOption } from '@/api/org/dept';
 import { useDictStore } from '@/store/modules/dict';
 import type { FormRules } from 'naive-ui/es/form/src/interface';
+import { getAppPlane } from '@/utils/plane';
+import { defaultDeptType } from './planeDept';
 
 const dict = useDictStore();
 
@@ -17,7 +19,7 @@ export class State {
   public pid = 0; // 父部门ID
   public name = ''; // 部门名称
   public code = ''; // 部门编码
-  public type = 'company'; // 部门类型
+  public type = 'company'; // 部门类型（DP3-04：租户面 newState 时会被 defaultDeptType 重写）
   public leader = ''; // 负责人
   public phone = ''; // 联系电话
   public email = ''; // 邮箱
@@ -42,7 +44,14 @@ export function newState(state: State | Record<string, any> | null): State {
     }
     return new State(state);
   }
-  return new State();
+  // 新增：按面决定默认 type（DP3-04）。租户面过滤 company 后取首个合法类型。
+  const isPlatform = getAppPlane() === 'platform';
+  const fresh = new State();
+  if (!isPlatform) {
+    const opts = dict.getOptionUnRef('deptType') as { value: string; label: string }[];
+    fresh.type = defaultDeptType(false, opts);
+  }
+  return fresh;
 }
 
 // 表单验证规则

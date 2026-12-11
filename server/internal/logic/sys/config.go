@@ -227,6 +227,41 @@ func (s *sSysConfig) GetConfigByGroup(ctx context.Context, in *sysin.GetConfigIn
 	return s.buildConfigModel(ctx, rows)
 }
 
+// GetConfigForBackstage 后台配置页读取入口（HTTP /config/get，DP3-01）。
+//
+// 与 GetConfigByGroup（内部能力读取：登录/发信/提现等按请求读配置）显式分离：
+//   - 租户身份（含 Handoff 目标租户身份）：仅可读取含租户可覆盖键的分组（basic/theme），
+//     且仅返回 tenantconf.IsOverridable 白名单键；分组内不含任何可覆盖键
+//     （smtp/sms/pay/wechat/upload/geo/login/cash 等纯平台分组）时直接拒绝，绝不返回密钥；
+//   - 平台身份：完整读取全部分组。
+//
+// 内部 GetBasic/GetLogin/GetSmtp/GetGeo/GetConfigByGroup(cash) 等系统运行时能力
+// 不经过本入口，租户请求上下文下的发信/登录/提现不受影响。
+func (s *sSysConfig) GetConfigForBackstage(ctx context.Context, in *sysin.GetConfigInp) (res *sysin.GetConfigModel, err error) {
+	if in.Group == "" {
+		return nil, gerror.New("分组不能为空")
+	}
+
+	if contexts.GetUser(ctx) != nil && !contexts.IsCompanyDept(ctx) {
+		rows, err := tenantconf.EffectiveRows(ctx, in.Group)
+		if err != nil {
+			return nil, gerror.Wrapf(err, "获取配置分组[ %v ]失败，请稍后重试！", in.Group)
+		}
+		overridable := make([]*entity.SysConfig, 0, len(rows))
+		for _, row := range rows {
+			if row != nil && tenantconf.IsOverridable(row.Key) {
+				overridable = append(overridable, row)
+			}
+		}
+		if len(overridable) == 0 {
+			return nil, gerror.Newf("配置分组[%v]属于平台统一配置，不支持租户查看或修改", in.Group)
+		}
+		return s.buildConfigModel(ctx, overridable)
+	}
+
+	return s.GetConfigByGroup(ctx, in)
+}
+
 // getPlatformConfigByGroup 只读平台默认配置，供进程级全局单例加载器使用。
 func (s *sSysConfig) getPlatformConfigByGroup(ctx context.Context, group string) (res *sysin.GetConfigModel, err error) {
 	rows, err := tenantconf.PlatformRows(ctx, group)

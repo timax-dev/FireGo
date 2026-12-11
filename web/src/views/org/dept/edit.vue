@@ -50,7 +50,11 @@
                 <n-form-item label="部门类型" path="type">
                   <n-radio-group v-model:value="formValue.type" name="type">
                     <n-space>
-                      <n-radio v-for="item in dict.getOptionUnRef('deptType')" :value="item.value">
+                      <n-radio
+                        v-for="item in deptTypeOptions"
+                        :key="item.value"
+                        :value="item.value"
+                      >
                         {{ item.label }}
                       </n-radio>
                     </n-space>
@@ -116,6 +120,8 @@
   import { useMessage } from 'naive-ui';
   import { adaModalWidth } from '@/utils/hotgo';
   import { useDictStore } from '@/store/modules/dict';
+  import { getAppPlane } from '@/utils/plane';
+  import { filterDeptTypeOptions } from './planeDept';
 
   const emit = defineEmits(['reloadTable']);
   const message = useMessage();
@@ -126,6 +132,11 @@
   const formValue = ref<State>(newState(null));
   const formRef = ref<any>({});
   const formBtnLoading = ref(false);
+  const isPlatform = getAppPlane() === 'platform';
+  // 租户面过滤掉 company 选项（DP3-04）
+  const deptTypeOptions = computed(() =>
+    filterDeptTypeOptions(dict.getOptionUnRef('deptType'), isPlatform),
+  );
   const dialogWidth = computed(() => {
     return adaModalWidth(520);
   });

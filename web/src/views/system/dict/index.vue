@@ -24,7 +24,7 @@
                 type="info"
                 icon-placement="left"
                 @click="openEditDrawer"
-                :disabled="formParams.id === 0"
+                :disabled="formParams.id === 0 || isCurrentTypeReadonly"
               >
                 <template #icon>
                   <div class="flex items-center">
@@ -35,7 +35,12 @@
                 </template>
                 编辑
               </n-button>
-              <n-button type="error" icon-placement="left" @click="handleDel">
+              <n-button
+                type="error"
+                icon-placement="left"
+                @click="handleDel"
+                :disabled="formParams.id === 0 || isCurrentTypeReadonly"
+              >
                 <template #icon>
                   <div class="flex items-center">
                     <n-icon size="14">
@@ -102,6 +107,9 @@
               }}</span>
             </n-space>
           </template>
+          <n-alert v-if="isCurrentTypeReadonly" type="info" :bordered="false" class="dict-readonly-tip">
+            平台默认字典（只读），如需自定义请点击「添加」创建本租户字典。
+          </n-alert>
 
           <List :checkedId="checkedId" />
         </n-card>
@@ -116,7 +124,7 @@
   </div>
 </template>
 <script lang="ts" setup>
-  import { onMounted, reactive, ref, unref } from 'vue';
+  import { computed, onMounted, reactive, ref, unref } from 'vue';
   import { useDialog, useMessage } from 'naive-ui';
   import {
     AlignLeftOutlined,
@@ -130,6 +138,8 @@
   import List from './list.vue';
   import { DeleteDict, getDictTree } from '@/api/dict/dict';
   import { State } from '@/views/system/dict/model';
+  import { getAppPlane } from '@/utils/plane';
+  import { canEditDict } from '@/views/org/dept/planeDept';
 
   const createDrawerRef = ref();
   const message = useMessage();
@@ -145,6 +155,13 @@
   const drawerTitle = ref('');
   const optionTreeData = ref([]);
   const formParams = ref<State>(new State());
+  // DP3-04：租户面平台默认字典只读
+  const isPlatform = getAppPlane() === 'platform';
+  const isCurrentTypeReadonly = computed(() => {
+    if (isPlatform) return false;
+    const tid = Number((formParams.value as any).tenantId ?? 0);
+    return formParams.value.id > 0 && !canEditDict(tid, isPlatform);
+  });
 
   function openCreateDrawer() {
     drawerTitle.value = '添加字典类型';
@@ -215,3 +232,9 @@
     await loadData();
   });
 </script>
+
+<style lang="less" scoped>
+  .dict-readonly-tip {
+    margin-bottom: 12px;
+  }
+</style>

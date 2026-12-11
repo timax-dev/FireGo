@@ -11,6 +11,7 @@ import (
 	"hotgo/api/admin/common"
 	"hotgo/internal/consts"
 	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/hgorm"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/adminin"
 	"hotgo/internal/model/input/sysin"
@@ -21,8 +22,11 @@ var Sms = new(cSms)
 
 type cSms struct{}
 
-// SendTest 发送测试短信
+// SendTest 发送测试短信（配置联调通道，DP3-01 平台独占；换绑发信走 SendBindSms 不受影响）
 func (c *cSms) SendTest(ctx context.Context, req *common.SendTestSmsReq) (res *common.SendTestSmsRes, err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "配置联调测试"); err != nil {
+		return nil, err
+	}
 	err = service.SysSmsLog().SendCode(ctx, &req.SendCodeInp)
 	return
 }

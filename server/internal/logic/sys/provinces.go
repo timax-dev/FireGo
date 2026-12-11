@@ -41,8 +41,11 @@ func (s *sSysProvinces) Tree(ctx context.Context) (list []*sysin.ProvincesTree, 
 	return
 }
 
-// Delete 删除省市区数据
+// Delete 删除省市区数据（DP3-03：共享表写操作平台独占）
 func (s *sSysProvinces) Delete(ctx context.Context, in *sysin.ProvincesDeleteInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "地区编码管理"); err != nil {
+		return err
+	}
 	var models *entity.SysProvinces
 	if err = dao.SysProvinces.Ctx(ctx).Where("id", in.Id).Scan(&models); err != nil {
 		err = gerror.Wrap(err, "获取省市区数据失败！")
@@ -73,8 +76,11 @@ func (s *sSysProvinces) Delete(ctx context.Context, in *sysin.ProvincesDeleteInp
 	return hgorm.AssertAffected(n, "省市区数据不存在或已被删除")
 }
 
-// Edit 修改/新增省市区数据
+// Edit 修改/新增省市区数据（DP3-03：共享表写操作平台独占）
 func (s *sSysProvinces) Edit(ctx context.Context, in *sysin.ProvincesEditInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "地区编码管理"); err != nil {
+		return err
+	}
 	// 关系树
 	in.Pid, in.Level, in.Tree, err = hgorm.GenSubTree(ctx, &dao.SysProvinces, in.Pid)
 	if err != nil {
@@ -104,8 +110,11 @@ func (s *sSysProvinces) Edit(ctx context.Context, in *sysin.ProvincesEditInp) (e
 	return
 }
 
-// Status 更新省市区状态
+// Status 更新省市区状态（DP3-03：共享表写操作平台独占）
 func (s *sSysProvinces) Status(ctx context.Context, in *sysin.ProvincesStatusInp) (err error) {
+	if err = hgorm.RequirePlatformIdentity(ctx, "地区编码管理"); err != nil {
+		return err
+	}
 	n, e := dao.SysProvinces.Ctx(ctx).Where("id", in.Id).Data("status", in.Status).Update()
 	if e != nil {
 		err = gerror.Wrap(e, "更新省市区状态失败！")

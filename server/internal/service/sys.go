@@ -122,6 +122,9 @@ type (
 		// GetConfigByGroup 获取指定分组的配置
 		// 返回当前身份的生效配置：平台默认 + 本租户覆盖（仅白名单内的展示类键可被覆盖）。
 		GetConfigByGroup(ctx context.Context, in *sysin.GetConfigInp) (res *sysin.GetConfigModel, err error)
+		// GetConfigForBackstage 后台配置页读取入口（DP3-01）：租户仅可读含可覆盖键的分组且只返回白名单键，
+		// 平台密钥分组直接拒绝；内部 GetSmtp/GetLogin/GetBasic 等系统运行时能力不经此入口。
+		GetConfigForBackstage(ctx context.Context, in *sysin.GetConfigInp) (res *sysin.GetConfigModel, err error)
 		// ConversionType 转换类型
 		ConversionType(ctx context.Context, models *entity.SysConfig) (value interface{}, err error)
 		// UpdateConfigByGroup 更新指定分组的配置

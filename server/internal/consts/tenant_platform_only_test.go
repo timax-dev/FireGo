@@ -73,6 +73,42 @@ func TestIsPlatformOnlyMenuName(t *testing.T) {
 	}
 }
 
+// TestPlatformOnlyModules_ProvincesRegistered DP3-03：省市区共享表写权限平台独占登记。
+//
+// hg_sys_provinces 无 tenant_id，任何租户角色都不得改删；但表单里的省市区
+// 只读选择器（tree/select/cityLabel 等）必须继续对租户开放。
+// 因此登记必须是「精确写权限 + 管理菜单名」，绝不能登记泛前缀 /provinces/。
+func TestPlatformOnlyModules_ProvincesRegistered(t *testing.T) {
+	// 写权限：登记为平台专属
+	for _, perm := range []string{"/provinces/edit", "/provinces/delete", "/provinces/status"} {
+		if !consts.IsPlatformOnlyPermission(perm) {
+			t.Errorf("IsPlatformOnlyPermission(%q) = false, want true（省市区写权限应平台独占）", perm)
+		}
+	}
+	// 只读选择器：绝不能被判为平台专属（否则租户表单选择器 403）
+	for _, perm := range []string{
+		"/provinces/tree", "/provinces/select", "/provinces/cityLabel",
+		"/provinces/list", "/provinces/view", "/provinces/childrenList",
+		"/provinces/uniqueId", "/provinces/maxSort",
+	} {
+		if consts.IsPlatformOnlyPermission(perm) {
+			t.Errorf("IsPlatformOnlyPermission(%q) = true, want false（只读选择器必须对租户开放）", perm)
+		}
+	}
+	// 管理菜单与写按钮：登记为平台专属菜单名
+	for _, name := range []string{"apply_provinces", "provincesEdit", "provincesDelete"} {
+		if !consts.IsPlatformOnlyMenuName(name) {
+			t.Errorf("IsPlatformOnlyMenuName(%q) = false, want true（管理菜单应平台独占）", name)
+		}
+	}
+	// 反向锁定：登记表中不得出现泛前缀 /provinces/（会误杀只读选择器）
+	for _, m := range consts.PlatformOnlyModules {
+		if m.PermissionPrefix == "/provinces/" {
+			t.Errorf("PlatformOnlyModules 不得登记泛前缀 /provinces/，会误杀 /provinces/tree 等只读选择器")
+		}
+	}
+}
+
 // TestPlatformOnlyModules_Registered 登记表必须覆盖既有 9 个前缀与 system_tenant 菜单名。
 func TestPlatformOnlyModules_Registered(t *testing.T) {
 	prefixes := []string{

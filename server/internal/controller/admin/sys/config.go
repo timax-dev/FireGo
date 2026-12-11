@@ -21,9 +21,10 @@ var (
 type cConfig struct{}
 
 // GetConfig 获取指定分组的配置
+// 后台配置页走双面收口入口：租户仅可读含可覆盖键的分组且只返回白名单键（DP3-01）。
 func (c *cConfig) GetConfig(ctx context.Context, req *config.GetReq) (res *config.GetRes, err error) {
 	res = new(config.GetRes)
-	res.GetConfigModel, err = service.SysConfig().GetConfigByGroup(ctx, &req.GetConfigInp)
+	res.GetConfigModel, err = service.SysConfig().GetConfigForBackstage(ctx, &req.GetConfigInp)
 	return
 }
 
