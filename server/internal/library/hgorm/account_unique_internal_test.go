@@ -45,7 +45,7 @@ func requireTable(t *testing.T, table string) {
 		t.Fatalf("检查表是否存在失败: %+v", err)
 	}
 	if v.Int() == 0 {
-		t.Skipf("集成项需表 %s，当前库缺失；请用 scripts/test-tenant.sh --fresh 执行", table)
+		t.Fatalf("集成项需表 %s，当前库缺失；请用 scripts/test-tenant.sh --fresh 执行", table)
 	}
 }
 

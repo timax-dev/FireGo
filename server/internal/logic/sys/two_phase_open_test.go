@@ -46,7 +46,7 @@ func TestTwoPhaseOpen(t *testing.T) {
 	// 平台超管登录上下文
 	pl := tpCtx()
 	if err := service.AdminSite().BindUserContext(pl, &model.Identity{Id: 1, App: consts.AppAdmin, LoginAt: gtime.Now()}); err != nil {
-		t.Skipf("种子未就绪: %v", err)
+		t.Fatalf("种子未就绪: %v", err)
 	}
 	service.AdminMember().LoadSuperAdmin(ctx)
 

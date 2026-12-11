@@ -97,13 +97,13 @@ func btParser() *cron.Parser {
 func TestBackgroundTaskTenant(t *testing.T) {
 	ctx := tcCtx() // 无请求身份，等同定时任务/队列消费者的启动上下文
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过后台任务租户基线")
+		t.Fatal("标准种子数据未就绪，跳过后台任务租户基线")
 	}
 	if tcCount(ctx, "hg_admin_order", "order_sn like ?", btPrefix+"%") != 0 {
-		t.Skip("夹具 p4bt 已被占用，跳过以免污染现有数据")
+		t.Fatal("夹具 p4bt 已被占用，跳过以免污染现有数据")
 	}
 	if !btSafeToRun(ctx) {
-		t.Skip("库中存在会被批处理命中的非夹具订单，跳过以免改动用户数据")
+		t.Fatal("库中存在会被批处理命中的非夹具订单，跳过以免改动用户数据")
 	}
 
 	origin := hgorm.GetTenantConfig(ctx)

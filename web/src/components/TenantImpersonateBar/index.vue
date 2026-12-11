@@ -37,7 +37,7 @@
    */
   import { computed, watch } from 'vue';
   import { useUserStore } from '@/store/modules/user';
-  import { clearHandoffSession } from '@/utils/plane';
+  import { clearHandoffStorage } from '@/utils/plane';
   import {
     confirmExitViewTenant,
     ensureViewTenantName,
@@ -66,7 +66,7 @@
     } catch (_) {
       // 只读代理的登出写请求可能被拒绝，本地会话仍必须清理。
     } finally {
-      clearHandoffSession();
+      clearHandoffStorage();
       window.close();
     }
   }

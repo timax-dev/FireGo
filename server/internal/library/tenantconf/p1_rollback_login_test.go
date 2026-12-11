@@ -20,9 +20,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/gogf/gf/v2/crypto/gmd5"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gtime"
-	"github.com/gogf/gf/v2/crypto/gmd5"
 
 	"hotgo/internal/consts"
 	"hotgo/internal/library/authmode"
@@ -34,7 +34,7 @@ import (
 func TestP1RollbackLogin(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过 P1 回滚登录演练")
+		t.Fatal("标准种子数据未就绪，跳过 P1 回滚登录演练")
 	}
 
 	c := &tcChecker{t: t}

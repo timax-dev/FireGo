@@ -93,10 +93,10 @@ func tmCleanup(ctx context.Context) {
 func TestTenantMember(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪（需 admin=1 / 租户A负责人=8 / 部门100 / 角色200 / 平台 basicName），跳过成员归属基线")
+		t.Fatal("标准种子数据未就绪（需 admin=1 / 租户A负责人=8 / 部门100 / 角色200 / 平台 basicName），跳过成员归属基线")
 	}
 	if !tmFixtureFree(ctx) {
-		t.Skip("夹具 920 或 p3mem_/p3notice_/p3mem_credit 已被占用，跳过以免污染现有数据")
+		t.Fatal("夹具 920 或 p3mem_/p3notice_/p3mem_credit 已被占用，跳过以免污染现有数据")
 	}
 	t.Cleanup(func() { tmCleanup(context.Background()) })
 	if err := tmSetupB(ctx); err != nil {

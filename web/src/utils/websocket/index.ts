@@ -2,6 +2,7 @@ import { SocketEnum } from '@/enums/socketEnum';
 import { useUserStoreWidthOut } from '@/store/modules/user';
 import { isJsonString } from '@/utils/is';
 import { registerGlobalMessage } from '@/utils/websocket/registerMessage';
+import { shouldOpenSocket } from '@/utils/websocket/lifecycle';
 
 // WebSocket消息格式
 export interface WebSocketMessage {
@@ -46,12 +47,21 @@ export default () => {
 
   const useUserStore = useUserStoreWidthOut();
   let lockReconnect = false;
-  let timer: ReturnType<typeof setTimeout>;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stopSocket = () => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    lockReconnect = false;
+    heartCheck.reset();
+    if (socket) {
+      socket.onclose = null;
+      socket.close();
+    }
+    isActive = false;
+  };
   const createSocket = () => {
-    console.log('[WebSocket] createSocket...');
-    if (useUserStore.token === '' || useUserStore.config?.wsAddr == '') {
-      console.error('[WebSocket] 用户未登录，稍后重试...');
-      resetReconnect();
+    if (!shouldOpenSocket({ token: useUserStore.token, wsAddr: useUserStore.config?.wsAddr })) {
+      stopSocket();
       return;
     }
     try {
@@ -75,7 +85,10 @@ export default () => {
   };
 
   const reconnect = () => {
-    console.log('[WebSocket] lockReconnect:' + lockReconnect);
+    if (!shouldOpenSocket({ token: useUserStore.token, wsAddr: useUserStore.config?.wsAddr })) {
+      stopSocket();
+      return;
+    }
     if (lockReconnect) return;
     lockReconnect = true;
     clearTimeout(timer);
@@ -127,6 +140,13 @@ export default () => {
 
   createSocket();
   registerGlobalMessage();
+  useUserStore.$subscribe((_, state) => {
+    if (shouldOpenSocket({ token: state.token, wsAddr: state.config?.wsAddr })) {
+      if (!isActive && !lockReconnect) createSocket();
+    } else {
+      stopSocket();
+    }
+  });
 };
 
 function onMessage(message: WebSocketMessage) {

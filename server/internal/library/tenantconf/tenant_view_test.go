@@ -90,7 +90,7 @@ func p7MemberCountOps(ctx context.Context) int {
 func TestViewTenant(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过代管租户基线")
+		t.Fatal("标准种子数据未就绪，跳过代管租户基线")
 	}
 	service.AdminMember().LoadSuperAdmin(ctx)
 	casbin.InitEnforcer(ctx)

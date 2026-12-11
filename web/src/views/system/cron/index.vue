@@ -174,6 +174,7 @@
             :word-wrap="true"
             :code="log?.contents ?? ''"
             language="html"
+            :hljs="hljs"
           />
         </n-form-item>
       </n-form>
@@ -191,6 +192,10 @@
   import { DeleteOutlined, GroupOutlined, PlusOutlined } from '@vicons/antd';
   import GroupModal from './modal/modal.vue';
   import { adaTableScrollX } from '@/utils/hotgo';
+  import hljs from 'highlight.js/lib/core';
+  import html from 'highlight.js/lib/languages/xml';
+
+  hljs.registerLanguage('html', html);
 
   const optionTreeData = ref<any>([]);
   const defaultValueRef = () => ({

@@ -76,14 +76,14 @@ var attPNG = []byte{
 func TestTenantAttachment(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过附件隔离基线")
+		t.Fatal("标准种子数据未就绪，跳过附件隔离基线")
 	}
 	if !tcFixtureFree(ctx) {
-		t.Skip("夹具 910 已被占用，跳过附件隔离基线")
+		t.Fatal("夹具 910 已被占用，跳过附件隔离基线")
 	}
 	if tcCount(ctx, "hg_sys_attachment", "name", attMd5Prefix+"a.png") != 0 ||
 		tcCount(ctx, "hg_sys_attachment", "name", attMd5Prefix+"b.png") != 0 {
-		t.Skip("附件夹具已被占用，跳过以免污染现有数据")
+		t.Fatal("附件夹具已被占用，跳过以免污染现有数据")
 	}
 
 	// 物理文件落在 server/.temp 下，测试结束整体删除

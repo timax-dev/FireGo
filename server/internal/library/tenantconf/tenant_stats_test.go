@@ -113,7 +113,7 @@ func TestTenantStats(t *testing.T) {
 	bg := context.Background()
 	tsCleanup(bg)
 	if !tsFixtureFree(bg) {
-		t.Skip("夹具 ID/前缀被占用，跳过（避免污染现有数据）")
+		t.Fatal("夹具 ID/前缀被占用，跳过（避免污染现有数据）")
 	}
 	defer tsCleanup(bg)
 

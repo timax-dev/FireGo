@@ -30,9 +30,9 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/cron"
 	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
-	"hotgo/internal/library/cron"
 	"hotgo/internal/model"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/sysin"
@@ -45,7 +45,7 @@ func cronIsoCtx(t *testing.T, memberId int64) context.Context {
 	t.Helper()
 	ctx := context.WithValue(context.Background(), consts.ContextHTTPKey, &model.Context{Data: g.Map{}})
 	if err := service.AdminSite().BindUserContext(ctx, &model.Identity{Id: memberId, App: consts.AppAdmin, LoginAt: gtime.Now()}); err != nil {
-		t.Skipf("种子未就绪(member %d): %v", memberId, err)
+		t.Fatalf("种子未就绪(member %d): %v", memberId, err)
 	}
 	return ctx
 }

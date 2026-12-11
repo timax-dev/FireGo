@@ -34,9 +34,9 @@
             "
             @click="selectFirstMenu(menu)"
           >
-            <n-icon
+            <component
+              :is="menu.icon"
               v-if="menu.icon"
-              :component="menu.icon"
               :size="20"
               :style="activeFirstMenu === menu.key ? { color: '#ffffff' } : {}"
             />
@@ -87,7 +87,7 @@
                   "
                   @click="clickMenuItem(menu.key)"
                 >
-                  <n-icon v-if="menu.icon" :component="menu.icon" :size="18" />
+                  <component :is="menu.icon" v-if="menu.icon" :size="18" />
                   <n-icon v-else :size="18">
                     <MenuOutlined />
                   </n-icon>

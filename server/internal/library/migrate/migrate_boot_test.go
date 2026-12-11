@@ -25,20 +25,19 @@ import (
 	"hotgo/internal/library/migrate"
 )
 
-const (
-	bootDB   = "hotgo_g11_boot"
-	bootLink = "pgsql:postgres:hg123456@tcp(127.0.0.1:5432)/" + bootDB
-)
+const bootDB = "hotgo_g11_boot"
+
+var bootLink = "pgsql:" + envOrDefault("PGUSER", "postgres") + ":" + envOrDefault("PGPASSWORD", "hg123456") + "@tcp(" + envOrDefault("PGHOST", "127.0.0.1") + ":" + envOrDefault("PGPORT", "5432") + ")/" + bootDB
 
 func TestConcurrentBootPg(t *testing.T) {
 	chdirServerRoot(t)
 
 	seed, err := os.ReadFile("storage/data/hotgo-pg.sql")
 	if err != nil {
-		t.Skipf("种子 SQL 不可读，跳过: %v", err)
+		t.Fatalf("种子 SQL 不可读，跳过: %v", err)
 	}
 	if _, err := os.Stat("storage/data/migrate"); err != nil {
-		t.Skip("迁移脚本目录不可读，跳过")
+		t.Fatal("迁移脚本目录不可读，跳过")
 	}
 
 	gdb.SetConfig(gdb.Config{
@@ -52,7 +51,7 @@ func TestConcurrentBootPg(t *testing.T) {
 
 	ctx := gctx.New()
 	if _, err := g.DB("setup").Exec(ctx, "SELECT 1"); err != nil {
-		t.Skipf("PostgreSQL 不可用，跳过并发启动验证: %v", err)
+		t.Fatalf("PostgreSQL 不可用，跳过并发启动验证: %v", err)
 	}
 
 	if _, err := g.DB("setup").Exec(ctx, "DROP DATABASE IF EXISTS "+bootDB+" WITH (FORCE)"); err != nil {

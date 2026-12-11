@@ -67,10 +67,10 @@ func slWrite(ctx context.Context, tenantId int64, traceSuffix string) (int64, er
 func TestServeLogTenant(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过服务日志归属基线")
+		t.Fatal("标准种子数据未就绪，跳过服务日志归属基线")
 	}
 	if !slFixtureFree(ctx) {
-		t.Skip("夹具 p4sl 已被占用，跳过以免污染现有数据")
+		t.Fatal("夹具 p4sl 已被占用，跳过以免污染现有数据")
 	}
 	t.Cleanup(func() { slCleanup(context.Background()) })
 

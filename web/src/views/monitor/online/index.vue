@@ -29,6 +29,9 @@
   import { columns } from './columns';
   import { defRangeShortcuts } from '@/utils/dateUtil';
   import { adaTableScrollX } from '@/utils/hotgo';
+  import { usePermission } from '@/hooks/web/usePermission';
+
+  const { hasPermission } = usePermission();
 
   const schemas: FormSchema[] = [
     {
@@ -100,6 +103,7 @@
             label: '强制退出',
             onClick: handleDelete.bind(null, record),
             type: 'error',
+            auth: ['/monitor/userOffline'],
           },
         ],
       });

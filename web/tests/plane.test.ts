@@ -92,4 +92,31 @@ assert.equal(
   '/admin/?plane=tenant&handoff=1#/handoff?ticket=a%2Fb%3F%3D'
 );
 
+session.clear();
+currentLocation.search = '?plane=tenant&handoff=1';
+const logoutStorage = plane.createPlaneStorage();
+for (const key of [
+  'ACCESS-TOKEN',
+  'CURRENT-USER',
+  'CURRENT-CONFIG',
+  'CURRENT-LOGIN-CONFIG',
+  'CURRENT-DICT',
+  'IS-LOCKSCREEN',
+]) {
+  logoutStorage.set(key, 'qa');
+}
+plane.clearHandoffStorage();
+assert.equal(session.length, 0, 'Handoff logout must clear every sessionStorage key');
+assert.ok(
+  local.getItem('TENANT__ACCESS-TOKEN'),
+  'Handoff logout must not clear the normal tenant token'
+);
+assert.ok(
+  local.getItem('PLATFORM__ACCESS-TOKEN'),
+  'Handoff logout must not clear the platform token'
+);
+
 console.log('PASS plane storage: platform/tenant/handoff-A/handoff-B/legacy isolated');
+console.log(
+  'PASS Handoff logout clears only its sessionStorage, including config and handoff marker'
+);

@@ -104,10 +104,10 @@ func toRenew(ctx context.Context, in *sysin.TenantRenewInp) (*sysin.TenantRenewM
 func TestTenantOpen(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过开通编排基线")
+		t.Fatal("标准种子数据未就绪，跳过开通编排基线")
 	}
 	if !toFixtureFree(ctx) {
-		t.Skip("夹具 p3open_ 已被占用，跳过以免污染现有数据")
+		t.Fatal("夹具 p3open_ 已被占用，跳过以免污染现有数据")
 	}
 	t.Cleanup(func() {
 		bg := context.Background()
@@ -251,7 +251,7 @@ func TestTenantOpen(t *testing.T) {
 	normalMenuId, _ := g.DB().Model("hg_admin_menu").Ctx(ctx).Fields("id").
 		Where("type", 2).WhereNot("name", "system_tenant").OrderAsc("id").Value()
 	if tenantMenuId.IsEmpty() || normalMenuId.IsEmpty() {
-		t.Skip("缺少租户管理菜单或普通菜单，跳过菜单授权断言")
+		t.Fatal("缺少租户管理菜单或普通菜单，跳过菜单授权断言")
 	}
 
 	inMenu := toOpenInp("menu")

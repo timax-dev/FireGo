@@ -37,6 +37,7 @@
   import { useMessage } from 'naive-ui';
   import { getUserInfo, updateMemberCash } from '@/api/system/user';
   import FileChooser from '@/components/FileChooser/index.vue';
+  import { normalizeMemberCash } from './cash';
 
   const rules = {
     password: {
@@ -84,8 +85,7 @@
     show.value = true;
     getUserInfo()
       .then((res) => {
-        res.cash.password = '';
-        formValue.value = res.cash;
+        formValue.value = normalizeMemberCash(res.cash);
       })
       .finally(() => {
         show.value = false;

@@ -182,7 +182,7 @@ func TestMenuIAReorgAcceptance(t *testing.T) {
 	// IA05：三组核心子菜单、隐藏 home/home_message 与开发子项齐全。
 	orgRequired := []string{"system_tenant", "/package", "system_module", "user", "org_dept", "org_post", "permission_role", "permission_menu"}
 	systemRequired := []string{"system_config", "system_dict", "apply_notice", "apply_attachment", "apply_provinces", "Logs", "home"}
-	monitorRequired := []string{"monitor_online", "monitor_serve_monitor", "monitor_netconn", "system_cron", "system_blacklist", "develop_code", "develop_ai_code", "apidocs", "generateDemo"}
+	monitorRequired := []string{"monitor_online", "monitor_serve_monitor", "monitor_netconn", "system_cron", "system_blacklist", "develop_code", "develop_ai_code", "apidocs"}
 	home := iaFindMenu(dynamic.List, "home")
 	logs := iaFindMenu(dynamic.List, "Logs")
 	deploy := iaFindMenu(dynamic.List, "develop_code_deploy")
@@ -233,6 +233,10 @@ func TestMenuIAReorgAcceptance(t *testing.T) {
 	blockedIds := make([]int64, 0)
 	blockedNames := make(map[int64]string)
 	for _, menu := range menus {
+		// 已停用的演示不是可授权能力，不进入套餐安全校验集合。
+		if menu.Status != consts.StatusEnabled {
+			continue
+		}
 		blocked := directBlocked[menu.Id]
 		if !blocked {
 			for id := range directBlocked {

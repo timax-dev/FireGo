@@ -72,7 +72,7 @@ func TestTenantSubjectIsolation(t *testing.T) {
 	ctx := context.Background()
 
 	if err := g.DB().PingMaster(); err != nil {
-		t.Skipf("数据库不可用，跳过 casbin 租户维度验证: %v", err)
+		t.Fatalf("数据库不可用，跳过 casbin 租户维度验证: %v", err)
 	}
 
 	// 种子菜单必须存在且权限标识未变，否则断言无意义
@@ -81,14 +81,14 @@ func TestTenantSubjectIsolation(t *testing.T) {
 		WhereIn("permissions", []string{isoPathA, isoPathB}).
 		Count()
 	if err != nil || menuCount != 2 {
-		t.Skipf("种子菜单 %d/%d 或权限标识 %s/%s 未就绪，跳过", isoMenuA, isoMenuB, isoPathA, isoPathB)
+		t.Fatalf("种子菜单 %d/%d 或权限标识 %s/%s 未就绪，跳过", isoMenuA, isoMenuB, isoPathA, isoPathB)
 	}
 
 	// 夹具ID被占用时跳过，避免污染现有角色
 	occupied, err := g.DB().Model("hg_admin_role").Ctx(ctx).
 		WhereIn("id", []int64{isoRoleA, isoRoleB}).Count()
 	if err != nil || occupied > 0 {
-		t.Skipf("夹具角色ID %d/%d 已被占用，跳过以免污染现有数据", isoRoleA, isoRoleB)
+		t.Fatalf("夹具角色ID %d/%d 已被占用，跳过以免污染现有数据", isoRoleA, isoRoleB)
 	}
 
 	InitEnforcer(ctx)

@@ -61,10 +61,10 @@ func TestSuperAdminPlatformCondition(t *testing.T) {
 
 	// 种子必须就绪：平台 admin=1 为 super
 	if n, _ := g.DB().Model("hg_admin_member").Ctx(ctx).Where("id", 1).Count(); n != 1 {
-		t.Skip("标准种子数据未就绪，跳过超管平台条件基线")
+		t.Fatal("标准种子数据未就绪，跳过超管平台条件基线")
 	}
 	if n, _ := g.DB().Model("hg_admin_role").Ctx(ctx).Where("key", consts.SuperRoleKey).Where("tenant_id", 0).Count(); n < 1 {
-		t.Skip("平台 super 角色未配置，跳过")
+		t.Fatal("平台 super 角色未配置，跳过")
 	}
 
 	supCleanup(ctx)

@@ -24,9 +24,12 @@ import (
 // 使用独立库 hotgo_g03_verify，与开发库 hotgo 完全隔离，不影响运行中的实例。
 // 无 PostgreSQL 环境时自动跳过。
 const (
-	verifyDB   = "hotgo_g03_verify"
-	setupLink  = "pgsql:postgres:hg123456@tcp(127.0.0.1:5432)/postgres"
-	verifyLink = "pgsql:postgres:hg123456@tcp(127.0.0.1:5432)/" + verifyDB
+	verifyDB = "hotgo_g03_verify"
+)
+
+var (
+	setupLink  = "pgsql:" + envOrDefault("PGUSER", "postgres") + ":" + envOrDefault("PGPASSWORD", "hg123456") + "@tcp(" + envOrDefault("PGHOST", "127.0.0.1") + ":" + envOrDefault("PGPORT", "5432") + ")/postgres"
+	verifyLink = "pgsql:" + envOrDefault("PGUSER", "postgres") + ":" + envOrDefault("PGPASSWORD", "hg123456") + "@tcp(" + envOrDefault("PGHOST", "127.0.0.1") + ":" + envOrDefault("PGPORT", "5432") + ")/" + verifyDB
 )
 
 // chdirServerRoot 切换到 server 运行根目录。
@@ -51,10 +54,10 @@ func TestFreshInstallPg(t *testing.T) {
 	seedPath := "storage/data/hotgo-pg.sql"
 	seed, err := os.ReadFile(seedPath)
 	if err != nil {
-		t.Skipf("种子 SQL 不可读，跳过: %v", err)
+		t.Fatalf("种子 SQL 不可读，跳过: %v", err)
 	}
 	if _, err := os.Stat("storage/data/migrate"); err != nil {
-		t.Skip("迁移脚本目录不可读，跳过")
+		t.Fatal("迁移脚本目录不可读，跳过")
 	}
 
 	gdb.SetConfig(gdb.Config{
@@ -68,7 +71,7 @@ func TestFreshInstallPg(t *testing.T) {
 
 	ctx := gctx.New()
 	if _, err := g.DB("setup").Exec(ctx, "SELECT 1"); err != nil {
-		t.Skipf("PostgreSQL 不可用，跳过全新安装验证: %v", err)
+		t.Fatalf("PostgreSQL 不可用，跳过全新安装验证: %v", err)
 	}
 
 	// F01 建一次性验证库（先强制断开既有连接）

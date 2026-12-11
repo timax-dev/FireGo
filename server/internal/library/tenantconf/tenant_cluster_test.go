@@ -80,10 +80,10 @@ func ccCode(ctx context.Context, id int64) string {
 func TestTenantClusterCache(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过集群缓存本地语义基线")
+		t.Fatal("标准种子数据未就绪，跳过集群缓存本地语义基线")
 	}
 	if !ccFixtureFree(ctx) {
-		t.Skip("夹具 984/985 或 p11coh_ 已被占用，跳过以免污染现有数据")
+		t.Fatal("夹具 984/985 或 p11coh_ 已被占用，跳过以免污染现有数据")
 	}
 	t.Cleanup(func() { ccCleanup(context.Background()) })
 

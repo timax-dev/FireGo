@@ -120,7 +120,7 @@ func csRound(ctx context.Context, c *csChecker, name, tag string, msg *gredis.Me
 func TestClusterSyncTenantUsable(t *testing.T) {
 	ctx := csCtx()
 	if !csFixtureFree(ctx) {
-		t.Skip("夹具 986/987 或 p11gcl_ 已被占用，跳过以免污染现有数据")
+		t.Fatal("夹具 986/987 或 p11gcl_ 已被占用，跳过以免污染现有数据")
 	}
 	originTTL := g.Cfg().MustGet(ctx, "multiTenant.usableCacheTTL").Int()
 	t.Cleanup(func() {

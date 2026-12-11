@@ -20,7 +20,7 @@ var platformOnlyControllerNames = map[string]bool{
 
 var tenantOnlyControllerNames = map[string]bool{
 	"sys.TenantWorkspace": true, "sys.CurdDemo": true, "sys.NormalTreeDemo": true,
-	"sys.OptionTreeDemo": true, "sys.TestCategory": true, "common.SiteAuth": true,
+	"sys.OptionTreeDemo": true, "sys.TestCategory": true,
 	"admin.Order": true, "admin.CreditsLog": true, "admin.Cash": true, "pay.Refund": true,
 }
 

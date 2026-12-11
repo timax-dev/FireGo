@@ -20,7 +20,7 @@ export function usePermission() {
    * */
   function hasPermission(accesses: string[]): boolean {
     if (!accesses || !accesses.length) return true;
-    return _somePermissions(accesses);
+    return userStore.info?.isSuper === true || _somePermissions(accesses);
   }
 
   /**

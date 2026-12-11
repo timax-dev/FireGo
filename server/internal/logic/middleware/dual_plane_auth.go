@@ -76,6 +76,12 @@ func validateDualPlaneIdentity(user *model.Identity) error {
 	return nil
 }
 
+// 账号自身服务在业务层按 account_id 限定成员关系，不属于角色菜单能力。
+// 仍须先通过对应平面身份认证，不能加入免登录白名单。
+func isDualPlaneAccountService(path string) bool {
+	return path == "/site/myTenants" || path == "/site/switchTenant"
+}
+
 func isDualPlaneWriteMethod(method string) bool {
 	switch strings.ToUpper(method) {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
@@ -141,7 +147,7 @@ func (s *sMiddleware) TenantAuth(r *ghttp.Request) {
 
 func (s *sMiddleware) verifyDualPlanePermission(r *ghttp.Request, app, path string) {
 	ctx := r.Context()
-	if s.IsExceptAuth(ctx, app, path) || s.IsExceptAuth(ctx, consts.AppAdmin, path) {
+	if isDualPlaneAccountService(path) || s.IsExceptAuth(ctx, app, path) || s.IsExceptAuth(ctx, consts.AppAdmin, path) {
 		r.Middleware.Next()
 		return
 	}

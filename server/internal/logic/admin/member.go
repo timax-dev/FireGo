@@ -351,16 +351,25 @@ func (s *sAdminMember) UpdatePwd(ctx context.Context, in *adminin.MemberUpdatePw
 		return
 	}
 
-	update := g.Map{
-		dao.AdminMember.Columns().PasswordHash: gmd5.MustEncryptString(in.NewPassword + mb.Salt),
-	}
-
-	n, e := s.Model(ctx).WherePri(in.Id).Data(update).Update()
-	if e != nil {
-		err = gerror.Wrap(e, "更新登录密码失败，请稍后重试！")
-		return
-	}
-	return hgorm.AssertAffected(n, "账号不存在或已被删除")
+	// 与管理员重置密码相同，个人改密也必须同步全局账号并使旧会话失效。
+	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
+		update := g.Map{
+			dao.AdminMember.Columns().PasswordHash: gmd5.MustEncryptString(in.NewPassword + mb.Salt),
+		}
+		n, e := tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).WherePri(in.Id).Data(update).Update()
+		if e != nil {
+			return gerror.Wrap(e, "更新登录密码失败，请稍后重试！")
+		}
+		if err = hgorm.AssertAffected(n, "账号不存在或已被删除"); err != nil {
+			return err
+		}
+		var fresh *entity.AdminMember
+		if err = tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).WherePri(in.Id).Scan(&fresh); err != nil {
+			return gerror.Wrap(err, "改密后读取成员失败")
+		}
+		_, err = accountsync.SyncFromMember(ctx, tx, fresh, accountsync.CredentialChange{Password: true})
+		return err
+	})
 }
 
 // ResetPwd 重置密码
@@ -1003,6 +1012,7 @@ func (s *sAdminMember) LoginMemberInfo(ctx context.Context) (res *adminin.LoginM
 		return
 	}
 	res.Permissions = permissions
+	res.IsSuper = s.VerifySuperId(ctx, memberId)
 
 	// 登录统计
 	stat, err := s.MemberLoginStat(ctx, &adminin.MemberLoginStatInp{MemberId: memberId})

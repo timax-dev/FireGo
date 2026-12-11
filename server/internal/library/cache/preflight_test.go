@@ -22,6 +22,7 @@ import (
 	"hotgo/internal/library/cache"
 
 	_ "github.com/gogf/gf/contrib/drivers/pgsql/v2"
+	_ "github.com/gogf/gf/contrib/nosql/redis/v2"
 )
 
 func setCfg(t *testing.T, key string, val any) {
@@ -84,7 +85,7 @@ func TestValidateClusterAdapter(t *testing.T) {
 		setCfg(t, "system.isCluster", true)
 		setCfg(t, "cache.adapter", "redis")
 		if _, err := cache.ValidateClusterAdapter(ctx); err != nil {
-			t.Skipf("本机 redis 不可用，跳过往返校验: %+v", err)
+			t.Fatalf("本机 redis 不可用，跳过往返校验: %+v", err)
 		}
 	})
 }

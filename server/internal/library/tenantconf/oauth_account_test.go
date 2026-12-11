@@ -51,7 +51,7 @@ func oaInsert(ctx context.Context, openid string, memberId int64, tenantId int64
 func TestOAuthAccountSync(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过 OAuth 账号化基线")
+		t.Fatal("标准种子数据未就绪，跳过 OAuth 账号化基线")
 	}
 	oaCleanup(ctx)
 	t.Cleanup(func() { oaCleanup(ctx) })

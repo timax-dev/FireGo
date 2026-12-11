@@ -124,10 +124,10 @@ func tdelDelete(ctx context.Context, id interface{}) error {
 func TestTenantDelete(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过删除生命周期基线")
+		t.Fatal("标准种子数据未就绪，跳过删除生命周期基线")
 	}
 	if !tdelFixtureFree(ctx) {
-		t.Skip("夹具 p6del_ 已被占用，跳过以免污染现有数据")
+		t.Fatal("夹具 p6del_ 已被占用，跳过以免污染现有数据")
 	}
 	t.Cleanup(func() {
 		bg := context.Background()

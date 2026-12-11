@@ -26,10 +26,10 @@ import (
 func TestImpersonationWriteGuard(t *testing.T) {
 	root := isoCtx()
 	if !isoSeedReady(root) {
-		t.Skip("标准种子数据未就绪，跳过代管写守卫基线")
+		t.Fatal("标准种子数据未就绪，跳过代管写守卫基线")
 	}
 	if !isoFixtureFree(root) {
-		t.Skip("夹具ID 已被占用，跳过代管写守卫基线")
+		t.Fatal("夹具ID 已被占用，跳过代管写守卫基线")
 	}
 	if err := isoSetup(isoCtx()); err != nil {
 		t.Fatalf("夹具创建失败: %+v", err)
@@ -45,7 +45,7 @@ func TestImpersonationWriteGuard(t *testing.T) {
 	// 代管租户8 的平台超管
 	imp := isoMustBind(t, "admin(1)", 1)
 	if !contexts.SetViewTenant(imp, 8) {
-		t.Skip("无法设置代管目标，跳过")
+		t.Fatal("无法设置代管目标，跳过")
 	}
 	t.Cleanup(func() { contexts.SetViewTenant(imp, 0) })
 	c.check("W01 代管态已生效", contexts.IsImpersonating(imp), "")

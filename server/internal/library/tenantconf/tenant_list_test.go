@@ -104,10 +104,10 @@ func tlOnlyFixture(ids map[int64]bool) map[int64]bool {
 func TestTenantListFilter(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过租户列表筛选基线")
+		t.Fatal("标准种子数据未就绪，跳过租户列表筛选基线")
 	}
 	if !tlFixtureFree(ctx) {
-		t.Skip("夹具 950/951/952 已被占用，跳过以免污染现有数据")
+		t.Fatal("夹具 950/951/952 已被占用，跳过以免污染现有数据")
 	}
 	if err := tlSetup(ctx); err != nil {
 		t.Fatalf("搭建租户列表夹具失败: %+v", err)

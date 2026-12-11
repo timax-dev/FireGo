@@ -16,12 +16,12 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/gogf/gf/v2/frame/g"
-	"github.com/gogf/gf/v2/os/gcfg"
-	"github.com/gogf/gf/v2/os/gtime"
 	"github.com/gogf/gf/v2/crypto/gmd5"
 	"github.com/gogf/gf/v2/encoding/gbase64"
+	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/os/gcfg"
+	"github.com/gogf/gf/v2/os/gtime"
 
 	"hotgo/internal/consts"
 	"hotgo/internal/library/cache"
@@ -50,7 +50,7 @@ func swEncrypt(t *testing.T, raw string) string {
 func TestMyTenantsSwitch(t *testing.T) {
 	ctx := swCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子未就绪，跳过")
+		t.Fatal("标准种子未就绪，跳过")
 	}
 	cache.InitForTest()
 	token.SetConfig(&model.TokenConfig{SecretKey: "sw-secret", Expires: 3600, MultiLogin: false})
@@ -94,7 +94,7 @@ func TestMyTenantsSwitch(t *testing.T) {
 	})
 	c.check("SW02 选择平台成员签发 Token", errSel == nil && sel != nil && sel.Token != "", errStringTest(errSel))
 	if errSel != nil {
-		t.Skipf("选择失败: %v", errSel)
+		t.Fatalf("选择失败: %v", errSel)
 	}
 
 	// 构造已认证上下文（带旧 Token 头，模拟真实请求）

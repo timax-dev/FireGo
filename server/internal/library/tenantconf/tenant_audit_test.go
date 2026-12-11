@@ -100,10 +100,10 @@ func taHas(list []*sysin.LogListModel, suffix string) bool {
 func TestTenantAudit(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过跨租户审计基线")
+		t.Fatal("标准种子数据未就绪，跳过跨租户审计基线")
 	}
 	if !taFixtureFree(ctx) {
-		t.Skip("夹具 p8audit_ 已被占用，跳过以免污染现有数据")
+		t.Fatal("夹具 p8audit_ 已被占用，跳过以免污染现有数据")
 	}
 	t.Cleanup(func() { taCleanup(context.Background()) })
 

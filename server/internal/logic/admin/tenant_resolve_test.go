@@ -86,7 +86,7 @@ func trSetCfg(t *testing.T, key string, val any) {
 func TestResolveTenantCache(t *testing.T) {
 	ctx := trCtx()
 	if !trFixtureFree(ctx) {
-		t.Skip("夹具 982/983 已被占用，跳过以免污染现有数据")
+		t.Fatal("夹具 982/983 已被占用，跳过以免污染现有数据")
 	}
 
 	originTTL := g.Cfg().MustGet(ctx, "multiTenant.usableCacheTTL").Int()

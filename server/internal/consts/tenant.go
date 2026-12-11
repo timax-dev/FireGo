@@ -69,11 +69,15 @@ var PlatformOnlyModules = []PlatformOnlyModule{
 	{PermissionPrefix: "/cron/", Reason: "定时任务定义平台级调度元数据"},
 	{PermissionPrefix: "/cronGroup/", Reason: "定时任务分组平台级调度元数据"},
 	{PermissionPrefix: "/blacklist/", Reason: "IP/访问黑名单平台级安全配置"},
-	{PermissionPrefix: "/genCodes/", Reason: "代码生成配置平台开发工具数据"},
+	{PermissionPrefix: "/genCodes/", MenuNames: []string{"develop_code", "develop_code_deploy"}, Reason: "代码生成配置平台开发工具数据"},
 	{PermissionPrefix: "/addons/", MenuNames: []string{"system_module", "develop_addons"}, Reason: "模块运行状态平台级"},
 	{PermissionPrefix: "/serveLicense/", Reason: "服务许可证平台级"},
 	{PermissionPrefix: "/package/", MenuNames: []string{"/package"}, Reason: "套餐档案平台级主数据"},
 	{PermissionPrefix: "/aiCode/", MenuNames: []string{"develop_ai_code"}, Reason: "AI 代码工作台暴露框架元数据与架构体检，仅限平台开发使用"},
+	{PermissionPrefix: "/monitor/", MenuNames: []string{"Monitors", "monitor_online", "monitor_serve_monitor", "monitor_netconn", "system_cron", "system_blacklist", "apidocs"}, Reason: "服务运行状态与 API 元数据仅限平台运维"},
+	{PermissionPrefix: "/serveLog/", MenuNames: []string{"monitor_serve_log"}, Reason: "平台运行日志包含跨租户请求与堆栈"},
+	{PermissionPrefix: "/smsLog/", MenuNames: []string{"sms_log"}, Reason: "平台短信记录含验证码与其他租户手机号"},
+	{MenuNames: []string{"generateDemo"}, Reason: "代码生成演示属于租户样例数据，不得成为平台超管死菜单"},
 }
 
 // PlatformOnlyPermissionPrefixes 平台专属权限前缀（租户角色不得获得）。

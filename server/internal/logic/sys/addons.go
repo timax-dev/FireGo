@@ -254,6 +254,9 @@ func (s *sSysAddons) Status(ctx context.Context, in *sysin.AddonsStatusInp) (err
 	if err = hgorm.RequirePlatformIdentity(ctx, "模块中心"); err != nil {
 		return err
 	}
+	if !service.AdminMember().VerifySuperId(ctx, contexts.GetUserId(ctx)) {
+		return gerror.New("模块运行状态仅限平台超管修改")
+	}
 	if contexts.IsImpersonating(ctx) || contexts.GetViewTenantId(ctx) > 0 {
 		return gerror.New("只读代管状态下不能修改模块运行状态")
 	}

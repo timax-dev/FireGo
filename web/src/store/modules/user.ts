@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { planeStorage } from '@/utils/plane';
+import { clearHandoffStorage, planeStorage } from '@/utils/plane';
 import { store } from '@/store';
 import {
   ACCESS_TOKEN,
@@ -32,6 +32,7 @@ export interface UserInfoState {
   deptName: string;
   deptType: string;
   roleName: string;
+  isSuper?: boolean;
   cityLabel: string;
   permissions: string[];
   username: string;
@@ -348,9 +349,18 @@ export const useUserStore = defineStore({
       this.setUserInfo(null);
       this.viewTenantId = 0;
       this.setHandoffMeta(null);
-      [ACCESS_TOKEN, CURRENT_USER, CURRENT_DICT, VIEW_TENANT_ID, IS_LOCKSCREEN].forEach((key) =>
-        planeStorage.remove(key)
-      );
+      [
+        ACCESS_TOKEN,
+        CURRENT_USER,
+        CURRENT_CONFIG,
+        CURRENT_LOGIN_CONFIG,
+        CURRENT_DICT,
+        VIEW_TENANT_ID,
+        IS_LOCKSCREEN,
+      ].forEach((key) => planeStorage.remove(key));
+      if (this.impersonateMode) {
+        clearHandoffStorage();
+      }
     },
     // 登出。只读代理的服务端 logout 可能被写守卫拒绝，也必须清理本标签页。
     async logout() {

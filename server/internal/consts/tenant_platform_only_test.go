@@ -137,12 +137,9 @@ func TestPlatformOnlyModules_AiCodeRegistered(t *testing.T) {
 	if !consts.IsPlatformOnlyMenuName("develop_ai_code") {
 		t.Error("IsPlatformOnlyMenuName(develop_ai_code) = false, want true")
 	}
-	// 相邻前缀不得被误伤
+	// 相邻前缀不得被误伤；代码生成另有独立的平台专属登记。
 	if consts.IsPlatformOnlyPermission("/aiCodex/list") {
 		t.Error("前缀匹配误伤 /aiCodex/，必须按 /aiCode/ 精确前缀匹配")
-	}
-	if consts.IsPlatformOnlyMenuName("develop_code") {
-		t.Error("develop_code（代码生成）为既有页面，不应被 AI 条目命中")
 	}
 
 	var found bool
@@ -158,6 +155,9 @@ func TestPlatformOnlyModules_AiCodeRegistered(t *testing.T) {
 		for _, n := range m.MenuNames {
 			if n == "develop_ai_code" {
 				hasMenu = true
+			}
+			if n == "develop_code" {
+				t.Error("AI 代码条目误包含独立的代码生成菜单 develop_code")
 			}
 		}
 		if !hasMenu {

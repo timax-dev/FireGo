@@ -1,13 +1,21 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
+
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/os/gcfg"
 
 	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/errors/gerror"
 
 	"hotgo/internal/consts"
+	_ "hotgo/internal/logic/admin"
 	"hotgo/internal/model"
 )
 
@@ -93,5 +101,66 @@ func TestDualPlanePublicPaths(t *testing.T) {
 	}
 	if isDualPlanePublicPath("/tenant/handoff", consts.AppPlatform) || isDualPlanePublicPath("/member/list", consts.AppTenant) {
 		t.Fatal("受保护路径不得进入免登录白名单")
+	}
+	for _, path := range []string{"/site/myTenants", "/site/switchTenant"} {
+		if isDualPlanePublicPath(path, consts.AppPlatform) || isDualPlanePublicPath(path, consts.AppTenant) {
+			t.Fatalf("账号基础服务不得免登录: %s", path)
+		}
+	}
+}
+
+func TestDualPlaneAccountServicesSkipOnlyRoleAuthorization(t *testing.T) {
+	adapter, err := gcfg.NewAdapterContent(`{"router":{"admin":{"exceptAuth":[]},"platform":{"exceptAuth":[]},"tenant":{"exceptAuth":[]}}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Cfg().SetAdapter(adapter)
+	t.Cleanup(func() {
+		fileAdapter, fileErr := gcfg.NewAdapterFile()
+		if fileErr != nil {
+			t.Errorf("恢复文件配置失败: %v", fileErr)
+			return
+		}
+		g.Cfg().SetAdapter(fileAdapter)
+	})
+
+	for _, path := range []string{"/site/myTenants", "/site/switchTenant"} {
+		t.Run(path, func(t *testing.T) {
+			server := ghttp.GetServer(fmt.Sprintf("dual-plane-account-service-%d", time.Now().UnixNano()))
+			server.SetAddr("127.0.0.1:0")
+			server.Group("/", func(group *ghttp.RouterGroup) {
+				group.Middleware(func(r *ghttp.Request) {
+					NewMiddleware().verifyDualPlanePermission(r, consts.AppTenant, path)
+				})
+				group.ALL("/tenant/*", func(r *ghttp.Request) { r.Response.Write("account-service-ok") })
+			})
+			if err = server.Start(); err != nil {
+				t.Fatal(err)
+			}
+			defer server.Shutdown()
+			recorder := httptest.NewRecorder()
+			server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/tenant"+path, nil))
+			if recorder.Body.String() != "account-service-ok" {
+				t.Fatalf("自身账号服务仍被角色鉴权阻断: status=%d body=%s", recorder.Code, recorder.Body.String())
+			}
+		})
+	}
+
+	server := ghttp.GetServer(fmt.Sprintf("dual-plane-role-protected-%d", time.Now().UnixNano()))
+	server.SetAddr("127.0.0.1:0")
+	server.Group("/", func(group *ghttp.RouterGroup) {
+		group.Middleware(func(r *ghttp.Request) {
+			NewMiddleware().verifyDualPlanePermission(r, consts.AppTenant, "/member/list")
+		})
+		group.ALL("/tenant/*", func(r *ghttp.Request) { r.Response.Write("unexpected") })
+	})
+	if err = server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer server.Shutdown()
+	recorder := httptest.NewRecorder()
+	server.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/tenant/member/list", nil))
+	if recorder.Code != http.StatusOK || recorder.Body.String() == "unexpected" {
+		t.Fatalf("普通业务路径不应绕过角色鉴权: status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 }

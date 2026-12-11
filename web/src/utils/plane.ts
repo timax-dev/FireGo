@@ -53,6 +53,11 @@ export function clearHandoffSession() {
   window.sessionStorage.removeItem(HANDOFF_SESSION_KEY);
 }
 
+/** A Handoff tab owns sessionStorage exclusively; normal planes use localStorage. */
+export function clearHandoffStorage() {
+  window.sessionStorage.clear();
+}
+
 export function buildTenantHandoffUrl(ticket: string): string {
   const basePath = window.location.pathname.startsWith('/admin') ? '/admin/' : '/';
   return `${basePath}?plane=tenant&handoff=1#/handoff?ticket=${encodeURIComponent(ticket)}`;

@@ -184,10 +184,10 @@ func tcBasicName(ctx context.Context) (string, error) {
 func TestTenantConf(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪（需 admin=1 / 租户A负责人=8 / 平台 basicName 配置），跳过 P3-4 基线")
+		t.Fatal("标准种子数据未就绪（需 admin=1 / 租户A负责人=8 / 平台 basicName 配置），跳过 P3-4 基线")
 	}
 	if !tcFixtureFree(ctx) {
-		t.Skip("夹具 910 或 p3tc_type 已被占用，跳过 P3-4 基线以免污染现有数据")
+		t.Fatal("夹具 910 或 p3tc_type 已被占用，跳过 P3-4 基线以免污染现有数据")
 	}
 	t.Cleanup(func() { tcCleanup(context.Background()) })
 	if err := tcSetup(ctx); err != nil {

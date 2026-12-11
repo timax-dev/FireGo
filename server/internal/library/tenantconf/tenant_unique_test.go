@@ -44,7 +44,7 @@ func p5Insert(ctx context.Context, username, mobile string, tenantId int64) erro
 func TestMemberUnique(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过唯一性基线")
+		t.Fatal("标准种子数据未就绪，跳过唯一性基线")
 	}
 	// 清理上次运行残留（账号级）
 	_, _ = g.DB().Model("hg_admin_account").Ctx(ctx).Unscoped().WhereLike("username", p5User+"%").Delete()
@@ -90,7 +90,9 @@ func TestMemberUnique(t *testing.T) {
 	c.check("U06 多个空手机号账号可共存", errEmpty2 == nil, fmt.Sprintf("e2=%v", errEmpty2))
 
 	// ---------------- 并发重名：仅一个成功（账号级） ----------------
-	cleanupAcc := func() { _, _ = g.DB().Model("hg_admin_account").Ctx(ctx).Unscoped().WhereLike("username", p5User+"%").Delete() }
+	cleanupAcc := func() {
+		_, _ = g.DB().Model("hg_admin_account").Ctx(ctx).Unscoped().WhereLike("username", p5User+"%").Delete()
+	}
 	cleanupAcc()
 	const workers = 8
 	var wg sync.WaitGroup

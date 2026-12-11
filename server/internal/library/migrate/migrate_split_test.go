@@ -123,7 +123,7 @@ func TestSplitRealMysqlScripts(t *testing.T) {
 	dir := migrateDir(t)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		t.Skipf("迁移目录不可读，跳过: %v", err)
+		t.Fatalf("迁移目录不可读，跳过: %v", err)
 	}
 
 	var files []string
@@ -133,7 +133,7 @@ func TestSplitRealMysqlScripts(t *testing.T) {
 		}
 	}
 	if len(files) == 0 {
-		t.Skip("未找到 MySQL 迁移脚本")
+		t.Fatal("未找到 MySQL 迁移脚本")
 	}
 
 	for i, name := range files {

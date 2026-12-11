@@ -12,8 +12,11 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/util/grand"
 
+	"github.com/gogf/gf/v2/os/gtime"
+
 	_ "hotgo/addons/hgexample"
 	"hotgo/internal/consts"
+	"hotgo/internal/library/addons"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/model"
 	"hotgo/internal/model/input/form"
@@ -66,6 +69,13 @@ func TestAddonsModuleCenterSecurity(t *testing.T) {
 	err = service.SysAddons().Build(tenantCtx, &sysin.AddonsBuildInp{})
 	addonsModuleCenterCheck(t, "AM03 租户调用在线构建被拒", err != nil, fmt.Sprint(err))
 
+	ordinaryCtx := context.WithValue(context.Background(), consts.ContextHTTPKey, &model.Context{Data: g.Map{}})
+	if bindErr := service.AdminSite().BindUserContext(ordinaryCtx, &model.Identity{Id: 3, App: consts.AppAdmin, LoginAt: gtime.Now()}); bindErr != nil {
+		t.Fatalf("绑定普通平台管理员失败: %v", bindErr)
+	}
+	err = service.SysAddons().Status(ordinaryCtx, &sysin.AddonsStatusInp{Name: "hgexample", Status: consts.AddonsInstallStatusUn})
+	addonsModuleCenterCheck(t, "AM04a 平台普通管理员不得修改模块状态", err != nil, fmt.Sprint(err))
+
 	impersonating := addonsModuleIdentityCtx(0, consts.DeptTypeCompany, 8)
 	if !contexts.IsImpersonating(impersonating) {
 		t.Fatal("代管测试上下文未生效")
@@ -106,7 +116,11 @@ func TestAddonsModuleCenterSecurity(t *testing.T) {
 
 func TestAddonsModuleCenterIntegration(t *testing.T) {
 	requireAddonsModuleVerifyDB(t)
-	platform := addonsModuleIdentityCtx(0, consts.DeptTypeCompany, 0)
+	platform := context.WithValue(context.Background(), consts.ContextHTTPKey, &model.Context{Data: g.Map{}})
+	if bindErr := service.AdminSite().BindUserContext(platform, &model.Identity{Id: 1, App: consts.AppAdmin, LoginAt: gtime.Now()}); bindErr != nil {
+		t.Fatalf("绑定平台超管失败: %v", bindErr)
+	}
+	service.AdminMember().LoadSuperAdmin(platform)
 	transactionErr := g.DB().Transaction(platform, func(ctx context.Context, tx gdb.TX) error {
 		prefix := "amc_" + strings.ToLower(grand.Letters(8))
 		packageId, insertErr := tx.Model("hg_sys_package").Ctx(ctx).Data(g.Map{
@@ -146,8 +160,13 @@ func TestAddonsModuleCenterIntegration(t *testing.T) {
 		addonsModuleCenterCheck(t, "AM10 归属域筛选", scopeErr == nil && scopeTotal == 1, fmt.Sprintf("total=%d err=%v", scopeTotal, scopeErr))
 		_, groupTotal, groupErr := service.SysAddons().List(ctx, &sysin.AddonsListInp{PageReq: form.PageReq{Page: 1, PerPage: 10}, Name: "hgexample", Group: 4})
 		addonsModuleCenterCheck(t, "AM11 分类筛选", groupErr == nil && groupTotal == 1, fmt.Sprintf("total=%d err=%v", groupTotal, groupErr))
-		_, enabledTotal, enabledErr := service.SysAddons().List(ctx, &sysin.AddonsListInp{PageReq: form.PageReq{Page: 1, PerPage: 10}, Name: "hgexample", Enabled: 1})
-		addonsModuleCenterCheck(t, "AM12 默认运行状态为启用", enabledErr == nil && enabledTotal == 1 && row != nil && row.Enabled, fmt.Sprintf("total=%d err=%v", enabledTotal, enabledErr))
+		if _, enableErr := tx.Model("hg_sys_addons_install").Ctx(ctx).Data(g.Map{"status": consts.AddonsInstallStatusOk}).Where("name", "hgexample").Update(); enableErr != nil {
+			t.Fatalf("恢复模块启用夹具失败: %v", enableErr)
+		}
+		addons.InvalidateModuleEnabledCache(ctx, "hgexample")
+		enabledInitialList, enabledTotal, enabledErr := service.SysAddons().List(ctx, &sysin.AddonsListInp{PageReq: form.PageReq{Page: 1, PerPage: 10}, Name: "hgexample", Enabled: 1})
+		enabledInitialRow := findAddonsModule(enabledInitialList, "hgexample")
+		addonsModuleCenterCheck(t, "AM12 默认运行状态为启用", enabledErr == nil && enabledTotal == 1 && enabledInitialRow != nil && enabledInitialRow.Enabled, fmt.Sprintf("total=%d err=%v", enabledTotal, enabledErr))
 
 		allList, allTotal, allErr := service.SysAddons().List(ctx, &sysin.AddonsListInp{PageReq: form.PageReq{Page: 1, PerPage: 1}})
 		addonsModuleCenterCheck(t, "AM13 先筛选再分页计数", allErr == nil && len(allList) == 1 && allTotal >= len(allList), fmt.Sprintf("total=%d len=%d err=%v", allTotal, len(allList), allErr))

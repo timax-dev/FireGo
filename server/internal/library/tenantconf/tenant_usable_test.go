@@ -80,10 +80,10 @@ func tuBrief(x *entity.SysTenant) string {
 func TestTenantUsableCache(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过租户可用性缓存基线")
+		t.Fatal("标准种子数据未就绪，跳过租户可用性缓存基线")
 	}
 	if !tuFixtureFree(ctx) {
-		t.Skip("夹具 980/981 或 p10use_ 已被占用，跳过以免污染现有数据")
+		t.Fatal("夹具 980/981 或 p10use_ 已被占用，跳过以免污染现有数据")
 	}
 
 	originTTL := g.Cfg().MustGet(ctx, "multiTenant.usableCacheTTL").Int()

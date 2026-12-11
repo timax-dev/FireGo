@@ -51,10 +51,10 @@ func logCleanup(ctx context.Context) {
 func TestTenantLog(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过日志归属基线")
+		t.Fatal("标准种子数据未就绪，跳过日志归属基线")
 	}
 	if tcCount(ctx, "hg_sys_log", "req_id", logReqPrefix+"a") != 0 {
-		t.Skip("日志夹具已被占用，跳过以免污染现有数据")
+		t.Fatal("日志夹具已被占用，跳过以免污染现有数据")
 	}
 	t.Cleanup(func() { logCleanup(tcCtx()) })
 

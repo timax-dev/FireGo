@@ -32,7 +32,7 @@ import (
 func TestCredentialSplit(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过凭据拆分基线")
+		t.Fatal("标准种子数据未就绪，跳过凭据拆分基线")
 	}
 	cache.InitForTest()
 	orig := g.Cfg().MustGet(ctx, "authMembership.model", "member").String()

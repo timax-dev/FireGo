@@ -52,7 +52,7 @@ func pmTenantCtx(t *testing.T) context.Context {
 	t.Helper()
 	ctx := context.WithValue(context.Background(), consts.ContextHTTPKey, &model.Context{Data: g.Map{}})
 	if err := service.AdminSite().BindUserContext(ctx, &model.Identity{Id: 8, App: consts.AppAdmin, LoginAt: gtime.Now()}); err != nil {
-		t.Skipf("种子未就绪(member 8): %v", err)
+		t.Fatalf("种子未就绪(member 8): %v", err)
 	}
 	return ctx
 }
@@ -75,7 +75,7 @@ func pmPickMenus(t *testing.T, ctx context.Context) []int64 {
 		ids = g.NewVar(v2).Int64s()
 	}
 	if len(ids) < 2 {
-		t.Skipf("种子菜单不足，跳过（got %v）", ids)
+		t.Fatalf("种子菜单不足，跳过（got %v）", ids)
 	}
 	return ids
 }

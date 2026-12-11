@@ -74,8 +74,8 @@
     <Renew ref="renewRef" @reloadTable="reloadTable" />
     <n-modal
       v-model:show="handoffVisible"
-      preset="card"
-      title="进入租户（新窗口）"
+      preset="dialog"
+      title="进入租户"
       class="tenant-handoff-modal"
       :mask-closable="false"
     >
@@ -95,7 +95,7 @@
         <n-space justify="end">
           <n-button @click="handoffVisible = false">取消</n-button>
           <n-button type="primary" :loading="handoffLoading" @click="confirmHandoff">
-            打开新窗口
+            进入租户
           </n-button>
         </n-space>
       </n-space>
@@ -149,7 +149,7 @@
         style: 'button',
         actions: [
           {
-            label: '进入租户（新窗口）',
+            label: '进入租户',
             onClick: handleHandoff.bind(null, record),
             auth: ['/tenant/handoff'],
             // 仅平台身份可签发；票据接口另强制平台超管、租户有效及一次性消费。
@@ -323,7 +323,20 @@
 
 <style lang="less" scoped>
   .tenant-handoff-modal {
-    width: 520px;
+    width: 400px;
     max-width: calc(100vw - 32px);
+
+    :deep(.n-dialog__icon) {
+      display: none;
+    }
+
+    :deep(.n-dialog__title) {
+      margin-bottom: 12px;
+    }
+
+    :deep(.n-alert__content) {
+      font-size: 13px;
+      line-height: 1.6;
+    }
   }
 </style>

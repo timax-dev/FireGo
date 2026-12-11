@@ -33,7 +33,7 @@ func amCleanup(ctx context.Context) {
 func TestAuthModeRollbackGuard(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过账号模型守卫基线")
+		t.Fatal("标准种子数据未就绪，跳过账号模型守卫基线")
 	}
 	amCleanup(ctx)
 	t.Cleanup(func() { amCleanup(ctx) })

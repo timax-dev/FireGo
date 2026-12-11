@@ -24,7 +24,7 @@ func requireVerifyDB(t *testing.T) {
 	t.Helper()
 	name := g.DB().GetConfig().Name
 	if !strings.Contains(name, "verify") && !strings.Contains(name, "test") {
-		t.Skipf("账号归属域端到端为写库集成测试，跳过非验证库 db=%q；"+
+		t.Fatalf("账号归属域端到端为写库集成测试，跳过非验证库 db=%q；"+
 			"请用 scripts/test-tenant.sh --fresh 执行", name)
 	}
 }

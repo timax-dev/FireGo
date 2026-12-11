@@ -12,6 +12,7 @@ import (
 	"github.com/gogf/gf/v2/text/gstr"
 	"hotgo/api/admin/monitor"
 	"hotgo/internal/consts"
+	"hotgo/internal/library/contexts"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/form"
 	"hotgo/internal/service"
@@ -30,8 +31,18 @@ type cMonitor struct {
 	wsManager *websocket.ClientManager
 }
 
+func requireMonitorOfflineSuper(ctx context.Context) error {
+	if !service.AdminMember().VerifySuperId(ctx, contexts.GetUserId(ctx)) {
+		return gerror.New("强制下线仅限平台超管操作")
+	}
+	return nil
+}
+
 // UserOffline 下线用户
 func (c *cMonitor) UserOffline(ctx context.Context, req *monitor.UserOfflineReq) (res *monitor.UserOfflineRes, err error) {
+	if err = requireMonitorOfflineSuper(ctx); err != nil {
+		return
+	}
 	client := c.wsManager.GetClient(req.Id)
 	if client == nil {
 		err = gerror.New("客户端已离线")
@@ -230,6 +241,9 @@ func (c *cMonitor) NetOption(ctx context.Context, req *monitor.NetOptionReq) (re
 
 // NetOffline 下线服务
 func (c *cMonitor) NetOffline(ctx context.Context, req *monitor.NetOfflineReq) (res *monitor.NetOfflineRes, err error) {
+	if err = requireMonitorOfflineSuper(ctx); err != nil {
+		return
+	}
 	conn := service.TCPServer().Instance().GetClientById(req.Id)
 	if conn == nil {
 		err = gerror.New("客户端不在线")

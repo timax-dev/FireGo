@@ -58,7 +58,7 @@ func TestMenuShapeInvariants(t *testing.T) {
 		t.Fatalf("读取菜单失败: %+v", err)
 	}
 	if len(menus) == 0 {
-		t.Skip("菜单表为空，跳过结构不变量检查")
+		t.Fatal("菜单表为空，跳过结构不变量检查")
 	}
 
 	var pass, fail int

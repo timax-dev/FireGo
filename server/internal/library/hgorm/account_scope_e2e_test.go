@@ -138,7 +138,7 @@ func TestAccountScopeTenantGuard(t *testing.T) {
 	ctx := acctScopeCtx(1001, 8, consts.RoleDataSelf)
 
 	if hgorm.IsAccountOwnedTable(unregistered) {
-		t.Skip("测试前提不成立：该表已被登记")
+		t.Fatal("测试前提不成立：该表已被登记")
 	}
 
 	// 通过统一入口访问未登记表应被拒绝（fail-closed）

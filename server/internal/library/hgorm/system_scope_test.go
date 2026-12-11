@@ -47,10 +47,10 @@ func ssCapture(m *gdb.Model) (*gdb.Model, *string) {
 func TestSystemScope(t *testing.T) {
 	root := isoCtx()
 	if !isoSeedReady(root) {
-		t.Skip("标准种子数据未就绪，跳过系统作用域基线")
+		t.Fatal("标准种子数据未就绪，跳过系统作用域基线")
 	}
 	if !isoFixtureFree(root) {
-		t.Skip("夹具ID 已被占用，跳过系统作用域基线")
+		t.Fatal("夹具ID 已被占用，跳过系统作用域基线")
 	}
 
 	c := &isoChecker{t: t}

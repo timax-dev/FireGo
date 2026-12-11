@@ -108,6 +108,7 @@
   import { statusOptions } from '@/enums/optionsiEnum';
   import { defRangeShortcuts } from '@/utils/dateUtil';
   import { cloneDeep } from 'lodash-es';
+  import { submitPostForm } from './submit';
 
   const params = ref<any>({
     pageSize: 10,
@@ -235,23 +236,19 @@
     actionRef.value.reload();
   }
 
-  function confirmForm(e) {
+  async function confirmForm(e) {
     e.preventDefault();
-    formBtnLoading.value = true;
-    formRef.value.validate((errors) => {
-      if (!errors) {
-        Edit(formParams.value).then((_res) => {
-          message.success('操作成功');
-          setTimeout(() => {
-            showModal.value = false;
-            reloadTable();
-            formParams.value = ref(resetFormParams);
-          });
-        });
-      } else {
-        message.error('请填写完整信息');
-      }
-      formBtnLoading.value = false;
+    await submitPostForm({
+      loading: formBtnLoading,
+      validate: () => formRef.value.validate(),
+      save: () => Edit(formParams.value),
+      onInvalid: () => message.error('请填写完整信息'),
+      onSuccess: () => {
+        message.success('操作成功');
+        showModal.value = false;
+        reloadTable();
+        formParams.value = cloneDeep(resetFormParams);
+      },
     });
   }
 

@@ -89,6 +89,7 @@ type LoginMemberInfoModel struct {
 	Id          int64       `json:"id"                 dc:"用户ID"`
 	DeptName    string      `json:"deptName"           dc:"所属部门"`
 	RoleName    string      `json:"roleName"           dc:"所属角色"`
+	IsSuper     bool        `json:"isSuper"            dc:"是否平台超管（由服务端实时校验）"`
 	Permissions []string    `json:"permissions"        dc:"角色信息"`
 	DeptType    string      `json:"deptType"           dc:"部门类型"`
 	TenantId    int64       `json:"tenantId"           dc:"租户ID，0为平台"`

@@ -21,6 +21,7 @@ func Platform(ctx context.Context, group *ghttp.RouterGroup) {
 		group.Bind(common.Site)
 		group.Middleware(service.Middleware().PlatformAuth)
 		group.Bind(
+			common.SiteAuth, // 当前账号的租户成员关系与切换（平台自身基础服务）
 			common.Console,
 			common.Ems,
 			common.Sms,

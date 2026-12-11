@@ -204,10 +204,10 @@ func TestTenantIsolation(t *testing.T) {
 	ctx := isoCtx()
 
 	if !isoSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪（需平台admin/租户A负责人8/用户13及角色200/209/210），跳过跨租户基线")
+		t.Fatal("标准种子数据未就绪（需平台admin/租户A负责人8/用户13及角色200/209/210），跳过跨租户基线")
 	}
 	if !isoFixtureFree(ctx) {
-		t.Skip("夹具ID 900/901/902 已被占用，跳过跨租户基线以免污染现有数据")
+		t.Fatal("夹具ID 900/901/902 已被占用，跳过跨租户基线以免污染现有数据")
 	}
 
 	// 存量基线（不硬编码具体条数，适配不同环境的数据量）
@@ -533,7 +533,7 @@ func TestTenantIsolation(t *testing.T) {
 func TestTenantIsolationLogicLayer(t *testing.T) {
 	ctx := isoCtx()
 	if !isoSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过 logic 层隔离验证")
+		t.Fatal("标准种子数据未就绪，跳过 logic 层隔离验证")
 	}
 
 	aBase := isoCount(ctx, isoOrderTable, "tenant_id", 8)

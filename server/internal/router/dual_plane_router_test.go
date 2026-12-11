@@ -81,6 +81,10 @@ func TestDualPlaneRouterBoundaries(t *testing.T) {
 	requireRoute(t, routes, http.MethodGet, "/platform/curdDemo/list", false)
 	requireRoute(t, routes, http.MethodGet, "/platform/package/list", true)
 	requireRoute(t, routes, http.MethodGet, "/platform/member/list", true)
+	requireRoute(t, routes, http.MethodGet, "/platform/site/myTenants", true)
+	requireRoute(t, routes, http.MethodPost, "/platform/site/switchTenant", true)
+	requireRoute(t, routes, http.MethodGet, "/tenant/site/myTenants", true)
+	requireRoute(t, routes, http.MethodPost, "/tenant/site/switchTenant", true)
 }
 
 func TestDualPlaneLegacyCompatibility(t *testing.T) {

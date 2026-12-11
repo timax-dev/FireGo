@@ -150,8 +150,18 @@ export function createRouterGuards(router: Router) {
     const redirectPath = (from.query.redirect || to.path) as string;
     const redirect = decodeURIComponent(redirectPath);
     const nextData = to.path === redirect ? { ...to, replace: true } : { path: redirect };
-    const userInfo = await userStore.GetInfo();
-    await userStore.LoadLoginConfig();
+    let userInfo;
+    try {
+      userInfo = await userStore.GetInfo();
+      await userStore.LoadLoginConfig();
+    } catch (_) {
+      // 错面登录/会话失效已由 HTTP 层给出明确提示；清理该平面的错误身份，
+      // 不把预期鉴权失败继续抛成未处理的导航 Promise rejection。
+      userStore.clearLocalSession();
+      Loading && Loading.finish();
+      next({ path: LOGIN_PATH, replace: true });
+      return;
+    }
 
     // 是否允许获取微信openid
     if (userStore.allowWxOpenId()) {

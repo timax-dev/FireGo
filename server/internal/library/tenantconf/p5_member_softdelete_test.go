@@ -17,8 +17,8 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gtime"
 
-	"hotgo/internal/consts"
 	"github.com/gogf/gf/v2/os/gcfg"
+	"hotgo/internal/consts"
 
 	"hotgo/internal/library/cache"
 	"hotgo/internal/library/token"
@@ -30,7 +30,7 @@ import (
 func TestMemberAccountSoftDelete(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子未就绪，跳过")
+		t.Fatal("标准种子未就绪，跳过")
 	}
 	cache.InitForTest()
 	orig := g.Cfg().MustGet(ctx, "authMembership.model", "account").String()

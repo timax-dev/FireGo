@@ -117,10 +117,10 @@ func tdRootIds(nodes []tree.Node) (ids []int64) {
 func TestTenantDept(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪（需 admin=1 / 租户A负责人=8 / 部门100 / 角色200 / 平台 basicName），跳过部门隔离基线")
+		t.Fatal("标准种子数据未就绪（需 admin=1 / 租户A负责人=8 / 部门100 / 角色200 / 平台 basicName），跳过部门隔离基线")
 	}
 	if !tdFixtureFree(ctx) {
-		t.Skip("夹具 930 或 p3dept_ 已被占用，跳过以免污染现有数据")
+		t.Fatal("夹具 930 或 p3dept_ 已被占用，跳过以免污染现有数据")
 	}
 	t.Cleanup(func() { tdCleanup(context.Background()) })
 	if err := tdSetupB(ctx); err != nil {

@@ -75,10 +75,10 @@ func tiRow(ctx context.Context, id int64) gdb.Record {
 func TestTenantInfo(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过租户信息基线")
+		t.Fatal("标准种子数据未就绪，跳过租户信息基线")
 	}
 	if !tiFixtureFree(ctx) {
-		t.Skip("夹具 940 已被占用，跳过以免污染现有数据")
+		t.Fatal("夹具 940 已被占用，跳过以免污染现有数据")
 	}
 	if err := tiSetup(ctx); err != nil {
 		t.Fatalf("搭建租户信息夹具失败: %+v", err)

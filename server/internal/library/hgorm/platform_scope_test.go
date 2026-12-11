@@ -24,7 +24,7 @@ import (
 func TestPlatformDefaultScope(t *testing.T) {
 	root := isoCtx()
 	if !isoSeedReady(root) {
-		t.Skip("标准种子数据未就绪，跳过平台默认范围基线")
+		t.Fatal("标准种子数据未就绪，跳过平台默认范围基线")
 	}
 
 	c := &isoChecker{t: t}
@@ -63,7 +63,7 @@ func TestPlatformDefaultScope(t *testing.T) {
 	// ---------------- 代管态优先收敛 ----------------
 	imp := isoMustBind(t, "admin(1)", 1)
 	if !contexts.SetViewTenant(imp, 8) {
-		t.Skip("无法设置代管目标，跳过代管态断言")
+		t.Fatal("无法设置代管目标，跳过代管态断言")
 	}
 	c.check("PD05a 代管态已生效", contexts.IsImpersonating(imp), "")
 	m, sql = ssCapture(handler.Model(g.DB().Model(ssOrderTable).Ctx(imp).Safe(), handler.PlatformOpsOption()))

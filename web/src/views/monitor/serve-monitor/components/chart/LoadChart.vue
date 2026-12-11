@@ -5,7 +5,8 @@
 <script lang="ts">
   import useEcharts from '@/hooks/useEcharts';
   import { defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-  import { dispose, graphic } from 'echarts';
+  import { graphic } from 'echarts';
+  import { disposeChartElement } from './lifecycle';
 
   type DataItem = {
     time: string;
@@ -79,8 +80,8 @@
 
       const orderChartWrapper = ref();
 
-      function getWrapper(): HTMLElement {
-        return orderChartWrapper.value as HTMLElement;
+      function getWrapper(): HTMLElement | null {
+        return (orderChartWrapper.value as HTMLElement | undefined) ?? null;
       }
 
       const init = () => {
@@ -91,18 +92,20 @@
 
         handleResize();
 
-        useEcharts(getWrapper()).setOption(option.value);
+        const wrapper = getWrapper();
+        if (wrapper) useEcharts(wrapper).setOption(option.value);
       };
 
       // 调整图表大小
       const handleResize = () => {
-        useEcharts(getWrapper()).resize();
+        const wrapper = getWrapper();
+        if (wrapper) useEcharts(wrapper).resize();
       };
 
       onMounted(init);
 
       onBeforeUnmount(() => {
-        dispose(getWrapper());
+        disposeChartElement(getWrapper());
       });
 
       watch(props, (newVal) => {
@@ -119,7 +122,8 @@
           data.value.splice(0, removeCount);
         }
 
-        useEcharts(getWrapper()).setOption(option.value);
+        const wrapper = getWrapper();
+        if (wrapper) useEcharts(wrapper).setOption(option.value);
       });
 
       return {

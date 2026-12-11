@@ -20,22 +20,22 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/gogf/gf/v2/crypto/gmd5"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gcfg"
 	"github.com/gogf/gf/v2/os/gtime"
-	"github.com/gogf/gf/v2/crypto/gmd5"
 
+	"github.com/gogf/gf/v2/encoding/gbase64"
 	"hotgo/internal/consts"
 	"hotgo/internal/library/cache"
-	"hotgo/internal/library/token"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/hgorm/handler"
+	"hotgo/internal/library/token"
 	"hotgo/internal/model"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/adminin"
-	"hotgo/utility/encrypt"
-	"github.com/gogf/gf/v2/encoding/gbase64"
 	"hotgo/internal/service"
+	"hotgo/utility/encrypt"
 )
 
 const (
@@ -120,7 +120,7 @@ func axBindFromLogin(t *testing.T, res *adminin.LoginModel) context.Context {
 func TestAccountAuth(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过账号认证基线")
+		t.Fatal("标准种子数据未就绪，跳过账号认证基线")
 	}
 	cache.InitForTest()
 	// 测试环境未走 global.Init，需手动注入 Token 配置（缓存/签名依赖它）。

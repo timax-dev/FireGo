@@ -44,7 +44,7 @@ func TestCasbinClusterSync(t *testing.T) {
 		t.Fatalf("查询夹具菜单失败: %+v", err)
 	}
 	if menu.IsEmpty() || menu["permissions"].String() != cbPath {
-		t.Skipf("菜单 %d 不存在/未启用/权限串不符，跳过", cbMenuId)
+		t.Fatalf("菜单 %d 不存在/未启用/权限串不符，跳过", cbMenuId)
 	}
 
 	deleteFixture := func() {

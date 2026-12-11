@@ -7,6 +7,7 @@ package admin
 
 import (
 	"context"
+	"fmt"
 	"hotgo/api/admin/role"
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
@@ -19,6 +20,7 @@ import (
 	"hotgo/internal/service"
 	"hotgo/utility/convert"
 	"hotgo/utility/validate"
+	"strings"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
@@ -230,6 +232,32 @@ var productHiddenMenuNames = []string{
 	"generateDemo",
 }
 
+// filterPlaneMenus 以菜单登记的归属域和 tree 关系剔除另一侧页面。
+// 平台超管绕过角色菜单过滤，因此这一步不能只靠 role_menu 授权。
+func filterPlaneMenus(allMenus []*adminin.MenuRouteSummary, platform bool) []*adminin.MenuRouteSummary {
+	blocked := make(map[int64]struct{})
+	for _, menu := range allMenus {
+		platformOnly := consts.IsPlatformOnlyMenuName(menu.Name) || consts.IsPlatformOnlyPermission(menu.Permissions)
+		if (platform && menu.Name == "generateDemo") || (!platform && platformOnly) {
+			blocked[menu.Id] = struct{}{}
+		}
+	}
+	menus := make([]*adminin.MenuRouteSummary, 0, len(allMenus))
+	for _, menu := range allMenus {
+		skip := false
+		for id := range blocked {
+			if menu.Id == id || strings.Contains(menu.Tree, fmt.Sprintf("tr_%d ", id)) {
+				skip = true
+				break
+			}
+		}
+		if !skip {
+			menus = append(menus, menu)
+		}
+	}
+	return menus
+}
+
 func filterProductMenus(allMenus []*adminin.MenuRouteSummary, isProduct bool) []*adminin.MenuRouteSummary {
 	if !isProduct {
 		return allMenus
@@ -275,6 +303,7 @@ func (s *sAdminMenu) GetMenuList(ctx context.Context, memberId int64) (res *role
 		return
 	}
 
+	allMenus = filterPlaneMenus(allMenus, contexts.IsPlatform(ctx))
 	// 生产环境按菜单标识精准隐藏开发/示例子项，保留同级的运维能力。
 	allMenus = filterProductMenus(allMenus, gmode.IsProduct())
 

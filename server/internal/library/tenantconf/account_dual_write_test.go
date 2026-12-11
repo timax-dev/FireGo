@@ -24,6 +24,7 @@ import (
 	"hotgo/internal/consts"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/adminin"
+	"hotgo/internal/model/input/sysin"
 	"hotgo/internal/service"
 )
 
@@ -46,7 +47,7 @@ func dwAccountOf(ctx context.Context, memberId int64) (id, authVersion int64, us
 func TestAccountDualWrite(t *testing.T) {
 	ctx := tcCtx()
 	if !tcSeedReady(ctx) {
-		t.Skip("标准种子数据未就绪，跳过双写基线")
+		t.Fatal("标准种子数据未就绪，无法执行账号双写基线")
 	}
 	dwCleanup(ctx)
 	t.Cleanup(func() { dwCleanup(ctx) })
@@ -122,6 +123,18 @@ func TestAccountDualWrite(t *testing.T) {
 	c.check("DW13 停用成员 session_version 递增", svAfter.Int64() == svBefore.Int64()+1,
 		fmt.Sprintf("sv=%d want=%d", svAfter.Int64(), svBefore.Int64()+1))
 
+	// ---------------- 个人中心 UpdatePwd：账号权威凭据必须同步 ----------------
+	if updateErr := service.AdminMember().UpdatePwd(platform, &adminin.MemberUpdatePwdInp{
+		Id: memberId, OldPassword: "654321", NewPassword: "qa1updatepwd",
+	}); updateErr != nil {
+		t.Fatalf("个人中心修改密码失败: %+v", updateErr)
+	}
+	memberHashAfterUpdate, _ := g.DB().Model("hg_admin_member").Ctx(ctx).Fields("password_hash").Where("id", memberId).Value()
+	accountHashAfterUpdate, _ := g.DB().Model("hg_admin_account").Ctx(ctx).Unscoped().Fields("password_hash").Where("id", accId).Value()
+	c.check("DW15 个人中心改密同步全局账号", memberHashAfterUpdate.String() == accountHashAfterUpdate.String(), "account 登录不得继续使用旧密码")
+	_, av4, _, _, _, _ := dwAccountOf(ctx, memberId)
+	c.check("DW16 个人中心改密递增 auth_version", av4 == av3+1, fmt.Sprintf("av=%d want=%d", av4, av3+1))
+
 	// ---------------- 冗余列整体一致 ----------------
 	drift, _ := g.DB().Model("hg_admin_account a").Ctx(ctx).Unscoped().
 		LeftJoin("hg_admin_member m", "m.id=a.id").
@@ -129,6 +142,16 @@ func TestAccountDualWrite(t *testing.T) {
 		Where("a.real_name <> m.real_name OR a.status <> m.status OR a.password_hash <> m.password_hash").
 		Count()
 	c.check("DW14 账号与成员冗余列无漂移", drift == 0, fmt.Sprintf("drift=%d", drift))
+
+	// 平台普通管理员不是超管，不能借平台身份执行超管级编排。
+	ordinary := tcMustBind(t, "test(3)", 3)
+	_, openErr := service.SysTenant().Open(ordinary, &sysin.TenantOpenInp{
+		Name: "DW 禁止开通", Code: dwPrefix + "forbidden",
+		Username: dwPrefix + "forbidden", Password: "Test@123456",
+	})
+	c.check("DW17 普通平台管理员不得开通租户", openErr != nil, fmt.Sprint(openErr))
+	forbiddenCount, _ := g.DB().Model("hg_sys_tenant").Ctx(ctx).Where("code", dwPrefix+"forbidden").Count()
+	c.check("DW18 普通平台管理员开通未产生租户", forbiddenCount == 0, fmt.Sprintf("count=%d", forbiddenCount))
 
 	t.Logf("账号双写：PASS=%d FAIL=%d", c.pass, c.fail)
 	_ = gtime.Now()

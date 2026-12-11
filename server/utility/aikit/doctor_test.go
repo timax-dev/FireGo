@@ -446,7 +446,7 @@ func Tenant(ctx context.Context, group *ghttp.RouterGroup) {
 }
 
 func Platform(ctx context.Context, group *ghttp.RouterGroup) {
-	group.Bind(common.Site, sys.Tenant, sys.Package, genrouter.PlatformLoginRequiredRouter)
+	group.Bind(common.Site, common.SiteAuth, sys.Tenant, sys.Package, genrouter.PlatformLoginRequiredRouter)
 }
 `)
 	platformAddon := filepath.Join(repo, "server", "addons", "ops", "router", "admin.go")
