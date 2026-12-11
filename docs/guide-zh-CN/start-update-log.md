@@ -11,6 +11,31 @@
 
 > 如果升级(覆盖)代码后打开会出现 sql 报错, 请检查更新的数据库格式或自行调整
 
+### v3.3.0（双面分离、代码生成双面适配与租户子功能收口）
+
+updated 2026.12.11
+
+**单仓双面分离（UPG-DP1）**
+- 架构：单二进制内部拆分平台控制面（`/platform/*`）与租户业务面（`/tenant/*`），经 `PlatformAuth` / `TenantAuth` 入口中间件强制身份隔离，杜绝在平台端开发或验证租户业务（旧 `/admin/*` 仅保留 `legacyCompat` 过渡）
+- 新增：平台超管在租户列表通过 30 秒一次性 Handoff 票据新窗口进入指定租户，支持「超管维护（`super`）/ 只读排查（`readonly`）」双模式，独立标签页 `sessionStorage` 隔离且不踢客户单端会话
+- 新增：双面多标签页存储隔离（`planeStorage`）、只读排查态顶部横幅与全量写守卫、架构体检规则 `ARCH-08`（双面边界隔离，共 8 项规则）
+
+**全按钮 E2E 点击验收与安全收口（UPG-QA1）**
+- 修复：`AdminMember.UpdatePwd` 改密事务同步 `hg_admin_account`，彻底消除账号与成员凭据漂移
+- 安全：新增 `filterPlaneMenus` 按面过滤菜单、扩展 `PlatformOnlyModules`、收紧在线用户踢人/下线与模块状态切换超管强校验；新增 `p23`～`p26` 双端迁移与种子同步
+- 修复：清理未登录 WebSocket 死循环重连、错面登录未捕获异常、`DoubleColumnMenu` 嵌套图标、`LoadChart` 卸载空 DOM 崩溃、`cron` 日志 `hljs` 缺失、`CashSetting` 空对象崩溃、`hashNavigation` 无 query 路径拼接与岗位表单校验/只读提交异常
+
+**代码生成器双面适配（UPG-DP2）**
+- 修复：移除 `genrouter.RegisterPlatform` 误挂的 `Develop` IP 白名单中间件（保障生产「套餐管理」及后续平台模块正常访问）；`RegisterTenant` 自动去重排除平台控制器
+- 升级：`router.go.template` 按 `DataScope` 自动分流主模块 `platform` 至 `PlatformLoginRequiredRouter`；`curd_data_scope.go` 新增插件 `Scope` 与表 `DataScope` 同面校验（fail-closed）
+- 升级：`gen addon` CLI（及参考模板）全面输出 `genrouter.RegisterPlane` + `addons.PlaneRouterPrefix` + `legacyCompat` 双面路由，`ARCH-08` 新增插件双面注册检查
+
+**租户面共享子功能与配置安全收口（UPG-DP3）**
+- 安全：新增 `GetConfigForBackstage` 承接后台 `/config/get`，彻底拦截租户读取平台密钥分组（`smtp`/`sms`/`upload`/`pay`/`wechat`/`geo`/`login`/`cash`），读取 `basic` 仅返回 5 个白名单展示键，同时保持内部 `GetSmtp`/`GetLogin`/`GetBasic`/`GetGeo`/`GetCash` 不受影响；`Ems.SendTest`/`Sms.SendTest` 强制平台身份
+- 安全：`Provinces.Edit`/`Delete`/`Status` 强制 `RequirePlatformIdentity`，新增 `p27` 双端迁移与种子同步收回租户管理权限，同时保留 `/provinces/tree|select|cityLabel` 只读选择器供租户业务表单使用
+- 优化：前端租户面 `/system/config` 仅显示「基本设置」、隐藏平台运维字段并清理 3 个废弃死字段，支持 `ameng` 与 Handoff `super` 正常保存且不污染平台默认；`/org/dept` 过滤 `company` 部门类型；`/system/dict` 明确标识平台默认只读并禁用直接改删
+- 回归：独立验证库全量回归达 **983 断言（0 失败 / 0 跳过）**，`check-arch.sh` 8/8 PASS
+
 ### v3.2.0（AI 时代黄金样板底座封板）
 
 updated 2026.12.10

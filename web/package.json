@@ -1,7 +1,7 @@
 {
   "name": "firego",
   "type": "module",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "FireGo 管理系统（火狗）— 基于 HotGo v2 二次开发的企业级全栈后台框架",
   "author": {
     "name": "timax",
