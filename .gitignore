@@ -11,3 +11,6 @@ push.sh
 /web/*.log
 /server/hack/dev-watch-trigger.go
 
+# Goal 执行留证日志与截图（本地保留审计，不上传远程仓库）
+docs/**/evidence/
+
