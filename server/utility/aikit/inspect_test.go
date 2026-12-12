@@ -3,14 +3,18 @@ package aikit
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"hotgo/internal/library/tenantconf"
 )
 
 // writeMigration 在临时 server 根下创建迁移脚本。
@@ -121,6 +125,126 @@ func TestInspectReportFields(t *testing.T) {
 	if len(ruleIDs) != 8 {
 		t.Fatalf("8 条硬约束必须分别对应 8 条 doctor 规则，实际 %v", ruleIDs)
 	}
+	if report.Architecture == nil {
+		t.Fatal("architecture 不能为空")
+	}
+}
+
+// TestInspectArchitecture 验证架构拓扑输出与运行期真实注册同源：
+// C 架构三张核心表、双面路由（/platform 与 /tenant）、旧 /admin 兼容说明、
+// 默认业务域、租户层级与 Handoff 模式，供新 AI 一条命令建立准确心智模型。
+func TestInspectArchitecture(t *testing.T) {
+	root := t.TempDir()
+	writeMigration(t, root, "p1_seed_pgsql.sql")
+
+	report, err := Inspect(context.Background(), root)
+	if err != nil {
+		t.Fatalf("Inspect 失败: %v", err)
+	}
+	arch := report.Architecture
+	if arch == nil {
+		t.Fatal("architecture 不能为空")
+	}
+	if arch.DefaultBusinessScope != "tenant" {
+		t.Fatalf("defaultBusinessScope 期望 tenant，实际 %q", arch.DefaultBusinessScope)
+	}
+	if arch.AccountModel != "account" {
+		t.Fatalf("accountModel 期望 account（authMembership.model=account），实际 %q", arch.AccountModel)
+	}
+	if want := []string{"tenant", "merchant", "user"}; !reflect.DeepEqual(arch.TenantHierarchy, want) {
+		t.Fatalf("tenantHierarchy 期望 %v，实际 %v", want, arch.TenantHierarchy)
+	}
+	if want := []string{"super", "readonly"}; !reflect.DeepEqual(arch.HandoffModes, want) {
+		t.Fatalf("handoffModes 期望 %v，实际 %v", want, arch.HandoffModes)
+	}
+
+	// C 架构三张核心表必须给出说明
+	for _, table := range []string{"hg_admin_account", "hg_admin_member", "hg_sys_tenant"} {
+		if arch.CoreTables[table] == "" {
+			t.Fatalf("coreTables 缺少 %q 的说明，实际 %v", table, arch.CoreTables)
+		}
+	}
+
+	// 双面拓扑：前缀 →（入口参数 / 鉴权中间件 / 路由注册表）
+	want := map[string][3]string{
+		"/platform": {"?plane=platform", "PlatformAuth", "PlatformLoginRequiredRouter"},
+		"/tenant":   {"?plane=tenant", "TenantAuth", "LoginRequiredRouter"},
+	}
+	seen := map[string]PlaneSpec{}
+	for _, p := range arch.Planes {
+		seen[p.Prefix] = p
+		exp, ok := want[p.Prefix]
+		if !ok {
+			continue
+		}
+		if p.Entry != exp[0] || p.Auth != exp[1] || p.Router != exp[2] {
+			t.Errorf("%s 面拓扑期望 %v，实际 entry=%q auth=%q router=%q",
+				p.Prefix, exp, p.Entry, p.Auth, p.Router)
+		}
+		if p.Purpose == "" {
+			t.Errorf("%s 面缺少用途说明", p.Prefix)
+		}
+	}
+	for prefix := range want {
+		if _, ok := seen[prefix]; !ok {
+			t.Errorf("planes 缺少 %s 面，实际 %v", prefix, arch.Planes)
+		}
+	}
+
+	// 旧 /admin 仅 legacyCompat 兼容过渡，必须显式说明不得作为新业务入口
+	legacy, ok := seen["/admin"]
+	if !ok {
+		t.Fatalf("planes 缺少旧 /admin 的 legacyCompat 说明，实际 %v", arch.Planes)
+	}
+	if !strings.Contains(legacy.Note, "legacyCompat") || !strings.Contains(legacy.Note, "router.admin.legacyCompat") {
+		t.Fatalf("旧 /admin 说明必须指明 router.admin.legacyCompat，实际 %q", legacy.Note)
+	}
+
+	// 平台→租户 Handoff：票据模式与一次性 TTL 说明挂在租户面
+	if tenant := seen["/tenant"]; !strings.Contains(tenant.Note, "Handoff") {
+		t.Fatalf("租户面缺少 Handoff 说明，实际 %q", tenant.Note)
+	}
+}
+
+// TestInspectTenantOverridableKeysSameSource 验证租户可覆盖配置键与 tenantconf 白名单同源且升序：
+// 不允许硬编码漂移，也不允许输出随 map 迭代顺序变化。
+func TestInspectTenantOverridableKeysSameSource(t *testing.T) {
+	root := t.TempDir()
+	writeMigration(t, root, "p1_seed_pgsql.sql")
+
+	report, err := Inspect(context.Background(), root)
+	if err != nil {
+		t.Fatalf("Inspect 失败: %v", err)
+	}
+	want := tenantconf.OverridableKeys()
+	if len(want) == 0 {
+		t.Fatal("tenantconf.OverridableKeys 不能为空")
+	}
+	sort.Strings(want)
+
+	got := report.Architecture.TenantOverridableKeys
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("tenantOverridableKeys 与 tenantconf.OverridableKeys() 不一致：\n期望 %v\n实际 %v", want, got)
+	}
+	assertStringsAscending(t, "tenantOverridableKeys", got)
+}
+
+// TestCLICommandsGenCrudExample 验证 gen crud 示例为租户业务示例（UPG-A2）：
+// 旧示例指向含归属列的表却声明 platform 域，照抄执行会被归属校验直接拒绝。
+func TestCLICommandsGenCrudExample(t *testing.T) {
+	for _, c := range CLICommands() {
+		if c.Name != "gen crud" {
+			continue
+		}
+		if !strings.Contains(c.Example, "--scope tenant") {
+			t.Fatalf("gen crud 示例应为 --scope tenant，实际 %q", c.Example)
+		}
+		if strings.Contains(c.Example, "--scope platform") {
+			t.Fatalf("gen crud 示例不应再引导平台域，实际 %q", c.Example)
+		}
+		return
+	}
+	t.Fatal("cliCommands 缺少 gen crud")
 }
 
 func assertStringsAscending(t *testing.T, name string, values []string) {
@@ -200,10 +324,29 @@ func TestInspectCLIJSON(t *testing.T) {
 	if err = json.Unmarshal(out, &payload); err != nil {
 		t.Fatalf("stdout 不是合法 JSON: %v\n原始输出(前500字节):\n%s", err, truncate(string(out), 500))
 	}
-	for _, key := range []string{"appVersion", "goVersion", "modules", "platformOnlyModules", "sharedTables", "dicts", "migrations", "cliCommands", "hardRules"} {
+	for _, key := range []string{"appVersion", "goVersion", "modules", "platformOnlyModules", "sharedTables", "dicts", "migrations", "cliCommands", "hardRules", "architecture"} {
 		if _, ok := payload[key]; !ok {
 			t.Fatalf("JSON 缺少字段 %q，实际字段: %v", key, mapKeys(payload))
 		}
+	}
+
+	// architecture 与 tenantconf 白名单同源（CLI 端到端，防硬编码漂移）
+	architecture, ok := payload["architecture"].(map[string]any)
+	if !ok {
+		t.Fatalf("architecture 类型异常: %T", payload["architecture"])
+	}
+	if scope, _ := architecture["defaultBusinessScope"].(string); scope != "tenant" {
+		t.Fatalf("architecture.defaultBusinessScope 期望 tenant，实际 %v", architecture["defaultBusinessScope"])
+	}
+	wantKeys := tenantconf.OverridableKeys()
+	sort.Strings(wantKeys)
+	var gotKeys []string
+	rawKeys, _ := architecture["tenantOverridableKeys"].([]any)
+	for _, v := range rawKeys {
+		gotKeys = append(gotKeys, fmt.Sprint(v))
+	}
+	if !reflect.DeepEqual(gotKeys, wantKeys) {
+		t.Fatalf("architecture.tenantOverridableKeys 与 tenantconf 白名单不一致：\n期望 %v\n实际 %v", wantKeys, gotKeys)
 	}
 
 	migrations, ok := payload["migrations"].(map[string]any)

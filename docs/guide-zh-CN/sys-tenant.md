@@ -1,3 +1,8 @@
+> ⚠️ **过期文档提示（FireGo）**：本文是**上游 HotGo v2 历史文档**，仅用于追溯，**不代表 FireGo 现状**。
+> 文中「部分基础功能并不完全支持多租户」等描述已过期：FireGo **已完成多租户 C 架构改造**（全局账号 `hg_admin_account` + 租户成员关系 `hg_admin_member`、`tenant_id` 行级隔离，默认 `authMembership.model=account`）
+> 与**单二进制双面分离**（平台控制面 `/platform/*`、租户业务面 `/tenant/*`）。
+> AI 与开发者一律以仓库根目录 [AGENTS.md](../../AGENTS.md) 与 [docs/multi-tenant/README.md](../multi-tenant/README.md) 为准，请勿按本文建表或开发。
+
 ## SaaS多租户
 
 目录

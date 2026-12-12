@@ -6,6 +6,38 @@
 
 ---
 
+## 核心心智模型（新 AI 必读）
+
+FireGo 是**多租户 C 架构 + 单二进制双面分离**框架，**不是**单用户 RBAC：未特别说明时，新业务默认
+**租户域 + `tenant_id` 行级隔离 + 走 `/tenant`**。实时同源数据（账号模型/双面拓扑/核心表/租户可覆盖
+配置键/默认业务域）看 `cd server && go run main.go inspect --json` 的 `architecture` 段。
+
+**① 全局账号 C 架构**（默认 `authMembership.model=account`）：`hg_admin_account`（全局自然人账号，
+登录名全局唯一、手机号非空时唯一）↔ `hg_admin_member`（某租户内的成员关系，含
+`account_id`/`tenant_id`/`dept_id`/`role_id`；一个账号可属多个租户，登录后选租户）↔ `hg_sys_tenant`
+（租户实体）。平台身份 = `tenant_id=0 && dept.type='company'`；租户内层级 `tenant → merchant → user`。
+
+**② 单二进制双面分离**（同进程同端口，按身份强制隔离，`ARCH-08`）：
+
+```
+控制面    ?plane=platform → /platform/* → PlatformAuth → PlatformLoginRequiredRouter（仅租户/套餐/模块/菜单/运维/开发工具）
+业务面    ?plane=tenant   → /tenant/*   → TenantAuth    → LoginRequiredRouter（全部租户业务研发与 AI 调试默认入口）
+平台→租户 租户列表签发 30s 一次性 Handoff 票据（super/readonly 双模式，独立标签页 sessionStorage 隔离）
+旧入口    /admin/* 仅 router.admin.legacyCompat=true 兼容过渡，禁止作为新业务开发/验证入口
+```
+
+**③ 三域归属决策表**（业务需求默认 `tenant` 域）：
+
+| 域 | 适用场景 | 表字段 | 路由注册表（面） | 守卫要求 |
+|----|----------|--------|------------------|----------|
+| `platform` | 平台统一维护的共享数据（菜单/套餐/定时任务等） | 无归属列，须登记 `hgorm.SharedTables` | `PlatformLoginRequiredRouter`（`/platform`） | `hgorm.RequirePlatformIdentity` + 登记 `consts.PlatformOnlyModules`，禁止授予租户 |
+| `tenant`（**默认**） | 租户内业务数据 | `tenant_id`（可叠加 `merchant_id`/`user_id`/`created_by`） | `LoginRequiredRouter`（`/tenant`） | `handler.Model` + `hook.SaveTenant`；读取 `FilterTenant` + `FilterAuth` |
+| `account` | 跨租户归属自然人的个人数据 | `account_id`（不含 `tenant_id`），须 `hgorm.RegisterAccountOwnedTable` | `LoginRequiredRouter`（`/tenant`） | `handler.FilterAccount` 且强制 `FilterAuth: false`；菜单同样登记 `consts.PlatformOnlyModules` |
+
+**④ 写代码前必答 3 问**：① 表归哪个域（`tenant` 默认带 `tenant_id` / `account` 带 `account_id` /
+`platform` 无归属列且登记共享表）？② 挂哪个面（`/tenant` 或 `/platform`）？③ 用什么账号验证
+（租户业务用真实租户成员账号 `tenant_id > 0`，**严禁用平台超管 `admin` 测**）？
+
 ## 0. 运行基线与黄金样板定位
 
 - 后端 Go（module `hotgo`）+ GoFrame v2；前端 Vue 3 + Vite + TypeScript + Naive UI + Pinia
@@ -44,11 +76,11 @@ server/
 │   ├── controller/admin/sys/     # 薄控制器（仅透传）
 │   ├── crons/  queues/           # 主模块定时任务与队列
 │   ├── logic/sys/                # 业务实现（sSysXxx + init 注册）
-│   ├── library/                  # 基础库（addons/dict/hgorm/cache/queue/cron）
+│   ├── library/                  # 基础库（addons/dict/hgorm/tenantconf/cache/queue/cron）
 │   ├── service/                  # 接口 ISysXxx + 注册函数（只改 sys.go）
 │   ├── dao/                      # 对外 DAO；internal/dao/internal/ CLI 生成，禁止手改
 │   ├── model/{entity,do,input/sysin}/   # entity/do CLI 生成，禁止手改
-│   └── router/{admin.go,genrouter/}     # 路由；genrouter 每个生成模块一个文件
+│   └── router/{admin.go,dual_plane.go,genrouter/}   # 路由；dual_plane.go 双面入口，genrouter 每个生成模块一个文件
 ├── resource/generate/default/    # 代码生成模板（只读参考，禁止修改）
 ├── storage/data/{migrate,hotgo-pg.sql}
 └── utility/                      # convert/excel/validate/aikit 等
@@ -57,7 +89,7 @@ web/src/
 ├── views/<module>/{index.vue,edit.vue,model.ts}
 ├── components/                   # BasicTable / BasicForm / BasicModal
 ├── store/modules/dict.ts         # 字典 store
-└── utils/{http/axios.ts,dateUtil.ts}
+└── utils/{http/axios.ts,dateUtil.ts,plane.ts}   # plane.ts：双面判定与 Storage 隔离
 ```
 
 ## 3. 后端分层铁律
@@ -156,7 +188,7 @@ Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用
 
 | 目的 | 命令 |
 |------|------|
-| 实时自省（模块/字典/迁移号/CLI/硬约束） | `cd server && go run main.go inspect --json` |
+| 实时自省（架构拓扑/模块/字典/迁移号/CLI/硬约束） | `cd server && go run main.go inspect --json` |
 | 架构体检（8 规则，ERROR 退出码 1） | `cd server && go run main.go doctor --json` / `bash scripts/check-arch.sh` |
 | 生成插件骨架 | `cd server && go run main.go gen addon --name <n> --label <l> --dry-run --json` |
 | 按表生成 CRUD（三域） | `cd server && go run main.go gen crud --table <t> --scope tenant --dry-run --json` |
@@ -225,9 +257,7 @@ Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用
 | `server/internal/logic/sys/curd_demo.go` | Logic（关联/导出/字段过滤） |
 | `server/internal/model/input/sysin/curd_demo.go` | 入参/出参模型 |
 | `server/internal/router/genrouter/curd_demo.go` | 主模块路由注册 |
-| `server/addons/hgexample/main.go` | 插件入口 |
-| `server/addons/hgexample/router/genrouter/init.go` | 插件 genrouter |
-| `server/addons/hgexample/logic/sys/config.go` | 插件调用主模块服务 |
+| `server/addons/hgexample/{main.go,router/genrouter/init.go,logic/sys/config.go}` | 插件入口 / 插件 genrouter / 插件调用主模块服务。**已从生产运行期摘除**（`addons/modules/` 不再隐式导入），**仅作插件代码结构参考与回归测试夹具**，不是运行期已注册模块 |
 | `web/src/views/curdDemo/{model.ts,index.vue,edit.vue}` | 前端 CRUD 标准写法 |
 | `web/src/views/system/module/index.vue` | 最新干净风格（`:deep`） |
 | `web/src/views/develop/aiCode/` | 零漂移只读工作台（实时数据驱动） |
@@ -239,4 +269,8 @@ Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用
   `docs/framework-upgrade/06-ai-native-foundation-goal-executable.md`
 - 模块中心（UPG-M1）：`docs/framework-upgrade/01-module-center-design.md`
 - 开发工作流（UPG-D1）：`docs/framework-upgrade/04-dev-workflow-goal-executable.md`
+- 双面分离（UPG-DP1）：`docs/framework-upgrade/09-dual-plane-separation-goal-executable.md`
+- 代码生成双面适配（UPG-DP2）：`docs/framework-upgrade/11-codegen-dual-plane-goal-executable.md`
+- 租户面子功能安全收口（UPG-DP3）：`docs/framework-upgrade/12-tenant-subfeature-cleanup-goal-executable.md`
 - 代码生成数据归属：`docs/multi-tenant/08-codegen-data-scope.md`
+- 多租户文档入口（现状与回归基线）：`docs/multi-tenant/README.md`

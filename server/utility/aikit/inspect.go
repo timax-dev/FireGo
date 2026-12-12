@@ -24,9 +24,11 @@ import (
 	"github.com/gogf/gf/v2/os/gfile"
 
 	"hotgo/internal/consts"
+	"hotgo/internal/dao"
 	"hotgo/internal/library/addons"
 	"hotgo/internal/library/dict"
 	"hotgo/internal/library/hgorm"
+	"hotgo/internal/library/tenantconf"
 )
 
 // doctor 规则 ID（单一事实来源，inspect 的 hardRules 与 doctor 的规则共用）。
@@ -117,6 +119,29 @@ type HardRuleSpec struct {
 	DoctorRuleID string `json:"doctorRuleId" dc:"对应 doctor 规则ID"`
 }
 
+// PlaneSpec 单面路由拓扑说明（architecture.planes 元素）。
+type PlaneSpec struct {
+	Plane   string `json:"plane"   dc:"面标识：platform/tenant/legacy"`
+	Prefix  string `json:"prefix"  dc:"API 前缀"`
+	Entry   string `json:"entry"   dc:"前端入口参数"`
+	Auth    string `json:"auth"    dc:"入口鉴权中间件"`
+	Router  string `json:"router"  dc:"路由注册表"`
+	Purpose string `json:"purpose" dc:"用途"`
+	Note    string `json:"note"    dc:"边界说明（Handoff、legacyCompat 等）"`
+}
+
+// ArchitectureSummary 架构心智模型摘要：C 架构、双面拓扑与三域默认值，
+// 让新 AI 一条命令建立准确认知，避免按单用户 RBAC 或错面开发。
+type ArchitectureSummary struct {
+	AccountModel          string            `json:"accountModel"          dc:"账号与成员模型"`
+	TenantHierarchy       []string          `json:"tenantHierarchy"       dc:"租户层级"`
+	Planes                []PlaneSpec       `json:"planes"                dc:"双面路由拓扑"`
+	CoreTables            map[string]string `json:"coreTables"            dc:"C 架构核心表说明"`
+	TenantOverridableKeys []string          `json:"tenantOverridableKeys" dc:"允许租户覆盖的系统配置键（来自 tenantconf.OverridableKeys，升序）"`
+	DefaultBusinessScope  string            `json:"defaultBusinessScope"  dc:"新业务模块默认归属域"`
+	HandoffModes          []string          `json:"handoffModes"          dc:"平台进租户跳转模式"`
+}
+
 // InspectReport 框架实时自省报告（CLI 与 HTTP 共用同一份数据）。
 type InspectReport struct {
 	AppVersion          string                   `json:"appVersion"          dc:"FireGo 版本"`
@@ -129,6 +154,7 @@ type InspectReport struct {
 	Migrations          MigrationSummary         `json:"migrations"          dc:"迁移脚本摘要"`
 	CLICommands         []CLICommandSpec         `json:"cliCommands"         dc:"CLI 能力清单"`
 	HardRules           []HardRuleSpec           `json:"hardRules"           dc:"架构硬约束"`
+	Architecture        *ArchitectureSummary     `json:"architecture"        dc:"架构心智模型（C 架构/双面拓扑/默认业务域）"`
 }
 
 // Inspect 实时聚合框架元数据。
@@ -157,9 +183,75 @@ func Inspect(ctx context.Context, serverRoot string) (*InspectReport, error) {
 		Migrations:          migrations,
 		CLICommands:         CLICommands(),
 		HardRules:           HardRules(),
+		Architecture:        collectArchitecture(),
 	}
 	_ = ctx
 	return report, nil
+}
+
+// collectArchitecture 聚合架构心智模型。
+//
+// 全部取自运行期真实注册（consts / dao / tenantconf），不维护第二份清单；
+// 不读配置文件与数据库，保证全新检出（无 config.yaml、无数据库）也能输出。
+// 中间件名与路由注册表名是 Go 标识符，无字符串常量可引用，按 genrouter 与
+// router/dual_plane.go 的真实绑定如实书写。
+func collectArchitecture() *ArchitectureSummary {
+	keys := tenantconf.OverridableKeys()
+	sort.Strings(keys)
+
+	handoffModes := []string{consts.HandoffModeSuper, consts.HandoffModeReadonly}
+
+	return &ArchitectureSummary{
+		AccountModel:          "account",
+		TenantHierarchy:       []string{consts.DeptTypeTenant, consts.DeptTypeMerchant, consts.DeptTypeUser},
+		Planes:                planeSpecs(handoffModes),
+		CoreTables:            coreTables(),
+		TenantOverridableKeys: keys,
+		DefaultBusinessScope:  consts.ModuleScopeTenant,
+		HandoffModes:          handoffModes,
+	}
+}
+
+// planeSpecs 双面路由拓扑与旧 /admin 兼容入口说明。
+func planeSpecs(handoffModes []string) []PlaneSpec {
+	return []PlaneSpec{
+		{
+			Plane:   consts.AppPlatform,
+			Prefix:  "/" + consts.AppPlatform,
+			Entry:   "?plane=" + consts.AppPlatform,
+			Auth:    "PlatformAuth",
+			Router:  "PlatformLoginRequiredRouter",
+			Purpose: "控制面：仅租户/套餐/模块/菜单/运维/开发工具等平台治理",
+		},
+		{
+			Plane:   consts.AppTenant,
+			Prefix:  "/" + consts.AppTenant,
+			Entry:   "?plane=" + consts.AppTenant,
+			Auth:    "TenantAuth",
+			Router:  "LoginRequiredRouter",
+			Purpose: "业务面：全部租户业务研发与 AI 调试的默认入口",
+			Note: fmt.Sprintf("平台→租户：租户列表签发 %.0fs 一次性 Handoff 票据（%s 双模式，独立标签页 sessionStorage 隔离）",
+				consts.TenantHandoffTTL.Seconds(), strings.Join(handoffModes, "/")),
+		},
+		{
+			Plane:   "legacy",
+			Prefix:  "/" + consts.AppAdmin,
+			Entry:   "未带 ?plane 参数时回落",
+			Auth:    "AdminAuth",
+			Router:  "Admin 入口路由 + genrouter.Register",
+			Purpose: "过渡兼容入口",
+			Note:    "仅 router.admin.legacyCompat=true 时保留；禁止作为新业务开发/验证入口",
+		},
+	}
+}
+
+// coreTables C 架构三张核心表（账号 ↔ 成员关系 ↔ 租户）。
+func coreTables() map[string]string {
+	return map[string]string{
+		dao.AdminAccount.Table(): "全局自然人账号：登录名全局唯一，手机号非空时全局唯一；不含租户归属",
+		dao.AdminMember.Table():  "租户内成员关系：account_id 关联全局账号，含 tenant_id/dept_id/role_id；一个账号可加入多个租户",
+		dao.SysTenant.Table():    "租户实体",
+	}
 }
 
 // ResolveServerRoot 从给定路径向上查找 server 根（包含 storage/data/migrate 的目录）。
@@ -348,7 +440,7 @@ func CLICommands() []CLICommandSpec {
 	return []CLICommandSpec{
 		{
 			Name:         "inspect",
-			Summary:      "实时输出框架元数据（模块/平台专属/共享表/字典/迁移号/CLI/硬约束）",
+			Summary:      "实时输出框架元数据（架构拓扑/模块/平台专属/共享表/字典/迁移号/CLI/硬约束）",
 			Usage:        "go run main.go inspect [--json]",
 			Example:      "cd server && go run main.go inspect --json",
 			SupportsJSON: true,
@@ -389,7 +481,7 @@ func CLICommands() []CLICommandSpec {
 			Name:           "gen crud",
 			Summary:        "基于数据库表生成三域 CRUD 骨架（复用 P8 hggen 引擎，无需先建生成配置行）",
 			Usage:          "go run main.go gen crud --table <table> [--scope tenant|platform|account] [--type curd|tree] [--addon <name>] [--var-name <Var>] [--title <title>] [--db default] [--dry-run] [--json]",
-			Example:        "cd server && go run main.go gen crud --table hg_sys_config --scope platform --dry-run --json",
+			Example:        "cd server && go run main.go gen crud --table hg_sys_gen_curd_demo --scope tenant --dry-run --json",
 			WritesFiles:    true,
 			SupportsDryRun: true,
 			SupportsJSON:   true,

@@ -7,6 +7,8 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strings"
 
 	"github.com/gogf/gf/v2/os/gcmd"
 
@@ -17,7 +19,7 @@ var (
 	// Inspect 框架实时自省命令：AI 一条命令看清项目全貌。
 	Inspect = &gcmd.Command{
 		Name:  "inspect",
-		Brief: "框架实时自省（模块/平台专属/共享表/字典/迁移号/CLI/硬约束）",
+		Brief: "框架实时自省（架构拓扑/模块/平台专属/共享表/字典/迁移号/CLI/硬约束）",
 		Description: `
 实时聚合框架元数据，供 AI 与开发者共用，杜绝文档漂移。
 
@@ -46,11 +48,42 @@ var (
 )
 
 // printInspectSummary 人类可读摘要。
+//
+// 架构心智模型置顶：新 AI 先建立正确认知（C 架构、双面分流、默认业务域），
+// 再看模块/字典/迁移等明细，避免按单用户 RBAC 或在平台面开发租户业务。
 func printInspectSummary(r *aikit.InspectReport) {
 	fmt.Printf("FireGo v%s（Go %s）\n", r.AppVersion, r.GoVersion)
-	fmt.Printf("server 根目录：%s\n\n", r.ServerRoot)
+	fmt.Printf("server 根目录：%s\n", r.ServerRoot)
 
-	fmt.Printf("已注册模块（%d）：\n", len(r.Modules))
+	if arch := r.Architecture; arch != nil {
+		fmt.Printf("\n架构模型：%s（C 架构：全局账号 + 租户成员关系，authMembership.model=%s）\n",
+			arch.AccountModel, arch.AccountModel)
+		fmt.Printf("租户层级：%s\n", strings.Join(arch.TenantHierarchy, " → "))
+
+		tables := make([]string, 0, len(arch.CoreTables))
+		for table := range arch.CoreTables {
+			tables = append(tables, table)
+		}
+		sort.Strings(tables)
+		fmt.Println("核心表：")
+		for _, table := range tables {
+			fmt.Printf("  - %-18s %s\n", table, arch.CoreTables[table])
+		}
+
+		fmt.Println("双面拓扑：")
+		for _, p := range arch.Planes {
+			fmt.Printf("  - %s  %s  %s → %s\n", p.Prefix, p.Entry, p.Auth, p.Router)
+			fmt.Printf("      %s\n", p.Purpose)
+			if p.Note != "" {
+				fmt.Printf("      %s\n", p.Note)
+			}
+		}
+
+		fmt.Printf("默认业务域：%s\n", arch.DefaultBusinessScope)
+		fmt.Printf("租户可覆盖配置键（%d）：%s\n", len(arch.TenantOverridableKeys), strings.Join(arch.TenantOverridableKeys, ", "))
+	}
+
+	fmt.Printf("\n已注册模块（%d）：\n", len(r.Modules))
 	for _, m := range r.Modules {
 		fmt.Printf("  - %-16s %-10s scope=%-8s menuRoot=%s\n", m.Name, m.Label, m.Scope, m.MenuRoot)
 	}
