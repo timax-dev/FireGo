@@ -73,7 +73,18 @@
         style="margin-top: 15px"
       >
         <n-form-item label="头像" path="avatar">
-          <FileChooser v-model:value="formValue.avatar" file-type="image" />
+          <div class="avatar-setting">
+            <FileChooser v-model:value="formValue.avatar" file-type="image" />
+            <div v-if="!formValue.avatar" class="avatar-default-preview">
+              <UserAvatar
+                :username="formValue.username"
+                :name="formValue.realName"
+                :seed="formValue.id"
+                :size="64"
+              />
+              <span class="avatar-default-preview__tip">未上传时自动使用专属默认头像</span>
+            </div>
+          </div>
         </n-form-item>
 
         <n-form-item label="姓名" path="realName">
@@ -129,6 +140,7 @@
   import { timeFix } from '@/utils/hotgo';
   import { UserInfoState, useUserStore } from '@/store/modules/user';
   import FileChooser from '@/components/FileChooser/index.vue';
+  import UserAvatar from '@/components/UserAvatar/index.vue';
 
   const userStore = useUserStore();
   const show = ref(false);
@@ -213,3 +225,23 @@
     showInfo.value = false;
   }
 </script>
+
+<style scoped>
+  .avatar-setting {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .avatar-default-preview {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .avatar-default-preview__tip {
+    color: var(--n-text-color-3, #909399);
+    font-size: 12px;
+  }
+</style>

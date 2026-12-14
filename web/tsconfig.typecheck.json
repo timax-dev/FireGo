@@ -20,6 +20,9 @@
     }
   },
   "include": [
+    "src/utils/boringAvatar.ts",
+    "src/components/UserAvatar/**/*.ts",
+    "src/components/UserAvatar/**/*.vue",
     "src/views/curdDemo/**/*.ts",
     "src/views/curdDemo/**/*.vue",
     "src/views/normalTreeDemo/**/*.ts",

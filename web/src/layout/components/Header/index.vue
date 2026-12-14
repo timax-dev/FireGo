@@ -168,8 +168,13 @@
       <div class="layout-header-trigger layout-header-trigger-min">
         <n-dropdown trigger="click" @select="avatarSelect" :options="avatarOptions" show-arrow>
           <div class="avatar">
-            <n-avatar v-if="userStore.avatar" round :size="30" :src="userStore.avatar" />
-            <n-avatar v-else round :size="30">{{ userStore.realName }}</n-avatar>
+            <UserAvatar
+              :src="userStore.avatar"
+              :username="userStore.username"
+              :name="userStore.realName"
+              :seed="userStore.info?.id"
+              :size="30"
+            />
           </div>
         </n-dropdown>
       </div>
@@ -234,6 +239,7 @@
   import Search from './Search.vue';
   import TenantSwitch from './TenantSwitch.vue';
   import MyTenantSwitch from './MyTenantSwitch.vue';
+  import UserAvatar from '@/components/UserAvatar/index.vue';
 
   export default defineComponent({
     name: 'PageHeader',
@@ -246,6 +252,7 @@
       Search,
       TenantSwitch,
       MyTenantSwitch,
+      UserAvatar,
     },
     props: {
       collapsed: {

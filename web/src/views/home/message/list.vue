@@ -12,7 +12,14 @@
         >
           <template #avatar>
             <n-badge v-bind="getBadgePops(item)">
-              <n-avatar v-if="item.senderAvatar !== ''" round :size="28" :src="item.senderAvatar" />
+              <UserAvatar
+                v-if="item.senderAvatar || item.createdBy"
+                :src="item.senderAvatar"
+                :username="item.senderUsername"
+                :name="item.senderRealName || item.senderName"
+                :seed="item.createdBy"
+                :size="28"
+              />
               <n-icon-wrapper v-else :size="28" :border-radius="10">
                 <n-icon :size="20" :component="getIcon(item)" />
               </n-icon-wrapper>
@@ -61,6 +68,7 @@
   import { MessageList, UpRead } from '@/api/apply/notice';
   import { debounce } from 'lodash-es';
   import { notificationStoreWidthOut } from '@/store/modules/notification';
+  import UserAvatar from '@/components/UserAvatar/index.vue';
 
   interface Props {
     type?: string;

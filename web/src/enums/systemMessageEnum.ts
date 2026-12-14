@@ -146,6 +146,14 @@ export interface MessageRow {
   isRead: boolean;
   /** 发送者头像 */
   senderAvatar: string;
+  /** 发送者ID（用于未上传头像时生成确定性默认头像） */
+  createdBy?: number;
+  /** 发送者登录名 */
+  senderUsername?: string;
+  /** 发送者展示名 */
+  senderRealName?: string;
+  /** 发送者展示名别名 */
+  senderName?: string;
   /** 标签ID */
   tag: number;
   /** 标签名称 */
