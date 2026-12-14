@@ -21,6 +21,8 @@
 | UPG-DP2 | [11-codegen-dual-plane-goal-executable.md](11-codegen-dual-plane-goal-executable.md) | 可执行 Goal | DONE | 代码生成器双面适配与路由修复：`genrouter.RegisterPlatform` 移除误挂 `Develop`、`router.go.template` 按域分流、插件跨面校验、`gen addon` CLI 升级输出 `RegisterPlane` 双面路由；DP2-01～05 全绿留证 `evidence/dp2/`（Goal ID: `FG-UPG-DP2-2026Q4`） |
 | UPG-DP3 | [12-tenant-subfeature-cleanup-goal-executable.md](12-tenant-subfeature-cleanup-goal-executable.md) | 可执行 Goal | DONE | 租户面共享子功能与配置双面清理：封堵 `/tenant/config/get` 平台密钥泄露与前端 8 个平台 Tab/运维字段残留、修复租户保存基本设置、收口 `Provinces` 共享表写权限（`p27`）及 `Ems/Sms.SendTest`、优化部门类型与字典只读覆盖体验；DP3-01～06 全绿留证 `evidence/dp3/`（Goal ID: `FG-UPG-DP3-2026Q4`） |
 | UPG-A2 | [13-ai-onboarding-architecture-clarity-goal-executable.md](13-ai-onboarding-architecture-clarity-goal-executable.md) | 可执行 Goal | DONE | 新 AI 首次上手与架构心智模型清晰化：升级 `AGENTS.md` 首屏架构总览与开工 3 问、补齐薄 `CLAUDE.md`/Copilot 入口、清理过期多租户文档、增强 `inspect --json` 输出双面拓扑/C 架构/`tenantconf.OverridableKeys()`；A2-01～05 全绿留证 `evidence/a2/`（Goal ID: `FG-UPG-A2-2026Q4`） |
+| 流程规范 | [14-ai-goal-workflow-guide.md](14-ai-goal-workflow-guide.md) | 协作指南 | ACTIVE | FireGo 推荐 AI 协作工作流：规划/复核 AI + ZCode `/goal` 执行器双角色制衡、6 步闭环、极简提示词模板与零信任复核清单 |
+| UPG-A3 | [15-ai-dev-loop-hardening-goal-executable.md](15-ai-dev-loop-hardening-goal-executable.md) | 可执行 Goal | TODO | AI 研发闭环加固：统一 `verify` 入口与 CI 同源、测试门禁自动发现/安全护栏/preflight、`doctor` 可解析状态模型与 DOC-01、`gen` 可审阅 dry-run 与副作用显式化、前端 typecheck 与黄金样板/模板修复、`inspect` 项目地图、文档纠偏与任务配方 Skill（Goal ID: `FG-UPG-A3-2026Q4`） |
 
 ---
 
