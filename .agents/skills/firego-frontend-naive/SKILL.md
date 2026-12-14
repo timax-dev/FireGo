@@ -36,13 +36,15 @@ web/src/
 ```ts
 import { http, jumpExport } from '@/utils/http/axios';
 
-export function List(params) {
+export interface ListParams extends Record<string, unknown> { page?: number; pageSize?: number; }
+export interface EditParams extends Record<string, unknown> { id?: number; }
+export function List(params: ListParams): Promise<PageResult> {
   return http.request({ url: '/xxxModule/list', method: 'get', params });
 }
-export function Edit(params) {
+export function Edit(params: EditParams): Promise<unknown> {
   return http.request({ url: '/xxxModule/edit', method: 'POST', params });
 }
-export function Export(params) {
+export function Export(params?: ListParams): void {
   jumpExport('/xxxModule/export', params);
 }
 ```
@@ -51,7 +53,7 @@ export function Export(params) {
 
 ## 4. model.ts 结构
 
-- `class State`：与后端 entity 字段对应，提供合理默认值
+- `class State`：与后端 entity 字段及 join 展示字段对应，初始值按字段类型显式声明（字符串 `''`、数值 `0/null`、开关 `2` 等），与生成模板保持一致
 - `newState()`：工厂函数，用 `cloneDeep` 深拷贝
 - `rules`：Naive UI 表单校验规则
 - `schemas`：搜索栏 `FormSchema[]`（`ref` 包装）
@@ -90,7 +92,7 @@ export function loadOptions() {
 |------|------|
 | 表格 | `BasicTable`（基于 Naive UI） |
 | 表单 | `BasicForm` |
-| 弹窗 | `n-modal` 或 `BasicModal` |
+| 新增/编辑/详情 | 统一右侧抽屉 `n-drawer` + `n-drawer-content`（与模板一致，不再使用旧 `n-modal` 弹窗） |
 | 按钮 | `n-button`（`primary`/`default`/`error` 等语义值） |
 | 选择器 | `n-select`；树形 `n-tree-select` |
 | 开关 | `n-switch`，配合 Switch 接口 |
@@ -100,7 +102,7 @@ export function loadOptions() {
 | 文件 | `renderFile(url)` |
 | 成员信息 | `renderPopoverMemberSumma(summa)` |
 
-> 全局注册清单见 `web/src/plugins/naive.ts`；未注册组件（如 `NStatistic`、`NText`）需在 `<script setup>` 中显式 `import` 后再用，禁止假设自动注册。
+> 全局注册清单见 `web/src/plugins/naive.ts`；未注册组件需在 `<script setup>` 中显式 `import` 后再用，禁止假设自动注册。菜单与路由由后端 `hg_admin_menu` 驱动，禁止在前端硬编码菜单路由路径；抽屉交互规范以 `server/resource/generate/default/curd/web.edit.vue.template` / `web.view.vue.template` 为准。
 
 ## 6. 权限控制
 
@@ -162,12 +164,14 @@ disabled: !hasPermission(['/xxxModule/switch'])
 | `web/src/views/curdDemo/model.ts` | State / schemas / columns / 字典加载 |
 | `web/src/views/curdDemo/index.vue` | 列表页 |
 | `web/src/views/curdDemo/edit.vue` | 编辑页 |
+| `web/src/views/normalTreeDemo/model.ts`、`index.vue`、`edit.vue` | 树表示例（普通树表） |
+| `web/src/views/optionTreeDemo/model.ts`、`index.vue`、`edit.vue` | 选项树表示例 |
 | `web/src/views/system/module/index.vue` | 最新干净风格（`:deep` 用法） |
 | `web/src/views/develop/aiCode/` | 零漂移只读工作台（实时数据驱动、纯 Naive UI） |
 
 ## 12. 验收
 
 ```bash
-cd web && pnpm build
-bash scripts/check-arch.sh   # ARCH-06：views/api 禁止裸 axios 与其他 UI 库
+bash scripts/verify.sh --fast --json   # 含 arch-doctor、go 构建/vet、web build、frontend-typecheck、frontend-unit-test
+bash scripts/verify.sh --full --json   # 交付前完整门禁（含独立验证库全量回归与 git diff --check）
 ```

@@ -1,8 +1,10 @@
 # AI 时代外部模块接入规范（FireGo Module Integration Guide）
 
+> **SUPERSEDED（已废弃，仅作历史背景参考）**：现行执行规范统一以 [`.agents/skills/firego-new-module/SKILL.md`](../../.agents/skills/firego-new-module/SKILL.md) 与根目录 [AGENTS.md](../../AGENTS.md) 为准；门禁统一执行 `bash scripts/verify.sh --fast` / `bash scripts/verify.sh --full --json`。下文路径与命令已按当前基线修订，但不再作为独立执行依据。
+
 > 定位：FireGo 是 **AI 时代黄金样板仓**，坚持薄底座，不做重型插件 SDK、事件总线或多仓热插拔。
 > 当你希望把一个**外部 GitHub 仓库**或**全新业务子系统**接入 FireGo 时，采用 **Absorb & Adapt**：把外部仓库视作可执行需求说明书，由 AI 吸收核心领域模型、算法与交互意图，按本规范重写为原生干净代码，避免冗余依赖与重型适配层。
-> 编译上线后模块**自动出现在「系统设置 → 模块中心」**，并**自动支持在「套餐管理」中按模块一键授权给租户**。
+> 编译上线后模块**自动出现在「组织权限 → 模块中心」**，并**自动支持在「套餐管理」中按模块一键授权给租户**。
 > 跨项目同步底座升级采用**原子 commit + 本目录变更说明 + AI 定向合入 + 门禁验真**，不追求机械零冲突 merge。
 
 ---
@@ -45,7 +47,7 @@
   - 业务表必须含 `tenant_id BIGINT NOT NULL DEFAULT 0`；
   - ORM 统一走 `handler.Model(dao.Xxx.Ctx(ctx))`，严禁裸用 `g.DB().Model(...)` 绕过租户过滤；
   - **归属列零暴露**：`ListInp`/`ExportModel`/前端表单与搜索均不得暴露 `tenant_id`/`merchant_id`/`user_id`（仅保留在 `InsertFields`/`UpdateFields` 供 `SaveTenant` 写入白名单使用）；
-  - **模块配置**：若模块需要配置项，统一初始化到 `hg_sys_addons_config`（`tenant_id = 0` 默认模板），并通过 `isc.SysAddonsConfig()` 读写，自动获得「平台默认 + 租户覆盖隔离」能力，严禁自行裸查配置表。
+  - **模块配置**：若模块需要配置项，统一初始化到 `hg_sys_addons_config`（`tenant_id = 0` 默认模板），并通过 `service.SysAddonsConfig()` 读写，自动获得「平台默认 + 租户覆盖隔离」能力，严禁自行裸查配置表。
 - **`platform` 域模块**：
   - 表登记至 `hgorm.RegisterSharedTable`；所有读写敏感方法首行调用 `hgorm.RequirePlatformIdentity(ctx, "<模块名>")`；
   - 必须将模块的权限前缀与 `MenuRoot` 登记到 `server/internal/consts/tenant.go` 的 `PlatformOnlyModules`（防止漏入租户套餐）。
@@ -57,7 +59,7 @@
 
 ### Step 3：后端微架构落位与隐式注册
 
-标准目录结构（以净化后的 `server/addons/hgexample/` 为参照）：
+标准目录结构（可参考 `server/addons/hgexample/`；注意 `hgexample` 已从生产运行期摘除，仅作代码结构参考与回归测试夹具，不是运行期已注册模块）：
 
 ```text
 server/addons/<moduleName>/
@@ -68,7 +70,7 @@ server/addons/<moduleName>/
 ├── service/                   # 模块内独立 service 接口
 ├── logic/                     # logic.go + sys/<submod>.go（业务实现）
 ├── model/input/sysin/         # 入参/出参/Filter 校验（归属列零暴露）
-├── router/                    # admin.go + genrouter/（路由前缀必须用 addons.RouterPrefix）
+├── router/                    # admin.go + genrouter/（路由前缀必须用 addons.PlaneRouterPrefix(ctx, scope, name)）
 ├── crons/                     # 可选定时任务（入口必须判 addons.IsModuleEnabled）
 ├── queues/                    # 可选队列消费（入口必须判 addons.IsModuleEnabled）
 └── consts/                    # 模块字典与常量
@@ -89,19 +91,18 @@ import _ "hotgo/addons/<moduleName>"
 - API 封装：`web/src/api/addons/<moduleName>/index.ts`（统一用 `@/utils/http/axios` 的 `http.request`）；
 - 页面组件：`web/src/views/addons/<moduleName>/`（纯 Naive UI，严禁内联 `style`，字典走 `useDictStore`，权限走 `usePermission`）；
 - 菜单 SQL：创建根菜单 `name = "<MenuRoot>"`（与 `Skeleton.MenuRoot` **精确一致**）及其页面/按钮子节点，并授予平台 `super` 角色。
-  - **无需额外手配模块中心或套餐表**：只要 `Skeleton.MenuRoot` 与 `hg_admin_menu.name` 一致，模块编译启动后会自动出现在「系统设置 → 模块中心」，且非 `platform` 域模块会自动出现在「套餐管理」的按模块快捷勾选区。
+  - **无需额外手配模块中心或套餐表**：只要 `Skeleton.MenuRoot` 与 `hg_admin_menu.name` 一致，模块编译启动后会自动出现在「组织权限 → 模块中心」，且非 `platform` 域模块会自动出现在「套餐管理」的按模块快捷勾选区。
 
 ### Step 5：接入验收门禁（AI 完成前必跑）
 
-AI 完成外部模块集成后，必须全部通过以下 4 条检查方可交付：
+AI 完成外部模块集成后，必须全部通过以下门禁方可交付：
 
-1. **编译无循环依赖**：`cd server && go build -o /dev/null .`
-2. **模块单测与多租户隔离验证**：
+1. **统一快速门禁**：`bash scripts/verify.sh --fast --json`（含 arch-doctor/go build/go vet/web build/frontend-typecheck/frontend-unit-test）
+2. **全量门禁**：`bash scripts/verify.sh --full --json`（含独立验证库 `test-tenant.sh --fresh` 与 `git diff --check`）
+3. **模块单测与多租户隔离验证**：
    - `tenant` 域：断言租户 A 不可见/不可改租户 B 数据，且归属列未暴露在 `ListInp`/`ExportModel`；
    - `platform` 域：断言租户身份调用被拒、且不可写入租户套餐；
    - 若含定时任务/队列：断言模块停用时任务跳过执行。
-3. **全量多租户回归不退化**：`bash scripts/test-tenant.sh --fresh` 全绿且断言数不下降
-4. **前端构建通过**：`cd web && pnpm build` 零错误
 
 ---
 
@@ -109,9 +110,9 @@ AI 完成外部模块集成后，必须全部通过以下 4 条检查方可交�
 
 以后拉取外部仓库集成时，可直接这样下发指令：
 
-> 请参考 `AGENTS.md` 和 `docs/framework-upgrade/03-ai-module-integration-guide.md`，将仓库 `<GitHub URL>`（或以下需求）作为独立业务模块 `<moduleName>` 集成到 FireGo：
+> 请参考 `AGENTS.md` 与 `.agents/skills/firego-new-module/SKILL.md`（本文为 SUPERSEDED 历史背景），将仓库 `<GitHub URL>`（或以下需求）作为独立业务模块 `<moduleName>` 集成到 FireGo：
 > 1. 数据归属域：`tenant`（或 `platform` / `account`）；
 > 2. 在 `server/addons/<moduleName>/` 与 `web/src/views/addons/<moduleName>/` 按规范实现，并在 `Skeleton` 中正确声明 `Scope`、`MenuRoot`、`Repo`；
-> 3. 若有模块配置走 `SysAddonsConfig()` 租户覆盖机制，若有 Cron/Queue 入口加入 `addons.IsModuleEnabled` 守卫，若有 WS 事件遵循 `admin/addons/<moduleName>/...` 命名；
+> 3. 若有模块配置走 `service.SysAddonsConfig()` 租户覆盖机制，若有 Cron/Queue 入口加入 `addons.IsModuleEnabled` 守卫，若有 WS 事件遵循 `admin/addons/<moduleName>/...` 命名；
 > 4. 按 Absorb & Adapt 原生重写；业务表用 `hg_<domain>_*`，迁移用 `biz_<domain>_<NNN>_*_{pgsql,mysql}.sql`，双端成对并同步种子，严禁改动既有迁移；
-> 5. 补齐隔离/权限单测，并跑通 `go build`、`pnpm build` 与 `bash scripts/test-tenant.sh --fresh`。
+> 5. 补齐隔离/权限单测，并跑通 `bash scripts/verify.sh --fast` 与 `bash scripts/verify.sh --full --json`。

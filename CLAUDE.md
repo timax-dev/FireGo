@@ -18,3 +18,8 @@
 - `.agents/skills/firego-crud-codegen/SKILL.md`
 - `.agents/skills/firego-db-migration/SKILL.md`
 - `.agents/skills/firego-frontend-naive/SKILL.md`
+- `.agents/skills/firego-change-recipes/SKILL.md`
+
+## 验证入口
+
+交付前执行：`bash scripts/verify.sh --fast --json` → `bash scripts/verify.sh --full --json`

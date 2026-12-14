@@ -1,7 +1,7 @@
 # 代码生成器：多账户数据归属域设计
 
 > 文档编号：`MT-08`
-> 状态：**已实施**（2026-12-09 完成 P8-01～P8-05 全部任务，含 R4；执行记录见 [09-p8-goal-executable.md](09-p8-goal-executable.md)）
+> 状态：**DESIGN ONLY**（设计说明与已实施归档；现行执行规则以 `.agents/skills/firego-crud-codegen/SKILL.md` 与 `AGENTS.md` 为准；P8-01～P8-05/R1～R4 已实施，执行记录见 [09-p8-goal-executable.md](09-p8-goal-executable.md)）
 > 关联文档：[设计规范](01-design.md) · [全局账号+成员关系](04-global-account-membership.md) · [目标计划](05-goal-plan.md) · [收口审计](07-closure-audit.md) · [P8 可执行 Goal](09-p8-goal-executable.md)
 > 定位：本文只定义「生成器如何理解数据归属」，不重复描述租户隔离运行时，运行时细节以 MT-01/MT-04 为准。
 
@@ -88,10 +88,10 @@
 |---|---|---|---|
 | 归属列入 WriteFields 白名单 | 否 | `tenant_id`（+ 既有 `merchant_id/user_id`） | `account_id` |
 | 归属列前端可见 | 否 | 否 | 否 |
-| 写入归属维护 | 无 | `hook.SaveTenant`（`created_by` 由生成器已自动赋值） | 账号归属填充，组合进 `hook.TenantHooks`（**待实现**，§5.2） |
+| 写入归属维护 | 无 | `hook.SaveTenant`（`created_by` 由生成器已自动赋值） | 账号归属填充，组合进 `hook.TenantHooks`（**已实施**，见 §5.2/R1） |
 | `Model()` 读取过滤 | 无归属过滤 | `FilterTenant` + `FilterAuth` | `FilterAccount`，**强制 `FilterAuth: false`**（§5.1） |
 | 平台守卫 | `RequirePlatformIdentity` | 无 | 无 |
-| 唯一性边界 | 全局 | 租户内 | 账号内（**待实现**） |
+| 唯一性边界 | 全局 | 租户内 | 账号内（**已实施**，见 R4） |
 | 菜单权限归属 | 平台专属（登记表） | 租户可授 | 平台专属（登记表，Q1 已定） |
 | 导出范围 | 平台全量 | 本租户 / 数据权限范围内 | 本账号 |
 
@@ -288,10 +288,10 @@ func Model(m *gdb.Model, opt ...*Option) *gdb.Model {
 
 因此 §4.3 里 `append(option, &handler.Option{AccountOwned: true, FilterAuth: false})` 这种写法**是错的**：调用方只要传了自己的 option，追加的那个就被静默忽略，`FilterAuth` 仍是 true，§5.1 的修复失效。
 
-B 阶段必须一并提供合并函数，生成代码统一用它：
+B 阶段已提供合并函数（当前实现位于 `server/internal/library/hgorm/handler/handler.go`），生成代码统一用它：
 
 ```go
-// handler/option.go
+// server/internal/library/hgorm/handler/handler.go
 // Override 返回以 base 为基础、按位覆盖的副本；只处理本函数关心的字段。
 func Override(opt []*Option, fn func(*Option)) []*Option {
     base := DefaultOption
@@ -315,7 +315,7 @@ return handler.Model(dao.X.Ctx(ctx), handler.Override(option, func(o *handler.Op
 
 这样既不改调用方切片，也不会被 `opt[0]` 语义吞掉。
 
-**能力探测**：生成器在 `dataScope=account` 时检测 R1～R4 与 `handler.Override` 是否就绪（如 `hgorm.AccountScopeSupported()` 返回 bool，由运行时包在能力落地后置 true），未就绪则**拒绝生成**并提示缺失项，而不是生成出「写 `account_id=0`、读不隔离」的代码。
+**能力探测**：生成器在 `dataScope=account` 时检测 R1～R4 与 `handler.Override` 是否就绪（实际实现位于 `server/internal/library/hggen/views/curd_data_scope.go` 的 `AccountScopeSupported()`，当前基线返回 true）；若探测未就绪则**拒绝生成**并提示缺失项，而不是生成出「写 `account_id=0`、读不隔离」的代码。
 
 ---
 
@@ -327,7 +327,7 @@ return handler.Model(dao.X.Ctx(ctx), handler.Override(option, func(o *handler.Op
 
 | 表结构 | 推断结果 |
 |---|---|
-| 含 `account_id`，不含 `tenant_id` | `account`（若 R1～R4 未就绪则**降级为拒绝**并提示） |
+| 含 `account_id`，不含 `tenant_id` | `account`（运行时已就绪；若能力探测未就绪则**降级为拒绝**并提示） |
 | 含 `tenant_id` | `tenant` |
 | 无归属列且已登记共享表 | `platform` |
 | 无归属列且未登记共享表 | **拒绝生成**，要求显式选择或先登记共享表 |
@@ -351,7 +351,7 @@ return handler.Model(dao.X.Ctx(ctx), handler.Override(option, func(o *handler.Op
 |---|---|---|---|
 | **A0. 登记表收敛** | 平台专属清单合并为 `PlatformOnlyModules`（前缀 + 菜单名 + 理由），修掉 `package.go:303` 死代码，`resolveOpenMenuIds` 改用统一入口 | `consts/tenant.go`、`logic/sys/tenant.go`、`logic/sys/package.go` | 无（可独立先做） |
 | **A. 修漏（可独立上线）** | G1 前端隐藏 + G2 把 `account_id` 纳入归属列识别 + **七个输出面统一判定（L1/L2 两级）** + 快照测试 | `column_default.go`、`curd_generate_web_model.go`、`curd_generate_web_edit.go`、`curd_generate_web_view.go`、`curd_generate_input.go`、`curd_generate_input_tenant_test.go` | 无 |
-| **B. 域声明** | `dataScope` 选项、推断规则、`CurdStep` 扩展、平台守卫生成、`handler.Override` 合并函数、登记表校验（Preview 提示 / Build 拒绝）、前端单选 | `curd.go`、`hgorm/handler/option.go`、`BaseInfo.vue`、`model.ts`、`logic.go.template` | A + A0 |
+| **B. 域声明** | `dataScope` 选项、推断规则、`CurdStep` 扩展、平台守卫生成、`handler.Override` 合并函数、登记表校验（Preview 提示 / Build 拒绝）、前端单选 | `curd.go`、`hgorm/handler/handler.go`、`BaseInfo.vue`、`model.ts`、`logic.go.template` | A + A0 |
 | **C. 账号运行时** | R1～R4 + 能力探测 + §5.1 `FilterAuth` 关闭 + §5.2 Hook/Handler 语义约束 + §5.3 Option 合并 | `hgorm/hook/account.go`、`hgorm/handler/account.go`、`hgorm/dao.go`、`hgorm/hook/tenant_guard.go`、`consts` | 独立计划 |
 | **D. 端到端** | 账号域 demo 表生成 + 隔离用例 | `views/*_test.go`、`scripts/test-tenant.sh` | B+C |
 
@@ -386,7 +386,7 @@ return handler.Model(dao.X.Ctx(ctx), handler.Override(option, func(o *handler.Op
 
 - `go test ./internal/library/hggen/...` 全绿；
 - `go test ./internal/library/hgorm/...` 全绿（A0 触及 consts 与 tenant 逻辑）；
-- 现有 `bash scripts/test-tenant.sh --fresh` 615 断言不减少；
+- 现有 `bash scripts/test-tenant.sh --fresh` 断言基线（983，历史归档值 615）不减少；门禁统一 `bash scripts/verify.sh --fast` / `--full --json`；
 - `pnpm build` 通过（生成器前端改动）。
 
 ---

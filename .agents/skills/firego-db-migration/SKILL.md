@@ -29,10 +29,11 @@ description: FireGo PostgreSQL + MySQL 双端幂等迁移与种子同步规范�
 
 ```bash
 cd server && go run main.go inspect --json | jq '.migrations'
-# { "latestNumber": 18, "latestFile": "...p18...", "nextPrefix": "p19_", ... }
+# 输出 latestNumber / latestFile / nextPrefix / total / files；nextPrefix 以实时 inspect 结果为准
+# 当前基线最新为 p27，下一可用前缀为 p28_（不要写死旧示例编号）
 ```
 
-`latestNumber` 按**数值序**计算（不是字典序，p9 < p17），`nextPrefix` 直接可用于新脚本名。
+`latestNumber` 按**数值序**计算（不是字典序，p9 < p17），`nextPrefix` 直接可用于新脚本名；**以 `inspect --json` 的 `nextPrefix` 为准**，不要沿用历史示例编号。
 
 ## 3. 幂等写法
 
@@ -42,7 +43,7 @@ PostgreSQL：
 INSERT INTO hg_admin_menu (pid, level, tree, title, name, path, component, type, permissions, sort, status, created_at, updated_at)
 SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', '标题', 'menu_name', 'path', '/component/index', 2, '', 10, 1, now(), now()
 FROM hg_admin_menu p
-WHERE p.name = 'Develops'
+WHERE p.name = 'System'
   AND NOT EXISTS (SELECT 1 FROM hg_admin_menu x WHERE x.name = 'menu_name');
 
 ALTER TABLE hg_xxx ADD COLUMN IF NOT EXISTS foo VARCHAR(64);
@@ -55,7 +56,7 @@ MySQL 8.x：
 INSERT INTO hg_admin_menu (...)
 SELECT p.id, p.level + 1, CONCAT(p.tree, 'tr_', p.id, ' '), '标题', 'menu_name', ...
 FROM hg_admin_menu p
-WHERE p.name = 'Develops'
+WHERE p.name = 'System'
   AND NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_admin_menu) x WHERE x.name = 'menu_name');
 ```
 
@@ -105,10 +106,11 @@ MySQL 在 `INSERT ... SELECT` 的同表 `NOT EXISTS` 必须包一层派生表（
 ## 6. 验证门禁
 
 ```bash
-cd server && go run main.go doctor --json   # ARCH-07 双端成对
-bash scripts/check-arch.sh
-bash scripts/test-tenant.sh --fresh         # 从 hotgo-pg.sql 重建独立验证库并跑迁移/租户回归
-bash scripts/test-tenant.sh --fresh --keep  # 保留验证库便于排查
+cd server && go run main.go inspect --json | jq '.migrations'  # 取 nextPrefix
+bash scripts/verify.sh --fast --json         # 统一快检（含 arch-doctor 8+1 规则、go build/vet、前端）
+bash scripts/verify.sh --full --json         # 完整门禁（含 test-tenant.sh --fresh 独立验证库回归）
+bash scripts/test-tenant.sh --fresh          # 底层回归（自动发现测试包 + preflight + JSON 报告）
+bash scripts/test-tenant.sh --fresh --keep   # 保留验证库便于排查
 ```
 
 - `--fresh` 不触碰开发库：新建 `hotgo_ci_verify`、复制 server 树、仅改副本数据库连接
@@ -123,4 +125,4 @@ bash scripts/test-tenant.sh --fresh --keep  # 保留验证库便于排查
 - 模块中心菜单：`p17_module_center_menu_*`
 - AI 代码工作台菜单：`p18_ai_code_menu_*`（页面 `develop_ai_code` + 按钮 `/aiCode/inspect`、`/aiCode/doctor`）
 
-新增迁移后必须执行：`hotgo-pg.sql` 末尾同步 → `doctor` → `test-tenant.sh --fresh`。
+新增迁移后必须执行：`hotgo-pg.sql` 末尾同步 → `bash scripts/verify.sh --fast --json` → `bash scripts/verify.sh --full --json`（底层调用 `test-tenant.sh --fresh` 与 `doctor`）。

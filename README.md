@@ -107,7 +107,7 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 docker compose -f docker-compose.pgsql.yaml up -d
 cp server/manifest/config/config.example.yaml server/manifest/config/config.yaml   # 按本机环境修改连接
 bash scripts/preflight.sh                # 检查 PostgreSQL/Redis 可达（失败会打印修复命令）
-bash scripts/verify.sh --fast            # 统一快速门禁（arch-doctor/go-build/go-vet/web-build）
+bash scripts/verify.sh --fast            # 统一快速门禁（arch-doctor/go-build/go-vet/web-build/frontend-typecheck/frontend-unit-test）
 
 # 全量多租户回归（自动发现测试包，独立全新种子库，不影响开发库，当前 983 断言）
 bash scripts/test-tenant.sh --fresh
@@ -143,7 +143,7 @@ bash scripts/start.sh --install-service  # 生成 systemd unit（长期运行）
 - **日常开发（`bash scripts/dev.sh`）**：前端 Vite HMR @8001、后端 `gf run` @8000 监听 `.go`/`.yaml`/`.sql` 自动重编重启，代理覆盖 `/platform`、`/tenant`、`/admin`、`/upload`、`/socket`、`/api`、`/home`、`/addons`，无需重新生成 `packed.go`：
   - 平台控制面（租户/套餐/模块/系统运维）：<http://127.0.0.1:8001/?plane=platform#/login>
   - 租户业务面（全部业务研发与 AI 调试默认入口）：<http://127.0.0.1:8001/?plane=tenant#/login>
-- **单二进制打包 / 生产验收（`bash scripts/start.sh`）**：访问 <http://127.0.0.1:8000/admin/?plane=platform#/login> 与 <http://127.0.0.1:8000/admin/?plane=tenant#/login>（旧 `/admin` 仅保留兼容过渡）。macOS 与 Linux 均可使用上述脚本。
+- **单二进制打包 / 生产验收（`bash scripts/start.sh`）**：访问 <http://127.0.0.1:8000/admin/?plane=platform#/login> 与 <http://127.0.0.1:8000/admin/?plane=tenant#/login>。这里的 `/admin` 是**前端 SPA 页面基路径**（加载前端路由），不是后端 API 前缀；旧 API 前缀 `/admin/*` 仅在 `router.admin.legacyCompat=true` 时保留兼容，新业务与验证统一走 `/platform/*` 与 `/tenant/*`。macOS 与 Linux 均可使用上述脚本。
 
 > 生产环境建议用 systemd 托管：`scripts/hotgo.service` 已配置 `Restart=always`，
 > 进程异常退出会自动拉起，避免「服务挂了没人管」。
@@ -157,7 +157,7 @@ bash scripts/start.sh --install-service  # 生成 systemd unit（长期运行）
 - 高生产率：极强的可扩展性，应用化、模块化机制敏捷开发，配合 `inspect`/`doctor`/`gen` AI-Native CLI 与 `AGENTS.md` + Skills 快速构建规范业务。
 - 双面多应用入口：后台划分为 Platform（平台控制面）与 Tenant（租户业务面，保留 Admin 兼容入口），并配 Home（前台页面）、Api（对外通用接口）、WebSocket（即时通讯接口）。
 - 业务模块隔离：按业务域聚合目录（`server/addons/<name>`），插件间完全隔离，支持模块中心运行期启停、租户配置覆盖与套餐分组授权闭环。
-- 快速生成代码：支持 Web 可视化与本地无头 CLI（`go run main.go gen ...`）生成多租户三域 CURD、树表与插件骨架，内置 8 项架构体检门禁。
+- 快速生成代码：支持 Web 可视化与本地无头 CLI（`go run main.go gen ...`）生成多租户三域 CURD、树表与插件骨架，内置 9 条架构体检门禁（含文档路径真实性 DOC-01）。
 - 认证机制：采用 JWT 的用户状态认证及 casbin 的权限认证
 - 路由模式：得益于 GoFrame 提供了规范化的路由注册方式，无需注解自动生成api文档
 - 模块化设计，面向接口开发

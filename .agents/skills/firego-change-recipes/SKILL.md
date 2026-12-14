@@ -1,0 +1,112 @@
+---
+name: firego-change-recipes
+description: FireGo 高频任务配方（加字段、菜单权限、排障、WebSocket 事件、Excel 导入）的可复制步骤、涉及文件、验证命令与常见坑
+---
+
+# FireGo 变更配方（Recipes）
+
+> 触发场景：给已有表加字段、新增菜单与角色/套餐授权、运行期/测试失败排障、新增 WebSocket 事件、实现 Excel 导入。
+> 全局铁律先读 `AGENTS.md`；业务研发默认走 `tenant` 域与 `/tenant` 面。
+
+## 通用验收门禁
+
+```bash
+bash scripts/verify.sh --fast --json   # 快速门禁（arch-doctor/go build/go vet/web build/typecheck/unit test）
+bash scripts/verify.sh --full --json   # 完整门禁（含 test-tenant --fresh 与 git diff --check）
+```
+
+---
+
+## 配方 1：给已有租户业务表加字段
+
+- **触发场景**：已有 `tenant_id` 业务表需要新增列（如 `remark`/`audit_note`），并同步后端模型、DAO 与前端 CRUD 页面。
+- **涉及文件**：
+  - 迁移：`server/storage/data/migrate/biz_<domain>_<NNN>_<topic>_{pgsql,mysql}.sql`（双端成对，严禁改已有 `p1`～`p27`）
+  - 种子：`server/storage/data/hotgo-pg.sql` 末尾追加同一幂等 SQL
+  - 生成物：`server/internal/model/{entity,do}/<table>.go`、`server/internal/dao/<table>.go`、`server/internal/dao/internal/<table>.go`
+  - 业务层：`server/internal/model/input/sysin/<module>.go`、`server/internal/logic/sys/<module>.go`、`server/internal/controller/admin/sys/<module>.go`、`server/api/admin/<module>/<module>.go`
+  - 前端：`web/src/api/<module>/index.ts`、`web/src/views/<module>/{model.ts,index.vue,edit.vue}`（黄金样板参考 `web/src/views/curdDemo/`）
+- **步骤命令**：
+  1. `cd server && go run main.go inspect --json | jq '.migrations'` 取 `nextPrefix`（当前基线 p27 后为 `p28_`）。
+  2. 新增 `biz_<domain>_<NNN>_add_<col>_{pgsql,mysql}.sql`，PG 用 `ADD COLUMN IF NOT EXISTS`，MySQL 用 `information_schema` 幂等守卫，并追加到 `server/storage/data/hotgo-pg.sql` 末尾。
+  3. `cd server && go run main.go gen dao --dry-run --json` 审阅后去掉 `--dry-run` 刷新 entity/do/dao。
+  4. 按 `firego-crud-codegen` 更新 input/logic/controller/api 与前端 `State`/`rules`/`schemas`/`columns`/编辑表单。
+- **验证命令**：
+  ```bash
+  bash scripts/verify.sh --fast --json
+  bash scripts/verify.sh --full --json
+  ```
+- **常见坑**：归属列 `tenant_id` 不得出现在前端 `State`/表单/列表；不要手改 `entity/`、`do/`、`dao/internal/`；不要只改 PG 不改 MySQL；不要原地修改已发布迁移文件。
+
+---
+
+## 配方 2：新增菜单 + 页面/按钮权限 + 角色/套餐授权
+
+- **触发场景**：新增页面/按钮权限并授权给角色、套餐或租户开通流程。
+- **涉及文件**：
+  - 菜单迁移：`server/storage/data/migrate/biz_<domain>_<NNN>_menu_{pgsql,mysql}.sql` 与 `server/storage/data/hotgo-pg.sql`
+  - 平台专属登记：`server/internal/consts/tenant.go` 的 `PlatformOnlyModules`（`platform`/`account` 域菜单必须登记）
+  - 路由：`server/internal/router/genrouter/<module>.go` 或 `server/internal/router/dual_plane.go`
+  - 前端权限：`web/src/views/<module>/index.vue` 的 `usePermission()`/`hasPermission([...])`
+- **步骤命令**：
+  1. 在 `hg_admin_menu` 选择当前可用父级（如 `Org`/`System`/`Monitors`，不要使用已停用目录），插入页面菜单（`type=2`）与按钮（`type=3`，`permissions` 为接口路径）。
+  2. 为 `platform`/`account` 域模块在 `consts.PlatformOnlyModules` 登记权限前缀与菜单名，避免进入租户套餐。
+  3. 需要角色授权时在迁移中补充 `hg_admin_role_menu` 幂等授权；套餐侧通过模块 `MenuRoot` 分组授权。
+- **验证命令**：
+  ```bash
+  cd server && go run main.go doctor --json
+  bash scripts/verify.sh --fast --json
+  ```
+- **常见坑**：菜单父级不能用停用菜单；`permissions` 必须与双面 API 相对路径一致；平台菜单不得授予租户；写库测试只能用 verify/test 库。
+
+---
+
+## 配方 3：运行期/测试失败排障
+
+- **触发场景**：接口 4xx/5xx、权限被拒、租户数据错乱或 `test-tenant.sh --fresh` 出现 FAIL/SKIP。
+- **涉及文件**：`scripts/preflight.sh`、`scripts/dev.sh`、`scripts/smoke-tenant.sh`、`scripts/test-tenant.sh`、`server/internal/logic/middleware/dual_plane_auth.go`、`.temp/test-tenant-report.json`。
+- **步骤命令**：
+  1. 先复现并确认前置：`bash scripts/preflight.sh`；缺依赖按输出执行 `docker compose -f docker-compose.pgsql.yaml up -d`。
+  2. 确认身份与面：平台治理走 `/platform/*`（`PlatformAuth`），租户业务走 `/tenant/*`（`TenantAuth`）；租户业务必须使用 `tenant_id > 0` 的真实租户账号，严禁用平台超管。
+  3. 查看响应 `traceID` 与 `server/.temp` / 服务端日志定位请求链路；数据库作用域问题使用独立 verify/test 库复现（`bash scripts/test-tenant.sh --fresh --keep`），禁止对开发库 `firego` 写夹具。
+  4. 使用 `bash scripts/smoke-tenant.sh` 验证平台面 + 租户面正/负向断言；需要回滚时按 `scripts/rollback-drill.sh` 与 `docs/multi-tenant/02-deployment.md` 执行。
+- **验证命令**：
+  ```bash
+  bash scripts/test-tenant.sh --fresh
+  bash scripts/verify.sh --full --json
+  ```
+- **常见坑**：不要跳过 preflight；不要把预期跨面拒绝（非 0 code）当产品 bug；不要 `t.Skip`；不要改安全守卫放宽断言；`--fresh` 结束后确认临时库已清理。
+
+---
+
+## 配方 4：新增 WebSocket 事件
+
+- **触发场景**：业务需要服务端主动向前端推送或前端订阅实时消息。
+- **涉及文件**：`server/internal/websocket/`、`server/internal/router/`、`server/internal/logic/`、`web/src/utils/websocket/`、前端页面 `onMounted`/`onUnmounted`。
+- **步骤命令**：
+  1. 事件名按模块固定格式：`admin/addons/<addonName>/<event>` 或 `addons/<addonName>/<event>`（便于运行期启停熔断识别）。
+  2. 在对应 WebSocket 路由/处理器注册事件并复用 `token`/`contexts` 鉴权；插件内事件走插件 `router/websocket.go`。
+  3. 前端复用 `web/src/utils/websocket/` 封装；未登录或无 `wsAddr` 时不得建连，组件卸载清理监听与重连定时器。
+- **验证命令**：
+  ```bash
+  bash scripts/verify.sh --fast --json
+  bash scripts/test-tenant.sh --fresh
+  ```
+- **常见坑**：事件名不符合 `addons/<name>/` 前缀会绕过模块停用熔断；不要在组件外/卸载后重连；不要直接拼接裸 WebSocket 地址（按 `site/config` 返回的 `wsAddr` 与双面 Token 使用）。
+
+---
+
+## 配方 5：Excel 导入
+
+- **触发场景**：为业务表新增批量 Excel 导入入口（对照现有导出实现）。
+- **涉及文件**：`server/utility/excel/`、`server/api/admin/<module>/<module>.go`、`server/internal/controller/admin/sys/<module>.go`、`server/internal/logic/sys/<module>.go`、`server/internal/model/input/sysin/<module>.go`、`web/src/api/<module>/index.ts`、`web/src/views/<module>/index.vue`。
+- **步骤命令**：
+  1. 在 API 增加上传/导入契约（multipart 或上传后导入接口，遵循项目 `http.request` 封装）；前端使用现有上传组件，不引入新依赖。
+  2. 解析（`utility/excel`）→ 表头/必填/字典/长度校验 → 按行收集错误；单次导入放入事务，失败时返回逐行错误报告并回滚，避免半成功。
+  3. 写入必须走 `handler.Model`/`hook.SaveTenant` 维护 `tenant_id`；对照现有导出接口（`Export`）保持列顺序与字典标签一致。
+- **验证命令**：
+  ```bash
+  bash scripts/verify.sh --fast --json
+  bash scripts/verify.sh --full --json
+  ```
+- **常见坑**：不要绕过租户过滤直接 `g.DB()` 批量插入；不要在事务外写审计/附件；错误报告不要泄露其他租户数据；大文件需限制大小并流式读取。

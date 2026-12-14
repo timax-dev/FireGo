@@ -51,6 +51,26 @@ FireGo 是**多租户 C 架构 + 单二进制双面分离**框架，**不是**�
 - 外部仓库采用 **Absorb & Adapt**：将其视作可执行需求说明书，由 AI 吸收领域模型/算法并按本规范原生重写，
   不机械搬入依赖与重型适配层；跨项目底座升级采用**原子 commit + AI 定向合入 + 门禁验真**。
 
+## 无需浪费 Token 读取的目录
+
+- `server/.temp/`、`web/node_modules/`、`web/dist/`（构建产物与依赖）
+- `docs/**/evidence/`、`docs/multi-tenant/evidence/`（历史留证，不代表现行规范）
+- `server/storage/data/hotgo.sql`（历史 MySQL 导出，现行种子以 `server/storage/data/hotgo-pg.sql` 与迁移为准）
+- `server/resource/public/**`、`server/internal/packed/**`（静态资源与打包产物）
+- `web/pnpm-lock.yaml`（除依赖边界核对，避免整文件读取）
+
+## 任务路由（先读谁 → 第一条命令）
+
+| 任务 | 先读文档 / Skill | 第一条命令 |
+|------|------------------|------------|
+| 新增模块 / 外部集成 | `.agents/skills/firego-new-module/SKILL.md` | `cd server && go run main.go inspect --json` |
+| CRUD / 给表加字段 | `.agents/skills/firego-crud-codegen/SKILL.md`、`.agents/skills/firego-change-recipes/SKILL.md` | `cd server && go run main.go gen crud --table <t> --scope tenant --dry-run --json` |
+| 迁移 / 种子 | `.agents/skills/firego-db-migration/SKILL.md` | `cd server && go run main.go inspect --json \| jq '.migrations'` |
+| 前端页面 | `.agents/skills/firego-frontend-naive/SKILL.md` | `cd web && pnpm typecheck` |
+| 菜单 / 权限 / 套餐授权 | `.agents/skills/firego-change-recipes/SKILL.md`、`.agents/skills/firego-new-module/SKILL.md` | `cd server && go run main.go doctor --json` |
+| 运行期 / 测试排障 | `.agents/skills/firego-change-recipes/SKILL.md` | `bash scripts/preflight.sh` |
+| 验证门禁 | `AGENTS.md`、`.agents/skills/firego-change-recipes/SKILL.md` | `bash scripts/verify.sh --fast --json` |
+
 ## 1. 技术栈
 
 | 层 | 技术 |
@@ -105,38 +125,6 @@ api（HTTP契约） → controller（参数透传） → service（接口） →
 - 列名必须 `dao.XxxTable.Columns().FieldName`，**禁止硬编码字段名字符串**
 - `Edit` 以 `in.Id > 0` 区分更新/新增，分别用 `XxxUpdateFields` / `XxxInsertFields`
 
-```go
-// api/admin/<module>/<module>.go
-type ListReq struct {
-    g.Meta `path:"/xxxModule/list" method:"get" tags:"XXX模块" summary:"获取XXX列表"`
-    sysin.XxxListInp
-}
-type ListRes struct {
-    form.PageRes
-    List []*sysin.XxxListModel `json:"list" dc:"数据列表"`
-}
-
-// controller：只透传
-func (c *cXxxModule) List(ctx context.Context, req *xxxmodule.ListReq) (res *xxxmodule.ListRes, err error) {
-    list, totalCount, err := service.SysXxxModule().List(ctx, &req.XxxListInp)
-    if err != nil { return }
-    res = new(xxxmodule.ListRes)
-    res.List = list
-    res.PageRes.Pack(req, totalCount)
-    return
-}
-
-// logic：init 注册 + Model 统一入口
-func init() { service.RegisterSysXxxModule(NewSysXxxModule()) }
-func (s *sSysXxxModule) Model(ctx context.Context, option ...*handler.Option) *gdb.Model {
-    return handler.Model(dao.XxxTable.Ctx(ctx), option...)
-}
-
-// router/genrouter/<module>.go：按表归属域双面分流（DP2-02）
-// platform 域主模块（!IsAddon）→ PlatformLoginRequiredRouter（/platform，仅 PlatformAuth）；
-// tenant/account 域主模块与全部插件 → LoginRequiredRouter（/tenant 或插件 RegisterPlane 分流）。
-func init() { LoginRequiredRouter = append(LoginRequiredRouter, sys.XxxModule) } // platform 域改为 PlatformLoginRequiredRouter
-```
 
 完整六件套模板、标准 CRUD 接口清单、字典/缓存/日志/错误/数据权限/树表模板见
 `.agents/skills/firego-crud-codegen/SKILL.md`。
@@ -188,8 +176,9 @@ Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用
 
 | 目的 | 命令 |
 |------|------|
-| 实时自省（架构拓扑/模块/字典/迁移号/CLI/硬约束） | `cd server && go run main.go inspect --json` |
-| 架构体检（8 规则，ERROR 退出码 1） | `cd server && go run main.go doctor --json` / `bash scripts/check-arch.sh` |
+| 实时自省（架构拓扑/模块/字典/迁移号/CLI/硬约束；`--map` 按需项目地图） | `cd server && go run main.go inspect --json` / `inspect --json --map` |
+| 统一门禁（fast/full + JSON 报告） | `bash scripts/verify.sh --fast --json` / `bash scripts/verify.sh --full --json` |
+| 架构体检（9 规则，ERROR 退出码 1） | `cd server && go run main.go doctor --json` / `bash scripts/check-arch.sh` |
 | 生成插件骨架 | `cd server && go run main.go gen addon --name <n> --label <l> --dry-run --json` |
 | 按表生成 CRUD（三域） | `cd server && go run main.go gen crud --table <t> --scope tenant --dry-run --json` |
 | 生成 DAO / service | `cd server && go run main.go gen dao` / `gen service [--addon <n>]` |
@@ -198,26 +187,18 @@ Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用
 | 生产打包 | `bash scripts/start.sh` |
 
 - 代码生成**先 `--dry-run --json` 审阅清单再落盘**；写源码只允许本地 CLI，HTTP 接口永远只读。
-- 交付前必跑：`check-arch.sh` → `test-tenant.sh --fresh` → `cd web && pnpm build` → `go build`。
+- **5 秒局部单测**：`cd server && go test ./internal/library/hggen/views/ -run TestName -count=1`（前端纯单测：`cd web && pnpm test:unit`）。
+- 交付前必跑：`bash scripts/verify.sh --fast --json` → `bash scripts/verify.sh --full --json`（`--full` 覆盖 arch-doctor、go build/vet、web 构建、typecheck/单测、独立验证库回归与 `git diff --check`）。
 
 ## 8. 常用底线
 
-- **字典**：枚举只在 `internal/consts` 定义并 `dict.RegisterEnums` 注册；使用
-  `dict.GetOptionLabel` / `dict.HasOptionKey`，前端不硬编码。
-- **错误**：业务错误 `gerror.New`，底层错误 `gerror.Wrap` 附上下文；controller 直接透传，
-  **禁止** `fmt.Println` / `g.Log().Error` 重复打印。
-- **响应**：统一 `{code,message,timestamp,traceID,data}` 由框架中间件生成，
-  **禁止** controller 手动 `Write`/`WriteJSON`。
-- **缓存**：统一 `cache.Instance()`，**禁止直接 `g.Redis().Do()`**；Key 集中定义在 consts，
-  更新后主动失效。
-- **日志**：必须传 `ctx`；Info 记关键流程、Warning 记已降级异常、Panic 仅启动致命缺失；
-  **禁止**裸打印调试信息。
-- **迁移与业务数据边界**：底座 `p<N>_*_{pgsql,mysql}.sql` 与业务 `biz_<domain>_<NNN>_*_{pgsql,mysql}.sql`
-  均须双端成对（`ARCH-07`）；`p<N>` 按数值序先执行，`biz_*` 自动排在其后且不与底座撞号。
-  业务表用 `hg_<domain>_*`；**严禁修改已发布迁移**，种子统一追加 `hotgo-pg.sql` 末尾；
-  细节见 `.agents/skills/firego-db-migration/SKILL.md`。
-- **基础库**：**禁止未经框架级设计与 Goal 授权修改 `internal/library/`**；获授权的最小扩展
-  必须保持向后兼容并补齐回归测试。
+- **字典**：枚举只在 `internal/consts` 定义并 `dict.RegisterEnums` 注册；使用 `dict.GetOptionLabel` / `dict.HasOptionKey`，前端不硬编码。
+- **错误**：业务错误 `gerror.New`，底层错误 `gerror.Wrap` 附上下文；controller 直接透传，**禁止** `fmt.Println` / `g.Log().Error` 重复打印。
+- **响应**：统一 `{code,message,timestamp,traceID,data}` 由框架中间件生成，**禁止** controller 手动 `Write`/`WriteJSON`。
+- **缓存**：统一 `cache.Instance()`，**禁止直接 `g.Redis().Do()`**；Key 集中定义在 consts，更新后主动失效。
+- **日志**：必须传 `ctx`；Info 记关键流程、Warning 记已降级异常、Panic 仅启动致命缺失；**禁止**裸打印调试信息。
+- **迁移与业务数据边界**：底座 `p<N>_*_{pgsql,mysql}.sql` 与业务 `biz_<domain>_<NNN>_*_{pgsql,mysql}.sql` 均须双端成对（`ARCH-07`）；`p<N>` 按数值序先执行，`biz_*` 自动排在其后且不与底座撞号。业务表用 `hg_<domain>_*`；**严禁修改已发布迁移**，种子统一追加 `hotgo-pg.sql` 末尾；细节见 `.agents/skills/firego-db-migration/SKILL.md`。
+- **基础库**：**禁止未经框架级设计与 Goal 授权修改 `internal/library/`**；获授权的最小扩展必须保持向后兼容并补齐回归测试。
 
 ## 9. 常见错误禁止清单
 
@@ -247,6 +228,7 @@ Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用
 | `.agents/skills/firego-crud-codegen/SKILL.md` | `gen crud`、六件套写法、字典、缓存、日志、错误、数据权限、树表 |
 | `.agents/skills/firego-db-migration/SKILL.md` | 建表、双端迁移、种子同步、共享表登记、`--fresh` 验证 |
 | `.agents/skills/firego-frontend-naive/SKILL.md` | 前端页面、API/model.ts、BasicTable/BasicForm、字典与权限、scoped CSS |
+| `.agents/skills/firego-change-recipes/SKILL.md` | 高频任务配方：加字段、菜单权限、排障、WebSocket、Excel 导入 |
 
 ## 11. 参考实现
 
@@ -265,12 +247,14 @@ Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用
 
 ## 12. 升级与专题文档
 
-- AI-Native 底座：`docs/framework-upgrade/05-ai-native-foundation-design.md`、
-  `docs/framework-upgrade/06-ai-native-foundation-goal-executable.md`
+- AI-Native 底座：`docs/framework-upgrade/05-ai-native-foundation-design.md`、`docs/framework-upgrade/06-ai-native-foundation-goal-executable.md`
 - 模块中心（UPG-M1）：`docs/framework-upgrade/01-module-center-design.md`
 - 开发工作流（UPG-D1）：`docs/framework-upgrade/04-dev-workflow-goal-executable.md`
 - 双面分离（UPG-DP1）：`docs/framework-upgrade/09-dual-plane-separation-goal-executable.md`
 - 代码生成双面适配（UPG-DP2）：`docs/framework-upgrade/11-codegen-dual-plane-goal-executable.md`
 - 租户面子功能安全收口（UPG-DP3）：`docs/framework-upgrade/12-tenant-subfeature-cleanup-goal-executable.md`
-- 代码生成数据归属：`docs/multi-tenant/08-codegen-data-scope.md`
+- 代码生成数据归属（DESIGN ONLY，执行以 skills 为准）：`docs/multi-tenant/08-codegen-data-scope.md`
 - 多租户文档入口（现状与回归基线）：`docs/multi-tenant/README.md`
+- AI 协作工作流指南：`docs/framework-upgrade/14-ai-goal-workflow-guide.md`
+- AI 研发闭环加固（UPG-A3）：`docs/framework-upgrade/15-ai-dev-loop-hardening-goal-executable.md`
+- 历史接入指南（SUPERSEDED，已由 `firego-new-module` 取代）：`docs/framework-upgrade/03-ai-module-integration-guide.md`

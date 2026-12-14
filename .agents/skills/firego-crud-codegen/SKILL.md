@@ -24,7 +24,7 @@ go run main.go gen service [--addon blog]
 - 三域：`tenant`（表含 `tenant_id`）、`account`（表含 `account_id` 且无 `tenant_id`）、`platform`（无归属列）。
 - 留空 `--scope` 由表结构自动推断；显式声明与表结构矛盾会 fail-closed。
 - `platform`/`account` 域且勾选生成菜单权限时，权限前缀与菜单名必须已登记 `consts.PlatformOnlyModules`，否则拒绝生成。
-- 生成结果字段落盘在 `entity`/`do`/`dao`/`internal`/`web/src` 对应路径；生成后必须跑 `doctor`。
+- 生成结果字段落盘在 `entity`/`do`/`dao`/`internal`/`web/src` 对应路径；生成后统一跑 `bash scripts/verify.sh --fast --json`（交付前 `bash scripts/verify.sh --full --json`）。
 
 ## 2. 标准 CRUD 接口清单
 
@@ -39,7 +39,7 @@ go run main.go gen service [--addon blog]
 | `/xxx/maxSort` | GET | 最大排序值 |
 | `/xxx/export` | GET | 导出列表 |
 
-按需裁剪，不强制全部实现。
+**最小 CRUD 接口集合**：`List`、`Edit`、`Delete`、`View`（列表/新增编辑/删除/详情）；`Status`、`Switch`、`MaxSort`、`Export`、`TreeOption` 依据表字段与 `autoOps` 按需生成，不强制全部实现。
 
 ## 3. 分层职责（禁止跨层）
 
@@ -107,10 +107,10 @@ func (s *sSysXxxModule) Model(ctx context.Context, option ...*handler.Option) *g
 | `XxxUpdateFields` | 更新字段白名单 |
 | `XxxInsertFields` | 新增字段白名单 |
 | `XxxEditInp` | 嵌入 `entity.XxxTable`，含 `Filter()` |
-| `XxxListInp` | 列表入参，嵌入 `form.PageInp` |
+| `XxxListInp` | 列表入参，嵌入 `form.PageReq` |
 | `XxxListModel` | 列表返回 |
 | `XxxViewInp` / `XxxViewModel` | 详情 |
-| `XxxDeleteInp` | 删除（通常 `Ids []int64`） |
+| `XxxDeleteInp` | 删除入参（实际生成形态为 `Id interface{} \`json:"id" v:"required#ID不能为空"\``，兼容单删 `id` 与批量 `id[]`） |
 | `XxxStatusInp` / `XxxMaxSortInp` | 其他操作 |
 
 ### 3.6 路由 `internal/router/genrouter/<module>.go`
@@ -187,7 +187,7 @@ s.Model(ctx).Fields(sysin.XxxUpdateFields{}).WherePri(in.Id).Data(in).Hook(hook.
 
 - 表必须含 `pid`、`level`、`tree`；三者由系统自动维护，**禁止在编辑表单手动设置**
 - 前端使用树形表格（`BasicTable` 的 `childrenKey` / `treeData` 模式）
-- 参考：`server/internal/logic/sys/tree_demo.go`、`web/src/views/develop/curd/treeDemo/`
+- 参考：`server/internal/logic/sys/normal_tree_demo.go`、`server/internal/logic/sys/option_tree_demo.go`、`web/src/views/normalTreeDemo/`、`web/src/views/optionTreeDemo/`
 
 ## 7. 缓存
 
@@ -255,6 +255,8 @@ return gerror.Newf("订单 %d 状态不合法，当前：%d", id, status)
 | `server/internal/model/input/sysin/curd_demo.go` | 入参/出参模型 |
 | `server/internal/router/genrouter/curd_demo.go` | 路由注册 |
 | `server/resource/generate/default/curd/` | 生成模板（只读参考，禁止修改） |
+
+> 验收门禁统一：`bash scripts/verify.sh --fast --json`（含 arch-doctor / go build / go vet / web build / frontend-typecheck / frontend-unit-test）；交付前 `bash scripts/verify.sh --full --json`。
 
 ## 12. 工具库使用规范
 

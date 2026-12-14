@@ -288,16 +288,16 @@
 
 ## 4. Definition of Done
 
-- [ ] A3-01～A3-09 状态全部更新为 `DONE`，每卡有完整本地证据日志。
-- [ ] `verify` CLI 与 `scripts/verify.sh` 可用，fast/full/JSON 报告稳定，CI 与本地执行同一入口/同一检查集。
-- [ ] `test-tenant.sh` 自动发现所有测试包或有理由的显式排除清单，含 `VERIFY_DB` 名称保护、`--allow-dev-db`、PG/Redis preflight、JSON 报告；`--fresh` 全绿且 PASS ≥ 983、FAIL=0、SKIP=0。
-- [ ] `doctor --json` 在语法错误/缺失目录下仍输出合法 JSON 与明确状态；规则口径与文档一致；新增 DOC-01 且基线 0 ERROR。
-- [ ] `gen` 所有子命令 JSON 信封统一；dry-run 可审阅（动作/推断域/哈希或 diff）；`--type tree` CLI 可用；菜单参数可配；菜单 SQL 失败不再吞错；重复执行/覆盖策略安全明确；`inspect.cliCommands` 与实际参数一致。
-- [ ] 前端 `pnpm typecheck` 与 `pnpm test:unit` 进入 `verify --fast`；黄金样板/模板无类型错误、无 `console.log`、无内联 style、字典 key 动态、join 字段入 State、API 参数有类型。
-- [ ] `inspect --json` 输出 `schemaVersion` 与 `projectMap`（主模块/路由/表/文档技能），DB-less 可运行，HTTP `/aiCode/inspect` 兼容。
-- [ ] 文档失真清零：03 标 SUPERSEDED、菜单位置/符号/迁移示例/多租户设计文档/README `/admin` 说明/过期 skill 引用全部修正；新增 `firego-change-recipes` 5 个配方；`AGENTS.md` ≤290 行且含任务路由表。
-- [ ] `smoke-tenant.sh` 使用 `/platform` + `/tenant` 双面入口并有跨面负向断言；`dev.sh --check` 与 `test-tenant.sh` 共用 preflight；README 有全新克隆可复现步骤与测试身份说明。
-- [ ] CI workflow 覆盖完整门禁并上传报告；`docs/framework-upgrade/README.md` 登记 UPG-A3 状态 `DONE`；无未授权依赖、无迁移改动、无 git commit/push。
+- [x] A3-01～A3-09 状态全部更新为 `DONE`，每卡有完整本地证据日志。
+- [x] `verify` CLI 与 `scripts/verify.sh` 可用，fast/full/JSON 报告稳定，CI 与本地执行同一入口/同一检查集。
+- [x] `test-tenant.sh` 自动发现所有测试包或有理由的显式排除清单，含 `VERIFY_DB` 名称保护、`--allow-dev-db`、PG/Redis preflight、JSON 报告；`--fresh` 全绿且 PASS ≥ 983、FAIL=0、SKIP=0。
+- [x] `doctor --json` 在语法错误/缺失目录下仍输出合法 JSON 与明确状态；规则口径与文档一致；新增 DOC-01 且基线 0 ERROR。
+- [x] `gen` 所有子命令 JSON 信封统一；dry-run 可审阅（动作/推断域/哈希或 diff）；`--type tree` CLI 可用；菜单参数可配；菜单 SQL 失败不再吞错；重复执行/覆盖策略安全明确；`inspect.cliCommands` 与实际参数一致。
+- [x] 前端 `pnpm typecheck` 与 `pnpm test:unit` 进入 `verify --fast`；黄金样板/模板无类型错误、无 `console.log`、无内联 style、字典 key 动态、join 字段入 State、API 参数有类型。
+- [x] `inspect --json` 输出 `schemaVersion` 与 `projectMap`（主模块/路由/表/文档技能），DB-less 可运行，HTTP `/aiCode/inspect` 兼容。
+- [x] 文档失真清零：03 标 SUPERSEDED、菜单位置/符号/迁移示例/多租户设计文档/README `/admin` 说明/过期 skill 引用全部修正；新增 `firego-change-recipes` 5 个配方；`AGENTS.md` ≤290 行且含任务路由表。
+- [x] `smoke-tenant.sh` 使用 `/platform` + `/tenant` 双面入口并有跨面负向断言；`dev.sh --check` 与 `test-tenant.sh` 共用 preflight；README 有全新克隆可复现步骤与测试身份说明。
+- [x] CI workflow 覆盖完整门禁并上传报告；`docs/framework-upgrade/README.md` 登记 UPG-A3 状态 `DONE`；无未授权依赖、无迁移改动、无 git commit/push。
 
 ---
 
@@ -305,15 +305,15 @@
 
 | 任务 | 状态 | 完成日期 | 证据文件 |
 |---|---|---|---|
-| A3-01 | TODO |  |  |
-| A3-02 | TODO |  |  |
-| A3-03 | TODO |  |  |
-| A3-04 | TODO |  |  |
-| A3-05 | TODO |  |  |
-| A3-06 | TODO |  |  |
-| A3-07 | TODO |  |  |
-| A3-08 | TODO |  |  |
-| A3-09 | TODO |  |  |
+| A3-01 | DONE | 2026-12-14 | `docs/framework-upgrade/evidence/a3/2026-12-14_A3-01.log` |
+| A3-02 | DONE | 2026-12-14 | `docs/framework-upgrade/evidence/a3/2026-12-14_A3-02.log` |
+| A3-03 | DONE | 2026-12-14 | `docs/framework-upgrade/evidence/a3/2026-12-14_A3-03.log` |
+| A3-04 | DONE | 2026-12-14 | `docs/framework-upgrade/evidence/a3/2026-12-14_A3-04.log` |
+| A3-05 | DONE | 2026-12-14 | `docs/framework-upgrade/evidence/a3/2026-12-14_A3-05.log` |
+| A3-06 | DONE | 2026-12-14 | `docs/framework-upgrade/evidence/a3/2026-12-14_A3-06.log` |
+| A3-07 | DONE | 2026-12-14 | `docs/framework-upgrade/evidence/a3/2026-12-14_A3-07.log` |
+| A3-08 | DONE | 2026-12-14 | `docs/framework-upgrade/evidence/a3/2026-12-14_A3-08.log` |
+| A3-09 | DONE | 2026-12-14 | `docs/framework-upgrade/evidence/a3/2026-12-14_A3-09.log` |
 
 ---
 

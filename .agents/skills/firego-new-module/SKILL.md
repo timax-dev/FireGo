@@ -16,7 +16,7 @@ description: FireGo 新建垂直业务插件模块或集成外部 GitHub 仓库�
 cd server && go run main.go inspect --json   # 模块/平台专属/共享表/字典/最新迁移号/CLI 能力
 ```
 
-代码生成一律先 `--dry-run --json` 审阅文件清单，再落盘。
+代码生成一律先 `--dry-run --json` 审阅文件清单，再落盘；完工后统一执行 `bash scripts/verify.sh --fast --json`（交付前 `--full --json`）。
 
 ## 1. 新建插件骨架
 
@@ -31,8 +31,8 @@ go run main.go gen addon --name blog --label 博客 --scope tenant --group 1
 - `--scope`：`platform` / `tenant` / `account`，空值默认 `tenant`
 - `--group`：`1` 业务模块、`2` 外部集成、`3` 平台扩展、`4` 开发示例
 - `--menu-root`：菜单根节点（对应 `hg_admin_menu.name`），默认等于 `name`
-- 生成器存在同名模块/目标文件时 fail-closed 拒绝覆写；生成结果可用 `go run main.go doctor --json` 复核
-- 生成**不依赖**也不修改 `server/resource/generate/default/addon/` 模板；模板仅作参考阅读
+- 生成器存在同名模块/目标文件时 fail-closed 拒绝覆写；仅带 `@AutoGenerate` 标记的文件可按 `--force` 规则覆盖，生成结果用 `bash scripts/verify.sh --fast` 复核
+- **实际产物范围**：CLI `gen addon` 只生成 10 文件极简可运行骨架（`main.go`、`global/global.go`、`global/init.go`、`router/admin.go`、`router/genrouter/init.go`、`logic/logic.go`、`service/doc.go`、`addons/modules/<name>.go`、web api/views 各 `.gitkeep`）；不生成 `api/controller/model/crons/queues/resource` 等目录，需按需手工补充；`server/resource/generate/default/addon/` 的丰富模板当前未启用、仅作参考，生成器也不修改模板
 
 前端目录由生成器创建：
 
@@ -229,7 +229,7 @@ WebSocket：/socket/<addonName>/...
 
 ## 6. 运行期启停与配置隔离
 
-- 模块编译期注册；平台在「系统设置 → 模块中心」通过 `/addons/status` 控制运行期启停，HTTP/WebSocket/Cron/Queue 即时生效，无需重启；不再提供在线安装/更新/卸载/源码构建入口。
+- 模块编译期注册；平台在「组织权限 → 模块中心」通过 `/addons/status` 控制运行期启停，HTTP/WebSocket/Cron/Queue 即时生效，无需重启；不再提供在线安装/更新/卸载/源码构建入口。
 - HTTP 由 `service.Middleware().Addon` 自动熔断；WebSocket 事件名必须为 `admin/addons/<addonName>/<event>` 或 `addons/<addonName>/<event>`，否则统一守卫无法识别。
 - 自定义 Cron/Queue 执行入口**首行**必须守卫（`ARCH-04` 强制）：
 
@@ -313,7 +313,7 @@ queue.SendDelayMsg(consts.QueueMyTopic, data, 10) // redis: 秒；rocketmq: 延�
 5. 平台型能力发布前在 `consts.PlatformOnlyModules` 登记。
 6. 跨项目同步底座升级：采用**原子 commit + `docs/framework-upgrade/` 变更说明 + AI 定向合入 + 门禁验真**，
    不依赖机械零冲突 merge、独立多仓 SDK 或事件总线。
-7. 门禁：`go run main.go doctor --json` → `bash scripts/check-arch.sh` → `bash scripts/test-tenant.sh --fresh`。
+7. 门禁：统一执行 `bash scripts/verify.sh --fast --json`；交付前执行 `bash scripts/verify.sh --full --json`（底层含 arch-doctor、go build/vet、前端 typecheck/单测/构建、独立验证库全量回归与 git diff --check）。
 
 ## 11. 新增插件检查清单
 
@@ -332,7 +332,7 @@ queue.SendDelayMsg(consts.QueueMyTopic, data, 10) // redis: 秒；rocketmq: 延�
 
 ## 12. 参考实现
 
-- 完整插件：`server/addons/hgexample/`（main/global/router/genrouter/logic/config）
+- 参考插件（非运行期模块）：`server/addons/hgexample/`（main/global/router/genrouter/logic/config；已从生产 `addons/modules/` 摘除，仅作代码结构参考与测试夹具）
 - 插件路由注册：`server/addons/hgexample/router/admin.go`
 - 插件 genrouter：`server/addons/hgexample/router/genrouter/`
 - 插件调用主模块服务：`server/addons/hgexample/logic/sys/config.go`

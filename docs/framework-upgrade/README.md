@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 | UPG-M1 | [01-module-center-design.md](01-module-center-design.md) | 架构设计 | DONE | 去“插件市场化”，将 `/addons` 升级为模块中心（UPG-IA1 后归入「组织权限」），补齐 `hg_sys_addons_config` 多租户覆盖与全链路熔断，并与「套餐管理」形成 SaaS 闭环 |
 | UPG-M1 | [02-module-center-goal-executable.md](02-module-center-goal-executable.md) | 可执行 Goal | DONE | 面向 ZCode `/goal` 一次性端到端落地的 M1-01～M1-08 任务卡、5 道门禁、测试规范与安全清单（Goal ID: `FG-UPG-M1-2026Q4`） |
-| UPG-M1 | [03-ai-module-integration-guide.md](03-ai-module-integration-guide.md) | 接入规范 | DONE | AI 时代外部 GitHub 仓库 / 新业务模块接入 FireGo 的标准契约与验收清单 |
+| UPG-M1 | [03-ai-module-integration-guide.md](03-ai-module-integration-guide.md) | 接入规范 | SUPERSEDED | 历史接入指南，已由 `.agents/skills/firego-new-module/SKILL.md` 取代，仅作背景参考 |
 | UPG-D1 | [04-dev-workflow-goal-executable.md](04-dev-workflow-goal-executable.md) | 可执行 Goal | DONE | 本地双热更新开发流（`gf run` @8000 + Vite HMR @8001）与 `scripts/start.sh` macOS/Linux 跨平台升级（Goal ID: `FG-UPG-D1-2026Q4`） |
 | UPG-A1 | [05-ai-native-foundation-design.md](05-ai-native-foundation-design.md) | 架构设计 | DONE | FireGo AI-Native 工程底座：`inspect` 实时自省、`gen` 无头 CLI、`doctor` 架构体检、`AGENTS.md` 瘦身 + Skills、零漂移 AI 代码工作台（UPG-IA1 后归入「系统运维」） |
 | UPG-A1 | [06-ai-native-foundation-goal-executable.md](06-ai-native-foundation-goal-executable.md) | 可执行 Goal | DONE | 面向 ZCode `/goal` 一次性落地的 A1-01～A1-07 任务卡、5 道门禁与安全清单（Goal ID: `FG-UPG-A1-2026Q4`） |
@@ -22,7 +22,7 @@
 | UPG-DP3 | [12-tenant-subfeature-cleanup-goal-executable.md](12-tenant-subfeature-cleanup-goal-executable.md) | 可执行 Goal | DONE | 租户面共享子功能与配置双面清理：封堵 `/tenant/config/get` 平台密钥泄露与前端 8 个平台 Tab/运维字段残留、修复租户保存基本设置、收口 `Provinces` 共享表写权限（`p27`）及 `Ems/Sms.SendTest`、优化部门类型与字典只读覆盖体验；DP3-01～06 全绿留证 `evidence/dp3/`（Goal ID: `FG-UPG-DP3-2026Q4`） |
 | UPG-A2 | [13-ai-onboarding-architecture-clarity-goal-executable.md](13-ai-onboarding-architecture-clarity-goal-executable.md) | 可执行 Goal | DONE | 新 AI 首次上手与架构心智模型清晰化：升级 `AGENTS.md` 首屏架构总览与开工 3 问、补齐薄 `CLAUDE.md`/Copilot 入口、清理过期多租户文档、增强 `inspect --json` 输出双面拓扑/C 架构/`tenantconf.OverridableKeys()`；A2-01～05 全绿留证 `evidence/a2/`（Goal ID: `FG-UPG-A2-2026Q4`） |
 | 流程规范 | [14-ai-goal-workflow-guide.md](14-ai-goal-workflow-guide.md) | 协作指南 | ACTIVE | FireGo 推荐 AI 协作工作流：规划/复核 AI + ZCode `/goal` 执行器双角色制衡、6 步闭环、极简提示词模板与零信任复核清单 |
-| UPG-A3 | [15-ai-dev-loop-hardening-goal-executable.md](15-ai-dev-loop-hardening-goal-executable.md) | 可执行 Goal | TODO | AI 研发闭环加固：统一 `verify` 入口与 CI 同源、测试门禁自动发现/安全护栏/preflight、`doctor` 可解析状态模型与 DOC-01、`gen` 可审阅 dry-run 与副作用显式化、前端 typecheck 与黄金样板/模板修复、`inspect` 项目地图、文档纠偏与任务配方 Skill（Goal ID: `FG-UPG-A3-2026Q4`） |
+| UPG-A3 | [15-ai-dev-loop-hardening-goal-executable.md](15-ai-dev-loop-hardening-goal-executable.md) | 可执行 Goal | DONE | AI 研发闭环加固：统一 `verify` 入口与 CI 同源、测试门禁自动发现/安全护栏/preflight、`doctor` 可解析状态模型与 DOC-01、`gen` 可审阅 dry-run 与副作用显式化、前端 typecheck 与黄金样板/模板修复、`inspect` 项目地图、文档纠偏与任务配方 Skill（Goal ID: `FG-UPG-A3-2026Q4`） |
 
 ---
 

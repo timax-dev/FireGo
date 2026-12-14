@@ -1,5 +1,7 @@
 # 多租户文档
 
+> last-updated: 2026-12-14 · 基线：v3.3.0 · 回归基线：983 断言（`bash scripts/test-tenant.sh --fresh`，历史 615 为 P0～P6 归档值）
+
 本目录是多租户能力的文档入口。文档统一使用英文文件名、两位数字前缀，便于持续新增与排序：
 
 ```text
@@ -37,7 +39,7 @@ docs/multi-tenant/
 ## 当前状态
 
 - 方案：共享库 + `tenant_id` 行级隔离（方案 A）。
-- **C 架构进度（2026-12-08）**：P0 隔离加固、P1 账号/成员模型（可回滚）、P2 账号权威登录/Token 版本/权限拆分、P3 多成员/邀请状态机/不可逆守卫、P4 登录切换/两阶段开通/前端选择、P5 成员 Join/软删恢复/我的租户 **均已完成并通过 Gate 0–5**；默认 `authMembership.model=account`。P6-01 停止双写为破坏性变更 DEFERRED（需稳定发布周期+备份，已备 `.disabled` 迁移）；P6-01 停双写为破坏性变更 DEFERRED（已书面确认）。**P7 已用本地 staging（Docker PG18+Redis7，独立 :8090，isCluster+redis）真实执行**：P7-01 备份/P7-02 迁移演练/P7-03 告警规则/P7-04 smoke(10/10)/P7-05 回滚演练(含 P3 不可逆守卫、Redis 重连) 均 DONE，证据见 `evidence/p7/`；P7-06 24h 观察为 PARTIAL（时间不可压缩，需满 24h 回填）。按 §4 DoD-8，P7-06 满 24h 后 Goal 方可收口，当前 **IN_PROGRESS**。详见 `evidence/2026-12-08_P*_summary.md`。
+- **C 架构进度（2026-12-08）**：P0 隔离加固、P1 账号/成员模型（可回滚）、P2 账号权威登录/Token 版本/权限拆分、P3 多成员/邀请状态机/不可逆守卫、P4 登录切换/两阶段开通/前端选择、P5 成员 Join/软删恢复/我的租户 **均已完成并通过 Gate 0–5**；默认 `authMembership.model=account`。P6-01 停止双写为破坏性变更 DEFERRED（需稳定发布周期+备份，已备 `.disabled` 迁移并书面确认）。**P7 已用本地 staging（Docker PG18+Redis7，独立 :8090，isCluster+redis）真实执行**：P7-01 备份/P7-02 迁移演练/P7-03 告警规则/P7-04 smoke(10/10)/P7-05 回滚演练(含 P3 不可逆守卫、Redis 重连) 均 DONE，证据见 `evidence/p7/`；P7-06 24h 观察为 PARTIAL（时间不可压缩，需满 24h 回填）。按 §4 DoD-8，P7-06 满 24h 后 Goal 方可收口，当前 **IN_PROGRESS**。详见 `evidence/2026-12-08_P*_summary.md`。
 - 部署库：PostgreSQL；MySQL 脚本同步维护但未实跑全新安装。
 - **P8 代码生成器归属域（2026-12-09，P8-01～P8-05 全部 DONE）**：生成器已支持 platform/tenant/account 三域声明；D9～D13 全部落地；运行时 R1～R4（写入填充/读取隔离/表登记/账号内唯一性）已交付，`AccountScopeSupported()` 返回 true。设计见 [08-codegen-data-scope.md](08-codegen-data-scope.md)，执行记录见 [09-p8-goal-executable.md](09-p8-goal-executable.md)。
 - **双面分离（UPG-DP1，`v3.3.0` 已落地）**：单二进制双面——平台控制面 `/platform/*`（`PlatformAuth`）与租户业务面 `/tenant/*`（`TenantAuth`）按身份强制隔离；平台→租户经 30 秒一次性 Handoff 票据（`super`/`readonly` 双模式）；旧 `/admin/*` 仅 `router.admin.legacyCompat=true` 兼容过渡。租户业务研发与调试默认走 `/tenant`，开发铁律以根目录 [AGENTS.md](../../AGENTS.md) 为准。见 [09-dual-plane-separation-goal-executable.md](../framework-upgrade/09-dual-plane-separation-goal-executable.md)。
@@ -48,18 +50,19 @@ docs/multi-tenant/
 - **2026-12-07 复审结论（历史快照）**：当时 468 项断言只证明已覆盖用例通过，不代表全部隔离边界闭环；所列无身份/平台隐式跨租户、无 `tenant_id` 表自动共享、代管写入未统一拦截、超管角色缺少平台租户条件，**已由 P0 隔离加固（P0-01～P0-05）全部关闭**，现状见 [01-design.md](01-design.md) §7。
 - 多实例部署硬要求：`system.isCluster=true`、Redis Pub/Sub、`cache.adapter=redis`（P0-07 启动强校验）。Pub/Sub 自动重连与重连后全量兜底、casbin 周期刷新已由 P0-08 加固；仍不得仅凭广播实测延迟认定集群可靠收敛。
 - 多租户生产环境应关闭现有自助注册；`multiTenant.enable=false` 会关闭隔离，不是安全回滚手段。
-- 上线缺口：预发迁移演练、监控告警、回滚演练、24 小时观察仍需补做或取得明确上线审批（隔离/集群加固已由 P0 完成，本地 staging 演练记录见 P7）。
+- 上线历史缺口（P7 本地 staging 已完成演练，证据见 `evidence/p7/`）：24 小时观察仍按时间要求留档，不改变当前代码门禁结论。
 - 未实现：套餐计费、域名白标、租户编码登录。
 - 账号模型：C 架构「全局账号 + 租户成员关系」**已落地为默认模型**（`authMembership.model=account`）——一个自然人一个全局账号 `hg_admin_account`（登录名全局唯一、手机号非空时唯一），经 `hg_admin_member` 可加入多个租户并各持部门/角色，登录后选择或切换租户；设计见 [04-global-account-membership.md](04-global-account-membership.md)。
 
 ## 快速入口
 
 ```bash
+# 统一验证入口（本地与 CI 同源）
+bash scripts/verify.sh --fast --json
+bash scripts/verify.sh --full --json   # 底层含 test-tenant.sh --fresh 独立验证库回归
+
 # 全量租户回归（独立全新种子库，不触碰开发库）
 bash scripts/test-tenant.sh --fresh
-
-# 前端构建
-cd web && pnpm build
 
 # 让集群各节点重建 casbin 策略（当前版本自动广播）
 ./hotgo tools -m casbin -a1 refresh
