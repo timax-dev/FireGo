@@ -25,16 +25,22 @@ var (
 
 >> 人类可读摘要  [go run main.go inspect]
 >> 纯净 JSON 输出 [go run main.go inspect --json]
+>> 按需项目地图  [go run main.go inspect --json --map]
 `,
 		Arguments: []gcmd.Argument{
 			{Name: "json", Brief: "输出纯净 JSON 到 stdout", Orphan: true},
+			{Name: "map", Brief: "按需附加全量项目地图 projectMap", Orphan: true},
 		},
 		Func: func(ctx context.Context, parser *gcmd.Parser) (err error) {
 			root, err := aiServerRoot()
 			if err != nil {
 				return err
 			}
-			report, err := aikit.Inspect(ctx, root)
+			var opts []aikit.InspectOption
+			if aiHasOption(parser, "map") {
+				opts = append(opts, aikit.WithProjectMap())
+			}
+			report, err := aikit.Inspect(ctx, root, opts...)
 			if err != nil {
 				return err
 			}

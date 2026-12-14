@@ -78,6 +78,7 @@ var doctorRules = []doctorRule{
 	{ArchRuleFrontendConvention, "前端 HTTP/UI 规范", "web/src/views 与 web/src/api 禁止裸 axios/element-plus/ant-design-vue", checkFrontendConvention},
 	{ArchRuleMigrationPair, "双端迁移成对", "storage/data/migrate 下 p<N> 与 biz_* 的 pgsql 与 mysql 脚本必须按基名成对存在", checkMigrationPair},
 	{ArchRuleDualPlaneBoundary, "双面边界隔离", "平台控制器不得进入 Tenant，租户业务/通用生成路由不得进入 Platform，非平台插件禁止注册 /platform", checkDualPlaneBoundary},
+	{ArchRuleDocsTruth, "文档路径真实性", "AGENTS.md 存在且 ≤290 行；AGENTS.md 与 .agents/skills/**/SKILL.md 的现行仓库路径引用存在（跳过含 < { * 的占位/通配写法，不扫描历史文档/evidence）", checkDocsTruth},
 }
 
 // DoctorRuleCount 返回 doctor 规则总数（帮助文案与校验共用，避免硬编码）。

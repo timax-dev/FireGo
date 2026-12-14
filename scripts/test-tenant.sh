@@ -14,7 +14,7 @@
 #   1) 校验 VERIFY_DB 名称安全（必须含 verify 或 test，大小写不敏感）
 #   2) preflight 检查 PostgreSQL 与 Redis 可达
 #   3) 由 storage/data/hotgo-pg.sql 新建独立数据库
-#   4) 复制 server 树到临时目录，仅把副本的数据库连接指向验证库
+#   4) 复制 server 树到临时仓库层级，仅把副本的数据库连接指向验证库（仓库级文档以只读链接复用同源上下文）
 #   5) 在副本内运行测试（测试用相对路径定位 server 根，故天然隔离）
 #
 # 环境变量（默认对应 docker-compose.pgsql.yaml）：
@@ -270,18 +270,21 @@ if [[ "$FRESH" -eq 1 ]]; then
   psql_exec "$VERIFY_DB" -v ON_ERROR_STOP=1 < "$ROOT/server/storage/data/hotgo-pg.sql" >/dev/null
   echo "    种子导入完成"
 
-  TMPDIR_COPY="$(mktemp -d "${TMPDIR:-/tmp}/tenant-ci-server-XXXXXX")"
-  cp -a "$ROOT/server/." "$TMPDIR_COPY/"
-  # 扁平 server 副本不含仓库 scripts/；为 aikit verify_test 提供被测薄入口脚本（不改变业务测试语义）
-  if [[ -f "$ROOT/scripts/verify.sh" ]]; then
-    mkdir -p "$TMPDIR_COPY/scripts"
-    cp "$ROOT/scripts/verify.sh" "$TMPDIR_COPY/scripts/verify.sh"
-  fi
+  TMPDIR_COPY="$(mktemp -d "${TMPDIR:-/tmp}/tenant-ci-repo-XXXXXX")"
+  mkdir -p "$TMPDIR_COPY/server"
+  cp -a "$ROOT/server/." "$TMPDIR_COPY/server/"
+  # 保持仓库层级：复制 server 树，并以只读符号链接复用仓库级文档/skills/脚本，
+  # 使 doctor DOC-01 与 inspect projectMap 的真实仓库基线在隔离副本中看到同源上下文。
+  for rel in AGENTS.md CLAUDE.md README.md .agents docs web .github scripts; do
+    if [[ -e "$ROOT/$rel" && ! -e "$TMPDIR_COPY/$rel" ]]; then
+      ln -s "$ROOT/$rel" "$TMPDIR_COPY/$rel"
+    fi
+  done
 
   # config.yaml 被 gitignore，CI 检出时不存在，需由示例初始化
-  CFG="$TMPDIR_COPY/manifest/config/config.yaml"
+  CFG="$TMPDIR_COPY/server/manifest/config/config.yaml"
   if [[ ! -f "$CFG" ]]; then
-    cp "$TMPDIR_COPY/manifest/config/config.example.yaml" "$CFG"
+    cp "$TMPDIR_COPY/server/manifest/config/config.example.yaml" "$CFG"
     echo "    由 config.example.yaml 初始化副本配置"
   fi
 
@@ -292,7 +295,7 @@ if [[ "$FRESH" -eq 1 ]]; then
   rm -f "$CFG.bak"
   grep -qE "^[[:space:]]*link: \"pgsql:.*/$VERIFY_DB\"" "$CFG" \
     || { echo "副本数据库连接改写失败" >&2; exit 2; }
-  WORK="$TMPDIR_COPY"
+  WORK="$TMPDIR_COPY/server"
   echo "    服务端副本: $WORK"
 else
   echo "==> 使用现有开发库运行（不新建数据库）"

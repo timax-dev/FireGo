@@ -1,5 +1,6 @@
 <template>
   <div>
+    <!-- @AutoGenerate Version @{.hgVersion} -->
     <!-- 新增/编辑统一使用抽屉（与详情页交互一致，不再使用弹窗） -->
     <!-- mask-closable 默认 true：点击抽屉外的空白遮罩即关闭 -->
     <n-drawer v-model:show="showModal" :width="dialogWidth" placement="right">
@@ -37,6 +38,7 @@
 </template>
 
 <script lang="ts" setup>
+  import { ref, computed } from 'vue';
 @{.script.import}  import { useProjectSettingStore } from '@/store/modules/projectSetting';
   import { useMessage } from 'naive-ui';
   import { adaModalWidth } from '@/utils/hotgo';
@@ -44,7 +46,7 @@
   const emit = defineEmits(['reloadTable']);
   const message = useMessage();
   const settingStore = useProjectSettingStore();
-  @{ if eq .options.DictOps.Has true }const dict = useDictStore();@{end}
+  @{ if eq .options.Step.EditHasDict true }const dict = useDictStore();@{end}
   const loading = ref(false);
   const showModal = ref(false);
   const formValue = ref<State>(newState(null));
@@ -107,7 +109,7 @@
     loading.value = true;
     View({ @{.pk.TsName}: state.@{.pk.TsName} })
       .then((res) => {
-        formValue.value = res;
+        formValue.value = newState(res);
       })
       .finally(() => {
         loading.value = false;
@@ -119,5 +121,9 @@
   });
 </script>
 
-<style lang="less"></style>
+<style lang="less">
+.editor-field {
+  height: 450px;
+}
+</style>
 

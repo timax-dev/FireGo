@@ -13,6 +13,7 @@ import (
 )
 
 func (l *gCurd) webIndexTplData(ctx context.Context, in *CurdPreviewInput) (g.Map, error) {
+	ensureTreeFields(in)
 	var (
 		data              = make(g.Map)
 		importBuffer      = bytes.NewBuffer(nil)
@@ -111,13 +112,14 @@ func (l *gCurd) webIndexTplData(ctx context.Context, in *CurdPreviewInput) (g.Ma
 	}
 
 	// 导入基础包
+	importBuffer.WriteString("  import " + ImportWebMethod(importVueMethod) + " from 'vue';\n")
 	importBuffer.WriteString("  import { useDialog, useMessage } from 'naive-ui';\n")
 	importBuffer.WriteString("  import { BasicTable, TableAction } from '@/components/Table';\n")
 	importBuffer.WriteString("  import { BasicForm, useForm } from '@/components/Form/index';\n")
 	importBuffer.WriteString("  import { usePermission } from '@/hooks/web/usePermission';\n")
 
-	// 导入字典
-	if in.options.DictOps.Has {
+	// 导入字典（仅状态字典实际参与时）
+	if in.options.Step.HasStatus && in.options.StatusDictType != "" {
 		importBuffer.WriteString("  import { useDictStore } from '@/store/modules/dict';\n")
 	}
 

@@ -19,10 +19,14 @@ func newTempRepo(t *testing.T) string {
 		filepath.Join(repo, "server"),
 		filepath.Join(repo, "web", "src", "views"),
 		filepath.Join(repo, "web", "src", "api"),
+		filepath.Join(repo, ".agents", "skills"),
 	} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("创建临时仓库目录失败: %v", err)
 		}
+	}
+	if err := os.WriteFile(filepath.Join(repo, "AGENTS.md"), []byte("# Test Repo\n"), 0o644); err != nil {
+		t.Fatalf("写入 AGENTS.md 失败: %v", err)
 	}
 	return repo
 }
@@ -54,8 +58,8 @@ func mustRunDoctor(t *testing.T, repo string) *DoctorReport {
 	if err != nil {
 		t.Fatalf("RunDoctor 失败: %v", err)
 	}
-	if report.RuleCount != 8 {
-		t.Fatalf("ruleCount 期望 8，实际 %d", report.RuleCount)
+	if report.RuleCount != 9 {
+		t.Fatalf("ruleCount 期望 9，实际 %d", report.RuleCount)
 	}
 	return report
 }
@@ -519,8 +523,8 @@ func TestDoctorReportShape(t *testing.T) {
 	if report.SchemaVersion != DoctorSchemaVersion {
 		t.Fatalf("schemaVersion 期望 %q，实际 %q", DoctorSchemaVersion, report.SchemaVersion)
 	}
-	if len(report.Rules) != 8 {
-		t.Fatalf("rules 期望 8 条，实际 %d", len(report.Rules))
+	if len(report.Rules) != 9 {
+		t.Fatalf("rules 期望 9 条，实际 %d", len(report.Rules))
 	}
 	if report.SkippedCount == 0 {
 		t.Fatalf("仅含迁移目录的临时仓库应对缺失目标目录的规则标记 SKIPPED: %+v", report.Rules)
@@ -616,8 +620,8 @@ func TestDoctorCLIJSON(t *testing.T) {
 	if !payload.Passed || payload.ErrorCount != 0 {
 		t.Fatalf("基线必须全绿: passed=%v errors=%d", payload.Passed, payload.ErrorCount)
 	}
-	if payload.RuleCount != 8 || len(payload.Rules) != 8 {
-		t.Fatalf("规则数期望 8，实际 ruleCount=%d rules=%d", payload.RuleCount, len(payload.Rules))
+	if payload.RuleCount != 9 || len(payload.Rules) != 9 {
+		t.Fatalf("规则数期望 9，实际 ruleCount=%d rules=%d", payload.RuleCount, len(payload.Rules))
 	}
 	for _, rule := range payload.Rules {
 		if rule.Status != "PASS" && rule.Status != "FAIL" && rule.Status != "SKIPPED" && rule.Status != "ERROR" {

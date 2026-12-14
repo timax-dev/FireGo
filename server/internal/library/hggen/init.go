@@ -7,6 +7,9 @@ package hggen
 
 import (
 	"context"
+	"fmt"
+
+	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gfile"
 	"github.com/gogf/gf/v2/util/gconv"
@@ -79,52 +82,66 @@ func GetDaoConfig(group string) gendao.CGenDaoInput {
 	return inp
 }
 
-func InIt(ctx context.Context) {
+// Init 加载 `hack/config.yaml` 的 gfcli.gen 配置；失败返回 error，不触发 Fatalf/退出。
+func Init(ctx context.Context) error {
+	_ = ctx
 	path, err := gfile.Search(cliFolderName)
 	if err != nil {
-		g.Log().Fatalf(ctx, "get cli configuration file:%v, err:%+v", cliFolderName, err)
+		return gerror.Wrapf(err, "查找 CLI 配置 %s 失败", cliFolderName)
 	}
 	if path == "" {
-		g.Log().Fatalf(ctx, "get cli configuration file:%v fail", cliFolderName)
+		return gerror.Newf("未找到 CLI 配置 %s（需在 server 根目录执行）", cliFolderName)
 	}
-	if config == nil {
-		config = make(g.Map)
+	config = make(g.Map)
+	if err = yaml.Unmarshal(gfile.GetBytes(path), &config); err != nil {
+		return gerror.Wrapf(err, "解析 CLI 配置 %s 失败", cliFolderName)
 	}
-	err = yaml.Unmarshal(gfile.GetBytes(path), &config)
-	if err != nil {
-		g.Log().Fatalf(ctx, "load cli configuration file:%v, yaml err:%+v", cliFolderName, err)
-	}
-	loadConfig(ctx)
+	return loadConfig(ctx)
 }
 
-func loadConfig(ctx context.Context) {
-	if _, ok := config["gfcli"]; !ok {
-		g.Log().Fatalf(ctx, RequiredErrorTag, "gfcli")
+// InIt 兼容旧调用入口：配置错误时按框架日志 fatal 中断（CLI 新入口改用 Init 返回错误）。
+func InIt(ctx context.Context) {
+	if err := Init(ctx); err != nil {
+		g.Log().Fatalf(ctx, "%+v", err)
 	}
+}
 
-	if _, ok := config["gfcli"].(g.Map)["gen"]; !ok {
-		g.Log().Fatalf(ctx, RequiredErrorTag, "gfcli.gen")
-	}
-
-	dao, ok := config["gfcli"].(g.Map)["gen"].(map[string]interface{})["dao"]
+func loadConfig(ctx context.Context) error {
+	_ = ctx
+	gfcli, ok := config["gfcli"].(g.Map)
 	if !ok {
-		g.Log().Fatalf(ctx, RequiredErrorTag, "gfcli.gen.dao")
+		return gerror.Newf(RequiredErrorTag, "gfcli")
+	}
+	gen, ok := gfcli["gen"].(map[string]interface{})
+	if !ok {
+		return gerror.Newf(RequiredErrorTag, "gfcli.gen")
+	}
+	dao, ok := gen["dao"]
+	if !ok {
+		return gerror.Newf(RequiredErrorTag, "gfcli.gen.dao")
 	}
 	daoConf, ok := dao.([]interface{})
 	if !ok {
-		g.Log().Fatalf(ctx, RequiredErrorTag, "gfcli.gen.dao format error")
+		return gerror.Newf(RequiredErrorTag, "gfcli.gen.dao format error")
 	}
 	daoConfig = daoConf
 	for _, v := range daoConfig {
-		if _, ok := v.(g.Map)["group"].(string); !ok {
-			g.Log().Fatalf(ctx, "group must be configured in %s: `gfcli.gen.dao` and must be the same as the database group", cliFolderName)
+		m, ok := v.(g.Map)
+		if !ok {
+			return gerror.Newf("gfcli.gen.dao item must be map in %s", cliFolderName)
+		}
+		if _, ok := m["group"].(string); !ok {
+			return gerror.Newf("group must be configured in %s: `gfcli.gen.dao` and must be the same as the database group", cliFolderName)
 		}
 	}
-
-	if serviceConf, ok := config["gfcli"].(g.Map)["gen"].(map[string]interface{})["service"]; ok {
-		if serviceConfig == nil {
-			serviceConfig = make(g.Map)
+	if serviceConf, ok := gen["service"]; ok {
+		if sc, ok := serviceConf.(g.Map); ok {
+			serviceConfig = sc
+		} else if sc, ok := serviceConf.(map[string]interface{}); ok {
+			serviceConfig = g.Map(sc)
+		} else {
+			return gerror.New(fmt.Sprintf("gfcli.gen.service format error in %s", cliFolderName))
 		}
-		serviceConfig = serviceConf.(g.Map)
 	}
+	return nil
 }

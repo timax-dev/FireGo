@@ -3,7 +3,7 @@
 #
 # 用法：
 #   bash scripts/verify.sh                 # 默认 --fast
-#   bash scripts/verify.sh --fast          # arch-doctor / go-build / go-vet / web-build
+#   bash scripts/verify.sh --fast          # arch-doctor / go-build / go-vet / web-build / frontend-typecheck / frontend-unit-test
 #   bash scripts/verify.sh --full          # fast + tenant-regression + git-diff-check
 #   bash scripts/verify.sh --fast --json   # stdout 仅输出合法 JSON，报告写入 server/.temp/verify-report.json
 #   bash scripts/verify.sh --full --json
@@ -89,6 +89,18 @@ register_fast_checks() {
     "pnpm build" \
     "$ROOT/web" \
     "修复前端构建错误：cd web && pnpm install && pnpm build"
+  register_check \
+    "frontend-typecheck" \
+    "前端类型检查 (渐进收口范围)" \
+    "pnpm typecheck" \
+    "$ROOT/web" \
+    "修复黄金样板/生成模板类型错误：cd web && pnpm typecheck"
+  register_check \
+    "frontend-unit-test" \
+    "前端纯单测" \
+    "pnpm test:unit" \
+    "$ROOT/web" \
+    "修复前端纯单测：cd web && pnpm test:unit"
 }
 
 register_full_extra_checks() {

@@ -1,7 +1,43 @@
+// @AutoGenerate Version @{.hgVersion}
 import { http, jumpExport } from '@/utils/http/axios';
 
+// 基础请求/响应类型（去除隐式 any）
+export type QueryValue = string | number | boolean | null | undefined | QueryValue[];
+export interface Recordable<T = any> {
+  [key: string]: T;
+}
+export interface PageResult<T = Recordable> {
+  list: T[];
+  page?: number;
+  pageSize?: number;
+  totalCount?: number;
+  pageCount?: number;
+}
+export interface ListParams extends Recordable<QueryValue> {
+  page?: number;
+  pageSize?: number;
+}
+export interface EditParams extends Recordable<QueryValue> {
+  id?: number;
+}
+export interface DeleteParams extends Recordable<QueryValue> {
+  id?: number | number[];
+}
+export interface StatusParams extends Recordable<QueryValue> {
+  id: number;
+  status: number;
+}
+export interface SwitchParams extends Recordable<QueryValue> {
+  id: number;
+  key: string;
+  value: number;
+}
+export interface ViewParams extends Recordable<QueryValue> {
+  id: number;
+}
+
 // 获取@{.tableComment}列表
-export function List(params) {
+export function List(params: ListParams): Promise<PageResult> {
   return http.request({
     url: '/@{.apiPrefix}/list',
     method: 'get',
@@ -10,7 +46,7 @@ export function List(params) {
 }
 @{ if eq .options.Step.HasDel true }
 // 删除/批量删除@{.tableComment}
-export function Delete(params) {
+export function Delete(params: DeleteParams): Promise<unknown> {
   return http.request({
     url: '/@{.apiPrefix}/delete',
     method: 'POST',
@@ -20,7 +56,7 @@ export function Delete(params) {
 @{end}
 @{ if eq .options.Step.HasEdit true }
 // 添加/编辑@{.tableComment}
-export function Edit(params) {
+export function Edit(params: EditParams): Promise<unknown> {
   return http.request({
     url: '/@{.apiPrefix}/edit',
     method: 'POST',
@@ -30,7 +66,7 @@ export function Edit(params) {
 @{end}
 @{ if eq .options.Step.HasStatus true }
 // 修改@{.tableComment}状态
-export function Status(params) {
+export function Status(params: StatusParams): Promise<unknown> {
   return http.request({
     url: '/@{.apiPrefix}/status',
     method: 'POST',
@@ -40,7 +76,7 @@ export function Status(params) {
 @{end}
 @{ if eq .options.Step.HasSwitch true }
 // 操作@{.tableComment}开关
-export function Switch(params) {
+export function Switch(params: SwitchParams): Promise<unknown> {
   return http.request({
     url: '/@{.apiPrefix}/switch',
     method: 'POST',
@@ -50,7 +86,7 @@ export function Switch(params) {
 @{end}
 @{ if or (eq .options.Step.HasView true) (eq .options.Step.HasEdit true) }
 // 获取@{.tableComment}指定详情
-export function View(params) {
+export function View(params: ViewParams): Promise<Recordable> {
   return http.request({
     url: '/@{.apiPrefix}/view',
     method: 'GET',
@@ -60,7 +96,7 @@ export function View(params) {
 @{end}
 @{ if eq .options.Step.HasMaxSort true }
 // 获取@{.tableComment}最大排序
-export function MaxSort() {
+export function MaxSort(): Promise<{ sort: number }> {
   return http.request({
     url: '/@{.apiPrefix}/maxSort',
     method: 'GET',
@@ -69,13 +105,13 @@ export function MaxSort() {
 @{end}
 @{ if eq .options.Step.HasExport true }
 // 导出@{.tableComment}
-export function Export(params) {
+export function Export(params?: ListParams): void {
   jumpExport('/@{.apiPrefix}/export', params);
 }
 @{end}
 @{ if eq .options.Step.IsTreeTable true }
 // 获取@{.tableComment}关系树选项
-export function TreeOption() {
+export function TreeOption(): Promise<Recordable[]> {
   return http.request({
     url: '/@{.apiPrefix}/treeOption',
     method: 'GET',

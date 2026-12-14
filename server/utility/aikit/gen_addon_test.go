@@ -2,6 +2,7 @@ package aikit
 
 import (
 	"context"
+	"errors"
 	"go/parser"
 	"go/token"
 	"os"
@@ -19,10 +20,14 @@ func newGenRepo(t *testing.T) string {
 		filepath.Join(repo, "server", "addons"),
 		filepath.Join(repo, "web", "src", "api"),
 		filepath.Join(repo, "web", "src", "views"),
+		filepath.Join(repo, ".agents", "skills"),
 	} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("创建目录失败: %v", err)
 		}
+	}
+	if err := os.WriteFile(filepath.Join(repo, "AGENTS.md"), []byte("# Test Repo\n"), 0o644); err != nil {
+		t.Fatalf("写入 AGENTS.md 失败: %v", err)
 	}
 	return repo
 }
@@ -218,7 +223,7 @@ func TestGenAddonDualPlaneRouter(t *testing.T) {
 			if err != nil {
 				t.Fatalf("RunDoctor 失败: %v", err)
 			}
-			if report.RuleCount != 8 || report.ErrorCount != 0 {
+			if report.RuleCount != 9 || report.ErrorCount != 0 {
 				for _, issue := range report.Issues {
 					t.Logf("doctor 问题: %s %s:%d %s", issue.RuleID, issue.File, issue.Line, issue.Message)
 				}
@@ -300,5 +305,101 @@ func TestGenAddonGeneratedCodeCompiles(t *testing.T) {
 	cmd.Stderr = &stderr
 	if out, err := cmd.Output(); err != nil {
 		t.Fatalf("生成的插件骨架编译失败: %v\nstderr:\n%s\nstdout:\n%s", err, stderr.String(), truncate(string(out), 2000))
+	}
+}
+
+// TestGenAddonEnvelopeAndForce A3-04：统一信封字段、冲突结构化错误与 @AutoGenerate 覆盖规则。
+func TestGenAddonEnvelopeAndForce(t *testing.T) {
+	repo := newGenRepo(t)
+	spec := validAddonSpec()
+	spec.DryRun = true
+	spec.Diff = true
+	result, err := GenAddon(context.Background(), repo, spec)
+	if err != nil {
+		t.Fatalf("dry-run 失败: %v", err)
+	}
+	if result.SchemaVersion != GenSchemaVersion || result.Command != "gen addon" || !result.Success || !result.DryRun {
+		t.Fatalf("信封字段异常: %+v", result.GenEnvelope)
+	}
+	if result.SideEffects == nil || result.NextSteps == nil {
+		t.Fatalf("sideEffects/nextSteps 必须为非 nil 数组: %+v", result.GenEnvelope)
+	}
+	for _, f := range result.Files {
+		if f.Action != "create" || !f.Required || f.Bytes == 0 || len(f.SHA256) != 64 || f.Diff == "" {
+			t.Fatalf("dry-run 文件元数据不完整: %+v", f)
+		}
+	}
+
+	// 实际生成后再 dry-run：必须返回结构化 CONFLICT 且不写入新文件
+	spec.DryRun = false
+	spec.Diff = false
+	if _, err = GenAddon(context.Background(), repo, spec); err != nil {
+		t.Fatalf("首次生成失败: %v", err)
+	}
+	spec.DryRun = true
+	_, err = GenAddon(context.Background(), repo, spec)
+	var ge *GenError
+	if !errors.As(err, &ge) || ge.Code != GenCodeConflict {
+		t.Fatalf("重复生成必须返回 CONFLICT 结构化错误，实际 %v", err)
+	}
+	if len(ge.Files) == 0 {
+		t.Fatalf("CONFLICT 错误必须携带冲突文件清单: %+v", ge)
+	}
+	for _, f := range ge.Files {
+		if f.Action != "conflict" || f.Path == "" {
+			t.Fatalf("冲突文件动作/路径异常: %+v", f)
+		}
+	}
+
+	// --force：带 @AutoGenerate 标记的生成文件允许覆盖
+	spec.DryRun = false
+	spec.Force = true
+	result, err = GenAddon(context.Background(), repo, spec)
+	if err != nil {
+		t.Fatalf("force 覆盖自动生成文件失败: %v", err)
+	}
+	covered := 0
+	for _, f := range result.Files {
+		if f.Action == "cover" {
+			covered++
+		}
+	}
+	if covered == 0 {
+		t.Fatalf("force 重跑应报告 cover: %+v", result.Files)
+	}
+
+	// 手工修改且去掉 @AutoGenerate 标记：force 必须拒绝覆盖
+	repo2 := newGenRepo(t)
+	writeFile(t, filepath.Join(repo2, "server/addons/modules/blog.go"), "package modules // manual file\n")
+	spec2 := validAddonSpec()
+	spec2.Force = true
+	_, err = GenAddon(context.Background(), repo2, spec2)
+	if !errors.As(err, &ge) || ge.Code != GenCodeConflict {
+		t.Fatalf("无标记手工文件必须被 CONFLICT 拒绝，实际 %v", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(repo2, "server/addons/blog/main.go")); !os.IsNotExist(statErr) {
+		t.Fatalf("CONFLICT 时不得写入任何文件")
+	}
+}
+
+// TestGenAddonMarkerRollbackMarker 确认生成文件均带 @AutoGenerate 标记。
+func TestGenAddonMarkerPresent(t *testing.T) {
+	repo := newGenRepo(t)
+	if _, err := GenAddon(context.Background(), repo, validAddonSpec()); err != nil {
+		t.Fatalf("生成失败: %v", err)
+	}
+	for _, rel := range []string{
+		"server/addons/blog/main.go",
+		"server/addons/blog/router/genrouter/init.go",
+		"server/addons/modules/blog.go",
+		"web/src/api/addons/blog/.gitkeep",
+	} {
+		data, err := os.ReadFile(filepath.Join(repo, rel))
+		if err != nil {
+			t.Fatalf("读取 %s 失败: %v", rel, err)
+		}
+		if !HasAutoGenerateMarker(string(data)) {
+			t.Fatalf("%s 缺少 @AutoGenerate 标记:\n%s", rel, string(data))
+		}
 	}
 }

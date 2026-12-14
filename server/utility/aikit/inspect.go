@@ -144,6 +144,7 @@ type ArchitectureSummary struct {
 
 // InspectReport 框架实时自省报告（CLI 与 HTTP 共用同一份数据）。
 type InspectReport struct {
+	SchemaVersion       string                   `json:"schemaVersion"       dc:"报告 schema 版本"`
 	AppVersion          string                   `json:"appVersion"          dc:"FireGo 版本"`
 	GoVersion           string                   `json:"goVersion"           dc:"Go 运行时版本"`
 	ServerRoot          string                   `json:"serverRoot"          dc:"server 根目录"`
@@ -155,16 +156,37 @@ type InspectReport struct {
 	CLICommands         []CLICommandSpec         `json:"cliCommands"         dc:"CLI 能力清单"`
 	HardRules           []HardRuleSpec           `json:"hardRules"           dc:"架构硬约束"`
 	Architecture        *ArchitectureSummary     `json:"architecture"        dc:"架构心智模型（C 架构/双面拓扑/默认业务域）"`
+	// ProjectMap 项目地图默认不输出（保持 --json 精简）；仅 inspect --map 时按需附加。
+	ProjectMap *ProjectMap `json:"projectMap,omitempty" dc:"项目地图（--map 时输出：主模块/路由/表/文档）"`
+}
+
+// InspectOption 控制 Inspect 的按需扩展输出。
+type InspectOption func(*inspectOptions)
+
+type inspectOptions struct {
+	withProjectMap bool
+}
+
+// WithProjectMap 请求输出全量项目地图（重型字段，仅 inspect --map 使用）。
+func WithProjectMap() InspectOption {
+	return func(o *inspectOptions) { o.withProjectMap = true }
 }
 
 // Inspect 实时聚合框架元数据。
 //
 // serverRoot 为 server 根目录（含 storage/data/migrate），由调用方传入，
 // 便于单测使用 t.TempDir() 与 HTTP 接口按运行根解析。
-func Inspect(ctx context.Context, serverRoot string) (*InspectReport, error) {
+func Inspect(ctx context.Context, serverRoot string, opts ...InspectOption) (*InspectReport, error) {
 	root, err := ResolveServerRoot(serverRoot)
 	if err != nil {
 		return nil, err
+	}
+
+	options := &inspectOptions{}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(options)
+		}
 	}
 
 	migrations, err := ScanMigrations(root)
@@ -173,6 +195,7 @@ func Inspect(ctx context.Context, serverRoot string) (*InspectReport, error) {
 	}
 
 	report := &InspectReport{
+		SchemaVersion:       DoctorSchemaVersion,
 		AppVersion:          consts.VersionApp,
 		GoVersion:           runtime.Version(),
 		ServerRoot:          root,
@@ -184,6 +207,9 @@ func Inspect(ctx context.Context, serverRoot string) (*InspectReport, error) {
 		CLICommands:         CLICommands(),
 		HardRules:           HardRules(),
 		Architecture:        collectArchitecture(),
+	}
+	if options.withProjectMap {
+		report.ProjectMap = BuildProjectMap(filepath.Dir(root), root)
 	}
 	_ = ctx
 	return report, nil
@@ -432,6 +458,7 @@ func HardRules() []HardRuleSpec {
 		{ID: "HARD-06", Title: "前端 HTTP/UI 规范", Rule: "views/api 禁止裸 axios，禁止引入 Naive UI 之外的 UI 库", DoctorRuleID: ArchRuleFrontendConvention},
 		{ID: "HARD-07", Title: "双端迁移成对", Rule: "storage/data/migrate 下 p<N> 的 pgsql 与 mysql 脚本必须成对存在", DoctorRuleID: ArchRuleMigrationPair},
 		{ID: "HARD-08", Title: "双面边界隔离", Rule: "平台治理仅走 /platform，租户与账号业务仅走 /tenant，禁止跨面注册控制器与插件路由", DoctorRuleID: ArchRuleDualPlaneBoundary},
+		{ID: "HARD-09", Title: "文档路径真实性", Rule: "AGENTS.md 存在且 ≤290 行，AGENTS.md 与 .agents/skills/**/SKILL.md 的现行仓库路径引用必须存在（占位/通配路径除外）", DoctorRuleID: ArchRuleDocsTruth},
 	}
 }
 
@@ -441,16 +468,17 @@ func CLICommands() []CLICommandSpec {
 		{
 			Name:         "inspect",
 			Summary:      "实时输出框架元数据（架构拓扑/模块/平台专属/共享表/字典/迁移号/CLI/硬约束）",
-			Usage:        "go run main.go inspect [--json]",
+			Usage:        "go run main.go inspect [--json] [--map]",
 			Example:      "cd server && go run main.go inspect --json",
 			SupportsJSON: true,
 			Args: []CLIArgSpec{
 				{Name: "--json", Description: "输出纯净 JSON 到 stdout"},
+				{Name: "--map", Description: "按需输出全量 projectMap（主模块/路由/表/文档技能与 Goal）"},
 			},
 		},
 		{
 			Name:         "doctor",
-			Summary:      "执行 8 条架构规则静态体检，有 ERROR 时退出码非 0",
+			Summary:      "执行 9 条架构规则静态体检，有 ERROR 时退出码非 0",
 			Usage:        "go run main.go doctor [--json]",
 			Example:      "cd server && go run main.go doctor --json",
 			SupportsJSON: true,
@@ -460,20 +488,20 @@ func CLICommands() []CLICommandSpec {
 		},
 		{
 			Name:         "verify",
-			Summary:      "统一验证入口：fast/full 门禁与机器可读报告（scripts/verify.sh 薄封装）",
+			Summary:      "统一验证入口：fast/full 门禁（含前端 typecheck/单测）与机器可读报告（scripts/verify.sh 薄封装）",
 			Usage:        "bash scripts/verify.sh [--fast|--full] [--json]",
 			Example:      "bash scripts/verify.sh --fast --json",
 			SupportsJSON: true,
 			Args: []CLIArgSpec{
-				{Name: "--fast", Description: "快速门禁：arch-doctor/go-build/go-vet/web-build（默认）"},
+				{Name: "--fast", Description: "快速门禁：arch-doctor/go-build/go-vet/web-build/frontend-typecheck/frontend-unit-test（默认）"},
 				{Name: "--full", Description: "完整门禁：fast + tenant-regression + git-diff-check"},
 				{Name: "--json", Description: "stdout 仅输出合法 JSON，并写入 server/.temp/verify-report.json"},
 			},
 		},
 		{
 			Name:           "gen addon",
-			Summary:        "生成符合 UPG-M1 规范的插件模块骨架",
-			Usage:          "go run main.go gen addon --name <name> --label <label> [--scope tenant|platform|account] [--group 1..4] [--menu-root <root>] [--repo <url>] [--dry-run] [--json]",
+			Summary:        "生成符合 UPG-M1 规范的插件模块骨架（统一 JSON 信封与可审阅 dry-run）",
+			Usage:          "go run main.go gen addon --name <name> --label <label> [--scope tenant|platform|account] [--group 1..4] [--menu-root <root>] [--repo <url>] [--brief <text>] [--author <name>] [--version <v>] [--force] [--diff] [--dry-run] [--json]",
 			Example:        "cd server && go run main.go gen addon --name blog --label 博客 --scope tenant --dry-run --json",
 			WritesFiles:    true,
 			SupportsDryRun: true,
@@ -485,51 +513,67 @@ func CLICommands() []CLICommandSpec {
 				{Name: "--group", Description: "分组 1..4，默认 1"},
 				{Name: "--menu-root", Description: "菜单根节点，默认等于 name"},
 				{Name: "--repo", Description: "来源仓库地址"},
-				{Name: "--dry-run", Description: "只输出拟创建文件清单，不写盘"},
-				{Name: "--json", Description: "输出结构化 JSON"},
+				{Name: "--brief", Description: "模块简介"},
+				{Name: "--author", Description: "模块作者"},
+				{Name: "--version", Description: "模块版本号，默认 v1.0.0"},
+				{Name: "--force", Description: "仅覆盖带 @AutoGenerate 标记的文件"},
+				{Name: "--diff", Description: "输出新文件内容（超限截断标注）"},
+				{Name: "--dry-run", Description: "只输出拟创建文件清单与 action/bytes/sha256，不写盘"},
+				{Name: "--json", Description: "输出统一结构化 JSON 信封"},
 			},
 		},
 		{
 			Name:           "gen crud",
-			Summary:        "基于数据库表生成三域 CRUD 骨架（复用 P8 hggen 引擎，无需先建生成配置行）",
-			Usage:          "go run main.go gen crud --table <table> [--scope tenant|platform|account] [--type curd|tree] [--addon <name>] [--var-name <Var>] [--title <title>] [--db default] [--dry-run] [--json]",
+			Summary:        "基于数据库表生成三域 CRUD 骨架（统一 JSON 信封、可审阅 dry-run 与副作用报告）",
+			Usage:          "go run main.go gen crud --table <table> [--scope tenant|platform|account] [--type curd|tree] [--addon <name>] [--var-name <Var>] [--title <title>] [--db default] [--tree-title <column>] [--menu-pid <id>] [--menu-icon <icon>] [--menu-sort <n>] [--no-menu] [--force] [--diff] [--dry-run] [--json]",
 			Example:        "cd server && go run main.go gen crud --table hg_sys_gen_curd_demo --scope tenant --dry-run --json",
 			WritesFiles:    true,
 			SupportsDryRun: true,
 			SupportsJSON:   true,
 			Args: []CLIArgSpec{
 				{Name: "--table", Description: "数据库表名", Required: true},
-				{Name: "--scope", Description: "归属域 tenant/platform/account"},
+				{Name: "--scope", Description: "归属域 tenant/platform/account（留空按表结构推断）"},
 				{Name: "--type", Description: "生成类型 curd/tree，默认 curd"},
 				{Name: "--addon", Description: "插件名，指定后使用插件模板"},
 				{Name: "--var-name", Description: "实体命名，默认由表名推导"},
-				{Name: "--title", Description: "菜单标题，默认取表注释"},
+				{Name: "--title", Description: "菜单标题，默认取实体名（表注释需显式传 --title）"},
 				{Name: "--db", Description: "数据库分组，默认 default"},
-				{Name: "--dry-run", Description: "只输出拟生成文件清单，不落盘"},
-				{Name: "--json", Description: "输出结构化 JSON"},
+				{Name: "--tree-title", Description: "树表标题字段（缺省自动推断 title/name 列）"},
+				{Name: "--menu-pid", Description: "菜单父级 ID，默认 0（顶层）"},
+				{Name: "--menu-icon", Description: "菜单图标，默认 MenuOutlined"},
+				{Name: "--menu-sort", Description: "菜单排序，默认 0"},
+				{Name: "--no-menu", Description: "不生成菜单权限与菜单 SQL"},
+				{Name: "--force", Description: "仅允许覆盖带 @AutoGenerate 标记的文件"},
+				{Name: "--diff", Description: "输出新文件内容（超限截断标注）"},
+				{Name: "--dry-run", Description: "只输出拟生成文件清单与 action/scopeResolved/sha256，不落盘"},
+				{Name: "--json", Description: "输出统一结构化 JSON 信封"},
 			},
 		},
 		{
-			Name:         "gen dao",
-			Summary:      "生成 entity/do/dao/internal/dao",
-			Usage:        "go run main.go gen dao [--json]",
-			Example:      "cd server && go run main.go gen dao",
-			WritesFiles:  true,
-			SupportsJSON: true,
+			Name:           "gen dao",
+			Summary:        "生成 entity/do/dao/internal/dao",
+			Usage:          "go run main.go gen dao [--dry-run] [--json]",
+			Example:        "cd server && go run main.go gen dao --dry-run --json",
+			WritesFiles:    true,
+			SupportsDryRun: true,
+			SupportsJSON:   true,
 			Args: []CLIArgSpec{
-				{Name: "--json", Description: "输出结构化 JSON"},
+				{Name: "--dry-run", Description: "只输出将写/跳过的文件清单，不落盘"},
+				{Name: "--json", Description: "输出统一结构化 JSON 信封"},
 			},
 		},
 		{
-			Name:         "gen service",
-			Summary:      "扫描 logic 生成 service 接口",
-			Usage:        "go run main.go gen service [--addon <name>] [--json]",
-			Example:      "cd server && go run main.go gen service --addon blog",
-			WritesFiles:  true,
-			SupportsJSON: true,
+			Name:           "gen service",
+			Summary:        "扫描 logic 生成 service 接口",
+			Usage:          "go run main.go gen service [--addon <name>] [--dry-run] [--json]",
+			Example:        "cd server && go run main.go gen service --dry-run --json",
+			WritesFiles:    true,
+			SupportsDryRun: true,
+			SupportsJSON:   true,
 			Args: []CLIArgSpec{
 				{Name: "--addon", Description: "插件名，指定后生成到插件的 logic/service"},
-				{Name: "--json", Description: "输出结构化 JSON"},
+				{Name: "--dry-run", Description: "只输出将写/跳过的文件清单，不落盘"},
+				{Name: "--json", Description: "输出统一结构化 JSON 信封"},
 			},
 		},
 	}

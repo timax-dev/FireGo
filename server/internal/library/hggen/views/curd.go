@@ -7,6 +7,7 @@ package views
 
 import (
 	"context"
+	"database/sql"
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/library/hggen/internal/cmd/gendao"
@@ -18,6 +19,7 @@ import (
 	"hotgo/utility/file"
 	"hotgo/utility/tree"
 	"runtime"
+	"sort"
 	"strings"
 
 	"github.com/gogf/gf/v2/container/gvar"
@@ -35,29 +37,31 @@ var Curd = gCurd{}
 type gCurd struct{}
 
 type CurdStep struct {
-	HasMaxSort            bool        // 最大排序
-	HasAdd                bool        // 表单添加
-	HasBatchDel           bool        // 批量删除
-	HasExport             bool        // 表格导出
-	HasNotFilterAuth      bool        // 不过滤认证权限
-	HasEdit               bool        // 表单编辑
-	HasDel                bool        // 删除
-	HasView               bool        // 查看详情
-	HasStatus             bool        // 修改状态
-	HasSwitch             bool        // 数值开关
-	HasCheck              bool        // 勾选列
-	HasMenu               bool        // 菜单权限
-	IsTreeTable           bool        // 树型列表
-	IsOptionTreeTable     bool        // 选项式树型列表
-	HasRules              bool        // 表单验证规则
-	HasRulesValidator     bool        // 表单验证器
-	HasSearchForm         bool        // 列表搜索
-	SearchFieldCount      int         // 搜索项数量（决定是否生成展开/收起按钮）
+	HasMaxSort        bool // 最大排序
+	HasAdd            bool // 表单添加
+	HasBatchDel       bool // 批量删除
+	HasExport         bool // 表格导出
+	HasNotFilterAuth  bool // 不过滤认证权限
+	HasEdit           bool // 表单编辑
+	HasDel            bool // 删除
+	HasView           bool // 查看详情
+	HasStatus         bool // 修改状态
+	HasSwitch         bool // 数值开关
+	HasCheck          bool // 勾选列
+	HasMenu           bool // 菜单权限
+	IsTreeTable       bool // 树型列表
+	IsOptionTreeTable bool // 选项式树型列表
+	HasRules          bool // 表单验证规则
+	HasRulesValidator bool // 表单验证器
+	HasSearchForm     bool // 列表搜索
+	SearchFieldCount  int  // 搜索项数量（决定是否生成展开/收起按钮）
 	// ShowAdvancedButton 是否生成搜索区「展开/收起」按钮。
 	// 仅当搜索项多到可能超出一行时才为 true；条件很少时该按钮点了
 	// 没有可见变化，容易被误认为失效，故不生成。
-	ShowAdvancedButton bool
+	ShowAdvancedButton    bool
 	HasDict               bool        // 字典
+	EditHasDict           bool        // 编辑表单实际使用字典组件
+	ViewHasDict           bool        // 详情页实际使用字典组件
 	HasFuncDict           bool        // 注册方法字典
 	HasQueryMemberSummary bool        // 查询用户摘要
 	HasHookMemberSummary  bool        // hook用户摘要
@@ -131,6 +135,8 @@ type OptionsTree struct {
 	TitleColumn string `json:"titleColumn"`
 	StyleType   int    `json:"styleType"`
 	TitleField  *sysin.GenCodesColumnListModel
+	PidColumn   string `json:"pidColumn"`
+	PidField    *sysin.GenCodesColumnListModel
 }
 
 // PresetStep 预设生成流程参数
@@ -152,10 +158,12 @@ type CurdOptions struct {
 	PresetStep    *PresetStep        `json:"presetStep"`
 	// DataScope 数据归属域声明：platform|tenant|account。
 	// 空值按表结构自动推断（见 initDataScope）。合法值见 DataScope 常量。
-	DataScope string          `json:"dataScope"`
-	Step      *CurdStep       // 转换后的流程控制条件
-	DictOps   CurdOptionsDict // 字典选项
-	dictMap   g.Map           // 字典选项 -> 字段映射关系
+	DataScope string `json:"dataScope"`
+	// StatusDictType 状态列实际字典类型（列表状态提示/标签复用，避免硬编码字典 key）
+	StatusDictType string          `json:"statusDictType"`
+	Step           *CurdStep       // 转换后的流程控制条件
+	DictOps        CurdOptionsDict // 字典选项
+	dictMap        g.Map           // 字典选项 -> 字段映射关系
 }
 
 type FuncDict struct {
@@ -185,6 +193,58 @@ type CurdPreviewInput struct {
 	masterFields []*sysin.GenCodesColumnListModel // 主表字段属性
 	pk           *sysin.GenCodesColumnListModel   // 主键属性
 	options      *CurdOptions                     // 生成选项
+}
+
+// SideEffectError 包装非 dry-run 自动副作用（菜单 SQL / gen dao / gen service）失败。
+type SideEffectError struct {
+	Name string
+	File string
+	Err  error
+}
+
+func (e *SideEffectError) Error() string {
+	if e == nil {
+		return ""
+	}
+	if e.Err != nil {
+		return e.Err.Error()
+	}
+	return e.Name + " failed"
+}
+
+func (e *SideEffectError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+// ForceConflictError --force 覆盖检查发现缺少 @AutoGenerate 标记的手工文件。
+type ForceConflictError struct {
+	Paths []string
+}
+
+func (e *ForceConflictError) Error() string {
+	if e == nil || len(e.Paths) == 0 {
+		return "--force 拒绝覆盖手工文件"
+	}
+	return "以下目标文件缺少 @AutoGenerate 标记，--force 拒绝覆盖手工维护文件：" + strings.Join(e.Paths, ", ")
+}
+
+var importSQLForBuild = ImportSql
+
+// writeAndImportSqlFile 写入菜单 SQL 文件并导入；失败保留 SQL 文件并返回 SideEffectError。
+func writeAndImportSqlFile(ctx context.Context, vi *sysin.GenFile) error {
+	if vi.Meth != consts.GenCodesBuildMethCreate && vi.Meth != consts.GenCodesBuildMethCover {
+		return nil
+	}
+	if err := gfile.PutContents(vi.Path, strings.TrimSpace(vi.Content)); err != nil {
+		return &SideEffectError{Name: "menu_sql", File: vi.Path, Err: gerror.Newf("writing content to '%s' failed: %v", vi.Path, err)}
+	}
+	if err := importSQLForBuild(ctx, vi.Path); err != nil {
+		return &SideEffectError{Name: "menu_sql", File: vi.Path, Err: err}
+	}
+	return nil
 }
 
 type CurdBuildEvent map[string]func(ctx context.Context) (err error)
@@ -335,6 +395,28 @@ func initTableField(ctx context.Context, in *CurdPreviewInput) (err error) {
 		return
 	}
 	return
+}
+
+// ensureTreeFields 为渲染/单测夹具补齐树标题与父级字段解析（不覆盖显式配置）。
+func ensureTreeFields(in *CurdPreviewInput) {
+	if in == nil || in.options == nil || in.options.Tree == nil || in.options.Step == nil || !in.options.Step.IsTreeTable {
+		return
+	}
+	t := in.options.Tree
+	if t.PidColumn == "" {
+		t.PidColumn = "pid"
+	}
+	for _, field := range in.masterFields {
+		if field == nil {
+			continue
+		}
+		if t.PidField == nil && field.Name == t.PidColumn {
+			t.PidField = field
+		}
+		if t.TitleField == nil && (field.Name == t.TitleColumn || field.TsName == t.TitleColumn) {
+			t.TitleField = field
+		}
+	}
 }
 
 func initTableTree(in *CurdPreviewInput) (err error) {
@@ -489,45 +571,47 @@ func (l *gCurd) DoBuild(ctx context.Context, in *CurdBuildInput) (err error) {
 		return
 	}
 
-	db, err := g.DB().Open(ParseDBConfigNodeLink(&gdb.ConfigNode{Link: in.PreviewIn.DaoConfig.Link}))
-	if err != nil {
-		err = gerror.Newf("连接数据库失败，请检查配置文件[server/hack/config.yaml]数据库配置是否正确！err:%v", err.Error())
-		return err
+	dbLink := strings.TrimSpace(in.PreviewIn.DaoConfig.Link)
+	if dbLink == "" || strings.Contains(dbLink, "CHANGE_ME") {
+		appDB := g.DB()
+		if appDB == nil {
+			return gerror.New("数据库配置为空，请检查 server/manifest/config/config.yaml 的 database.default.link")
+		}
+		if err = appDB.PingMaster(); err != nil {
+			return gerror.Newf("数据库访问异常，请检查数据库配置是否正确！err:%v", err.Error())
+		}
+	} else {
+		var rawDB *sql.DB
+		rawDB, err = g.DB().Open(ParseDBConfigNodeLink(&gdb.ConfigNode{Link: dbLink}))
+		if err != nil {
+			return gerror.Newf("连接数据库失败，请检查配置文件[server/hack/config.yaml]数据库配置是否正确！err:%v", err.Error())
+		}
+		defer func() { _ = rawDB.Close() }()
+		if err = rawDB.Ping(); err != nil {
+			return gerror.Newf("数据库访问异常，请检查数据库配置是否正确！err:%v", err.Error())
+		}
 	}
 
-	defer db.Close()
-	if err = db.Ping(); err != nil {
-		err = gerror.Newf("数据库访问异常，请检查配置文件[server/hack/config.yaml]数据库配置是否正确！err:%v", err.Error())
-		return
-	}
-
-	// 前置操作
+	// 前置操作（按键名排序保证副作用顺序确定）
 	if len(in.BeforeEvent) > 0 {
-		for name, f := range in.BeforeEvent {
-			if gstr.InArray(in.PreviewIn.options.AutoOps, name) {
-				if err = f(ctx); err != nil {
-					return gerror.Newf("in doBuild operation beforeEvent to '%s' failed:%v", name, err)
-				}
+		names := make([]string, 0, len(in.BeforeEvent))
+		for name := range in.BeforeEvent {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			if !gstr.InArray(in.PreviewIn.options.AutoOps, name) {
+				continue
+			}
+			if err = in.BeforeEvent[name](ctx); err != nil {
+				return &SideEffectError{Name: name, File: "", Err: err}
 			}
 		}
 	}
 
-	// 处理sql文件
+	// 处理sql文件：导入失败时保留 SQL 文件并返回错误，绝不吞错。
 	handleSqlFile := func(vi *sysin.GenFile) (err error) {
-		// 无需生成
-		if vi.Meth != consts.GenCodesBuildMethCreate && vi.Meth != consts.GenCodesBuildMethCover {
-			return
-		}
-
-		if err = gfile.PutContents(vi.Path, strings.TrimSpace(vi.Content)); err != nil {
-			return gerror.Newf("writing content to '%s' failed: %v", vi.Path, err)
-		}
-
-		// 导入失败，将sql文件删除
-		if err = ImportSql(ctx, vi.Path); err != nil {
-			_ = gfile.RemoveAll(vi.Path)
-		}
-		return
+		return writeAndImportSqlFile(ctx, vi)
 	}
 
 	// 将sql文件提取出来优先处理
@@ -551,13 +635,19 @@ func (l *gCurd) DoBuild(ctx context.Context, in *CurdBuildInput) (err error) {
 		}
 	}
 
-	// 后置操作
+	// 后置操作（按键名排序保证副作用顺序确定）
 	if len(in.AfterEvent) > 0 {
-		for name, f := range in.AfterEvent {
-			if gstr.InArray(in.PreviewIn.options.AutoOps, name) {
-				if err = f(ctx); err != nil {
-					return gerror.Newf("in doBuild operation afterEvent to '%s' failed:%v", name, err)
-				}
+		names := make([]string, 0, len(in.AfterEvent))
+		for name := range in.AfterEvent {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			if !gstr.InArray(in.PreviewIn.options.AutoOps, name) {
+				continue
+			}
+			if err = in.AfterEvent[name](ctx); err != nil {
+				return &SideEffectError{Name: name, File: "", Err: err}
 			}
 		}
 	}
@@ -618,6 +708,24 @@ func (l *gCurd) DoPreview(ctx context.Context, in *CurdPreviewInput) (res *sysin
 
 	if err = l.generateSqlContent(ctx, in); err != nil {
 		return nil, err
+	}
+
+	// --force：仅允许覆盖带 @AutoGenerate/DO NOT EDIT 标记的自动生成文件，手工文件 fail-closed。
+	if gstr.InArray(in.options.AutoOps, "forcedCover") {
+		conflicts := make([]string, 0)
+		for _, vi := range in.content.Views {
+			if vi == nil || vi.Meth != consts.GenCodesBuildMethCover || !gfile.Exists(vi.Path) {
+				continue
+			}
+			existing := gfile.GetContents(vi.Path)
+			if !strings.Contains(existing, "@AutoGenerate") && !strings.Contains(existing, "DO NOT EDIT") {
+				conflicts = append(conflicts, vi.Path)
+			}
+		}
+		if len(conflicts) > 0 {
+			sort.Strings(conflicts)
+			return nil, &ForceConflictError{Paths: conflicts}
+		}
 	}
 
 	in.content.Config = in.Config

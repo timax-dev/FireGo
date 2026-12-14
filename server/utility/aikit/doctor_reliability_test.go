@@ -47,8 +47,8 @@ func Broken( {
 	if found.Line == 0 || found.FixHint == "" || found.RuleID == "" {
 		t.Fatalf("语法错误 issue 缺少 line/fixHint/ruleId: %+v", *found)
 	}
-	if len(report.Rules) != 8 {
-		t.Fatalf("其余规则结果应保留，rule 数期望 8，实际 %d", len(report.Rules))
+	if len(report.Rules) != 9 {
+		t.Fatalf("其余规则结果应保留，rule 数期望 9，实际 %d", len(report.Rules))
 	}
 	if report.SchemaVersion != "1" {
 		t.Fatalf("schemaVersion 期望 1，实际 %q", report.SchemaVersion)
@@ -64,6 +64,7 @@ func TestRunDoctorSkipsMissingTargets(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repo, "server", MigrationDir), 0o755); err != nil {
 		t.Fatalf("创建目录失败: %v", err)
 	}
+	writeFile(t, filepath.Join(repo, "AGENTS.md"), "# Test Repo\n")
 	writeFile(t, filepath.Join(repo, "server", MigrationDir, "p1_ok_pgsql.sql"), "-- ok\n")
 	writeFile(t, filepath.Join(repo, "server", MigrationDir, "p1_ok_mysql.sql"), "-- ok\n")
 
@@ -133,8 +134,8 @@ func Execute(ctx context.Context) error {
 }
 
 func TestDoctorRuleCountExported(t *testing.T) {
-	if got := DoctorRuleCount(); got != 8 {
-		t.Fatalf("DoctorRuleCount 期望 8，实际 %d", got)
+	if got := DoctorRuleCount(); got != 9 {
+		t.Fatalf("DoctorRuleCount 期望 9，实际 %d", got)
 	}
 }
 

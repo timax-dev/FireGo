@@ -125,7 +125,7 @@ func TestVerifyScriptFastJSON(t *testing.T) {
 	if report["passed"] != true {
 		t.Fatalf("passed 期望 true，实际 %v", report["passed"])
 	}
-	wantIDs := []string{"arch-doctor", "go-build", "go-vet", "web-build"}
+	wantIDs := []string{"arch-doctor", "go-build", "go-vet", "web-build", "frontend-typecheck", "frontend-unit-test"}
 	if got := reportCheckIDs(t, report); !reflect.DeepEqual(got, wantIDs) {
 		t.Fatalf("fast 检查顺序期望 %v，实际 %v", wantIDs, got)
 	}
@@ -146,8 +146,8 @@ func TestVerifyScriptFastJSON(t *testing.T) {
 		}
 	}
 	summary := report["summary"].(map[string]any)
-	if summary["passed"] != float64(4) || summary["failed"] != float64(0) {
-		t.Fatalf("summary 期望 passed=4 failed=0，实际 %#v", summary)
+	if summary["passed"] != float64(6) || summary["failed"] != float64(0) {
+		t.Fatalf("summary 期望 passed=6 failed=0，实际 %#v", summary)
 	}
 
 	// 注入报告路径必须落到磁盘，且内容与 stdout JSON 等价。
@@ -169,7 +169,7 @@ func TestVerifyScriptFullCheckSet(t *testing.T) {
 		t.Fatalf("full 全绿应退出 0，实际 %d\n%s", code, out)
 	}
 	report := parseVerifyReport(t, []byte(out))
-	wantIDs := []string{"arch-doctor", "go-build", "go-vet", "web-build", "tenant-regression", "git-diff-check"}
+	wantIDs := []string{"arch-doctor", "go-build", "go-vet", "web-build", "frontend-typecheck", "frontend-unit-test", "tenant-regression", "git-diff-check"}
 	if got := reportCheckIDs(t, report); !reflect.DeepEqual(got, wantIDs) {
 		t.Fatalf("full 检查顺序期望 %v，实际 %v", wantIDs, got)
 	}
@@ -190,8 +190,8 @@ func TestVerifyScriptFailureContinuesAndReportsFixHint(t *testing.T) {
 		t.Fatalf("passed 期望 false，实际 %v", report["passed"])
 	}
 	checks := report["checks"].([]any)
-	if len(checks) != 4 {
-		t.Fatalf("失败后仍应执行其余检查，期望 4 项实际 %d", len(checks))
+	if len(checks) != 6 {
+		t.Fatalf("失败后仍应执行其余检查，期望 6 项实际 %d", len(checks))
 	}
 	failed := 0
 	var vetFix string
@@ -214,8 +214,8 @@ func TestVerifyScriptFailureContinuesAndReportsFixHint(t *testing.T) {
 		t.Fatalf("期望仅 go-vet 失败且带 fixHint，实际 failed=%d fix=%q", failed, vetFix)
 	}
 	summary := report["summary"].(map[string]any)
-	if summary["passed"] != float64(3) || summary["failed"] != float64(1) {
-		t.Fatalf("summary 期望 passed=3 failed=1，实际 %#v", summary)
+	if summary["passed"] != float64(5) || summary["failed"] != float64(1) {
+		t.Fatalf("summary 期望 passed=5 failed=1，实际 %#v", summary)
 	}
 }
 

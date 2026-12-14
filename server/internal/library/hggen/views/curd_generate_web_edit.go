@@ -15,6 +15,7 @@ import (
 )
 
 func (l *gCurd) webEditTplData(ctx context.Context, in *CurdPreviewInput) (data g.Map, err error) {
+	ensureTreeFields(in)
 	data = make(g.Map)
 	data["formItem"] = l.generateWebEditFormItem(ctx, in)
 	data["script"] = l.generateWebEditScript(ctx, in)
@@ -56,7 +57,7 @@ func (l *gCurd) generateWebEditFormItem(ctx context.Context, in *CurdPreviewInpu
 			component = fmt.Sprintf("                <n-form-item label=\"%s\" path=\"%s\">\n                  <n-input\n                    type=\"textarea\"\n                    placeholder=\"%s\"\n                    v-model:value=\"formValue.%s\"\n                  />\n                </n-form-item>", field.Dc, field.TsName, field.Dc, field.TsName)
 
 		case FormModeInputEditor:
-			component = fmt.Sprintf("                <n-form-item label=\"%s\" path=\"%s\">\n                  <Editor style=\"height: 450px\" id=\"%s\" v-model:value=\"formValue.%s\" />\n                </n-form-item>", field.Dc, field.TsName, field.TsName, field.TsName)
+			component = fmt.Sprintf("                <n-form-item label=\"%s\" path=\"%s\">\n                  <Editor class=\"editor-field\" id=\"%s\" v-model:value=\"formValue.%s\" />\n                </n-form-item>", field.Dc, field.TsName, field.TsName, field.TsName)
 
 		case FormModeInputYaml:
 			component = fmt.Sprintf("                <n-form-item label=\"%s\" path=\"%s\">\n                  <YamlEditor\n                    ref=\"%sYamlRef\"\n                    v-model:value=\"formValue.%s\"\n                    :height=\"400\"\n                    placeholder=\"请输入%s\"\n                    validate-on-blur\n                    show-stats\n                    prevent-invalid-submit\n                    @error=\"handleYamlError\"\n                    @valid=\"handleYamlValid\"\n                    @validation-change=\"(isValid) => handleYamlValidationChange(isValid, '%s')\"\n                  />\n                </n-form-item>", field.Dc, field.TsName, field.TsName, field.TsName, field.Dc, field.TsName)
@@ -75,12 +76,15 @@ func (l *gCurd) generateWebEditFormItem(ctx context.Context, in *CurdPreviewInpu
 		// case FormModeTimeRange: // 必须要有两个字段，后面优化下
 
 		case FormModeRadio:
+			in.options.Step.EditHasDict = true
 			component = fmt.Sprintf("                <n-form-item label=\"%s\" path=\"%s\">\n                  <n-radio-group v-model:value=\"formValue.%s\" name=\"%s\">\n                    <n-radio-button\n                      v-for=\"%s in dict.getOptionUnRef('%s')\"\n                      :key=\"%s.value\"\n                      :value=\"%s.value\"\n                      :label=\"%s.label\"\n                    />\n                  </n-radio-group>\n                </n-form-item>", field.Dc, field.TsName, field.TsName, field.TsName, field.TsName, in.options.dictMap[field.TsName], field.TsName, field.TsName, field.TsName)
 
 		case FormModeCheckbox:
+			in.options.Step.EditHasDict = true
 			component = fmt.Sprintf("                <n-form-item label=\"%s\" path=\"%s\">\n                  <n-checkbox-group v-model:value=\"formValue.%s\">\n                    <n-space>\n                      <n-checkbox\n                        v-for=\"item in dict.getOptionUnRef('%s')\"\n                        :key=\"item.value\"\n                        :value=\"item.value\"\n                        :label=\"item.label\"\n                      />\n                    </n-space>\n                  </n-checkbox-group>\n                </n-form-item>", field.Dc, field.TsName, field.TsName, in.options.dictMap[field.TsName])
 
 		case FormModeSelect:
+			in.options.Step.EditHasDict = true
 			if in.options.dictMap[field.TsName] != nil {
 				component = fmt.Sprintf("                <n-form-item label=\"%s\" path=\"%s\">\n                  <n-select v-model:value=\"formValue.%s\" :options=\"dict.getOptionUnRef('%s')\" />\n                </n-form-item>", field.Dc, field.TsName, field.TsName, in.options.dictMap[field.TsName])
 			} else {
@@ -88,6 +92,7 @@ func (l *gCurd) generateWebEditFormItem(ctx context.Context, in *CurdPreviewInpu
 			}
 
 		case FormModeSelectMultiple:
+			in.options.Step.EditHasDict = true
 			component = fmt.Sprintf("                <n-form-item label=\"%s\" path=\"%s\">\n                  <n-select multiple v-model:value=\"formValue.%s\" :options=\"dict.getOptionUnRef('%s')\" />\n                </n-form-item>", field.Dc, field.TsName, field.TsName, in.options.dictMap[field.TsName])
 
 		case FormModeUploadImage:
@@ -112,10 +117,14 @@ func (l *gCurd) generateWebEditFormItem(ctx context.Context, in *CurdPreviewInpu
 			component = fmt.Sprintf("                <n-form-item label=\"%s\" path=\"%s\">\n                  <CitySelector v-model:value=\"formValue.%s\" />\n                </n-form-item>", field.Dc, field.TsName, field.TsName)
 
 		case FormModePidTreeSelect:
-			component = fmt.Sprintf(`                <n-form-item label="%v" path="pid">
+			titleFieldName := in.options.Tree.TitleColumn
+			if in.options.Tree.TitleField != nil && in.options.Tree.TitleField.TsName != "" {
+				titleFieldName = in.options.Tree.TitleField.TsName
+			}
+			component = fmt.Sprintf(`                <n-form-item label="%v" path="%v">
                   <n-tree-select
                     :options="treeOption"
-                    v-model:value="formValue.pid"
+                    v-model:value="formValue.%v"
                     key-field="%v"
                     label-field="%v"
                     clearable
@@ -123,7 +132,7 @@ func (l *gCurd) generateWebEditFormItem(ctx context.Context, in *CurdPreviewInpu
                     default-expand-all
                     show-path
                   />
-                </n-form-item>`, field.Dc, in.pk.TsName, in.options.Tree.TitleField.TsName)
+                </n-form-item>`, field.Dc, field.TsName, field.TsName, in.pk.TsName, titleFieldName)
 
 		case FormModeTreeSelect:
 			component = fmt.Sprintf(`                <n-form-item label="%v" path="%v">
@@ -165,8 +174,8 @@ func (l *gCurd) generateWebEditScript(ctx context.Context, in *CurdPreviewInput)
 		hasYamlField = false
 	)
 
-	// 导入字典
-	if in.options.DictOps.Has {
+	// 导入字典（仅编辑表单实际使用字典组件时）
+	if in.options.Step.EditHasDict {
 		importBuffer.WriteString("  import { useDictStore } from '@/store/modules/dict';\n")
 	}
 
@@ -225,7 +234,7 @@ func (l *gCurd) generateWebEditScript(ctx context.Context, in *CurdPreviewInput)
 
 	// 根据是否有 YAML 字段添加相应的验证逻辑
 	if hasYamlField {
-		setupBuffer.WriteString("  const yamlValidationStates = ref(new Map());\n  const isFormValid = computed(() => {\n    for (const [fieldName, isValid] of yamlValidationStates.value) {\n      if (!isValid) return false;\n    }\n    return true;\n  });\n  const handleYamlError = (error) => {\n    console.error('YAML 验证错误:', error);\n  };\n  const handleYamlValid = (content) => {\n    console.log('YAML 验证通过:', content);\n  };\n  const handleYamlValidationChange = (isValid, fieldName) => {\n    yamlValidationStates.value.set(fieldName, isValid);\n  };\n")
+		setupBuffer.WriteString("  const yamlValidationStates = ref(new Map());\n  const isFormValid = computed(() => {\n    for (const [fieldName, isValid] of yamlValidationStates.value) {\n      if (!isValid) return false;\n    }\n    return true;\n  });\n  const handleYamlError = (error) => {\n    void error;\n  };\n  const handleYamlValid = (content) => {\n    void content;\n  };\n  const handleYamlValidationChange = (isValid, fieldName) => {\n    yamlValidationStates.value.set(fieldName, isValid);\n  };\n")
 	} else {
 		setupBuffer.WriteString("  const isFormValid = ref(true);\n")
 	}

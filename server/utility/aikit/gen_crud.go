@@ -30,6 +30,13 @@ type CrudGenSpec struct {
 	Title       string // 菜单标题，空值取实体名
 	Db          string // 数据库分组，默认 default
 	GenTemplate int    // 模板索引，由 SelectCrudTemplateIndex 计算
+	TreeTitle   string // 树表标题字段（--tree-title），空值由字段自动推断
+	MenuPid     int    // 菜单父级 ID（--menu-pid）
+	MenuIcon    string // 菜单图标（--menu-icon）
+	MenuSort    int    // 菜单排序（--menu-sort）
+	NoMenu      bool   // 不生成菜单权限（--no-menu）
+	Force       bool   // 允许覆盖带 @AutoGenerate 标记的文件（--force）
+	Diff        bool   // 输出新文件内容（--diff）
 }
 
 // DeriveTableNames 由表名推导 DAO 名与默认实体名（与网页版 TableSelect 同源）。
@@ -123,18 +130,34 @@ func BuildCrudGenCodes(in CrudGenSpec, tablePrefix string) (*entity.SysGenCodes,
 		title = varName
 	}
 
+	autoOps := []string{"genMenuPermissions", "runDao", "runService"}
+	if in.NoMenu {
+		autoOps = []string{"runDao", "runService"}
+	}
+	if in.Force {
+		autoOps = append(autoOps, "forcedCover")
+	}
+	menuIcon := gstr.Trim(in.MenuIcon)
+	if menuIcon == "" {
+		menuIcon = "MenuOutlined"
+	}
+	var treeTitle any
+	if t := gstr.Trim(in.TreeTitle); t != "" {
+		treeTitle = t
+	}
+
 	options := g.Map{
 		"headOps":   []string{"add", "batchDel", "export"},
 		"columnOps": []string{"edit", "del", "view", "status", "check"},
-		"autoOps":   []string{"genMenuPermissions", "runDao", "runService"},
+		"autoOps":   autoOps,
 		"join":      []any{},
 		"menu": g.Map{
-			"pid":  0,
-			"icon": "MenuOutlined",
-			"sort": 0,
+			"pid":  in.MenuPid,
+			"icon": menuIcon,
+			"sort": in.MenuSort,
 		},
 		"tree": g.Map{
-			"titleColumn": nil,
+			"titleColumn": treeTitle,
 			"styleType":   consts.GenCodesTreeStyleTypeNormal,
 		},
 		"funcDict": g.Map{
@@ -159,4 +182,65 @@ func BuildCrudGenCodes(in CrudGenSpec, tablePrefix string) (*entity.SysGenCodes,
 		AddonName:    addon,
 	}
 	return codes, nil
+}
+
+// ResolveCrudScope 与 hggen/views 的归属域推断规则保持一致，
+// 供 CLI dry-run 输出实际推断后的 scopeResolved（不依赖真实 DB）。
+func ResolveCrudScope(declared string, columnNames []string) string {
+	switch strings.ToLower(gstr.Trim(declared)) {
+	case consts.ModuleScopePlatform, consts.ModuleScopeTenant, consts.ModuleScopeAccount:
+		return strings.ToLower(gstr.Trim(declared))
+	}
+	hasTenant, hasAccount := false, false
+	for _, name := range columnNames {
+		switch name {
+		case "tenant_id":
+			hasTenant = true
+		case "account_id":
+			hasAccount = true
+		}
+	}
+	if hasAccount && !hasTenant {
+		return consts.ModuleScopeAccount
+	}
+	if hasTenant {
+		return consts.ModuleScopeTenant
+	}
+	return consts.ModuleScopePlatform
+}
+
+// ResolveTreeTitleColumn 解析树表标题字段：显式传入优先，否则按常见 title/name 列自动推断。
+func ResolveTreeTitleColumn(columnNames []string, requested string) (string, error) {
+	requested = gstr.Trim(requested)
+	nameSet := make(map[string]bool, len(columnNames))
+	for _, name := range columnNames {
+		nameSet[name] = true
+	}
+	if requested != "" {
+		if !nameSet[requested] {
+			return "", gerror.Newf("树表标题字段 %q 不存在于表字段中，请通过 --tree-title 指定有效的名称列", requested)
+		}
+		return requested, nil
+	}
+	for _, candidate := range []string{"title", "name"} {
+		if nameSet[candidate] {
+			return candidate, nil
+		}
+	}
+	return "", gerror.New("无法自动推断树表标题字段（未找到 title/name 列），请通过 --tree-title <column> 指定")
+}
+
+// ApplyTreeTitleColumn 将解析后的标题字段写入生成配置的 tree.titleColumn。
+func ApplyTreeTitleColumn(codes *entity.SysGenCodes, columnNames []string, requested string) (string, error) {
+	title, err := ResolveTreeTitleColumn(columnNames, requested)
+	if err != nil {
+		return "", err
+	}
+	if codes.Options == nil {
+		return "", gerror.New("生成配置 Options 为空，无法设置 tree.titleColumn")
+	}
+	if err := codes.Options.Set("tree.titleColumn", title); err != nil {
+		return "", err
+	}
+	return title, nil
 }

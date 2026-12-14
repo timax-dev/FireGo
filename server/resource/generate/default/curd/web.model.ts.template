@@ -1,3 +1,4 @@
+// @AutoGenerate Version @{.hgVersion}
 @{.import}
 
 @{.const}
@@ -40,7 +41,7 @@ export function loadOptions() {
 
 @{ if eq .options.Step.IsTreeTable true }
 // 关系树选项
-export const treeOption = ref([]);
+export const treeOption = ref<any[]>([]);
 
 // 加载关系树选项
 export function loadTreeOption() {
