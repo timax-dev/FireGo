@@ -63,7 +63,7 @@ type MemberProfileModel struct {
 
 // MemberUpdateProfileInp 更新用户资料
 type MemberUpdateProfileInp struct {
-	Avatar   string      `json:"avatar"   v:"required#头像不能为空"     dc:"头像"`
+	Avatar   string      `json:"avatar"     dc:"头像（为空表示未自定义上传，前端自动回退默认几何头像）"`
 	RealName string      `json:"realName"  v:"required#真实姓名不能为空"       dc:"真实姓名"`
 	Qq       string      `json:"qq"          dc:"QQ"`
 	Birthday *gtime.Time `json:"birthday"    dc:"生日"`

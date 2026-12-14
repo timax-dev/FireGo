@@ -1523,7 +1523,7 @@ INSERT INTO hg_admin_member (
     created_at, updated_at
 ) VALUES
       (1, 100, 1, '管理员', 'admin', '465cf525c2bf489cf6181214e7f35f2c', '6541561', '',
-       88.00, 99289.78, '/upload/logo/firego-logo.png',
+       88.00, 99289.78, '',
        1, 'admin', 'admin@example.com', '13800000000', '2016-04-16', 410172, '莲花街001号',
        0, 1, '', '111',
        '{"name": "管理员", "account": "13800000000", "payeeCode": ""}',
@@ -1543,28 +1543,28 @@ INSERT INTO hg_admin_member (
        '2023-02-03 17:34:31', '2024-04-16 18:56:00'),
 
       (9, 100, 206, '黄敏', 'test_finance', 'e2235cdc5813d8c978de8c056ff8aa9d', 'FhShzw', '',
-       0.00, 0.00, '/upload/logo/firego-logo.png',
+       0.00, 0.00, '',
        1, '', '', '', NULL, 0, '',
        1, 2, 'tr_1 ', '5jZUI3uWLfcj', NULL,
        NULL, '', 1,
        '2023-08-02 11:30:45', '2023-08-02 11:31:09'),
 
       (11, 111, 209, '刘芳', 'abai', '94d884ae6530544fb4b51e4b12716523', 'puUFvx', '',
-       0.00, 0.00, '/upload/logo/firego-logo.png',
+       0.00, 0.00, '',
        1, '', '', '', NULL, 0, '',
        8, 3, 'tr_1 tr_8 ', 'SH5akjqInb2p', NULL,
        '2024-04-16 18:56:02', '', 1,
        '2023-08-02 14:24:50', '2024-04-16 18:56:02'),
 
       (12, 110, 210, '李明', 'asong', 'bd3d3fa6a642e9a6a9811ebbd7894ae3', 'ONYhgf', '',
-       1.00, 0.00, '/upload/logo/firego-logo.png',
+       1.00, 0.00, '',
        1, '', '', '', NULL, 0, '',
        11, 4, 'tr_1 tr_8 tr_11 ', 'pHffclXhgeg9', NULL,
        '2024-04-23 18:05:03', '', 1,
        '2023-08-02 14:50:49', '2024-07-21 21:49:46'),
 
       (13, 110, 210, '', 'user123', '2623b2759c9946c30b4425a620340ee6', 'auQwMY', '',
-       0.00, 1.00, '/upload/logo/firego-logo.png',
+       0.00, 1.00, '',
        1, '', '', '', NULL, 0, '',
        1, 2, 'tr_1 ', 'bpZPxskFMBra', NULL,
        '2024-04-12 11:52:31', '', 1,

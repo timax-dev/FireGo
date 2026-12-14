@@ -70,7 +70,7 @@
         :model="formValue"
         :rules="rules"
         ref="formRef"
-        style="margin-top: 15px"
+        class="profile-form"
       >
         <n-form-item label="头像" path="avatar">
           <div class="avatar-setting">
@@ -87,27 +87,29 @@
           </div>
         </n-form-item>
 
-        <n-form-item label="姓名" path="realName">
-          <n-input v-model:value="formValue.realName" />
-        </n-form-item>
+        <div class="profile-fields-row">
+          <n-form-item label="姓名" path="realName" class="profile-fields-row__item">
+            <n-input v-model:value="formValue.realName" />
+          </n-form-item>
 
-        <n-form-item label="QQ号码" path="qq">
-          <n-input v-model:value="formValue.qq" placeholder="请输入QQ号码" />
-        </n-form-item>
+          <n-form-item label="QQ号码" path="qq" class="profile-fields-row__item">
+            <n-input v-model:value="formValue.qq" placeholder="请输入QQ号码" />
+          </n-form-item>
 
-        <n-form-item label="生日" path="birthday">
-          <DatePicker v-model:formValue="formValue.birthday" type="date" />
-        </n-form-item>
+          <n-form-item label="生日" path="birthday" class="profile-fields-row__item">
+            <DatePicker v-model:formValue="formValue.birthday" type="date" />
+          </n-form-item>
 
-        <n-form-item label="性别" path="sex">
-          <n-radio-group v-model:value="formValue.sex" name="sex">
-            <n-space>
-              <n-radio :value="1">男</n-radio>
-              <n-radio :value="2">女</n-radio>
-              <n-radio :value="3">保密</n-radio>
-            </n-space>
-          </n-radio-group>
-        </n-form-item>
+          <n-form-item label="性别" path="sex" class="profile-fields-row__item">
+            <n-radio-group v-model:value="formValue.sex" name="sex">
+              <n-space>
+                <n-radio :value="1">男</n-radio>
+                <n-radio :value="2">女</n-radio>
+                <n-radio :value="3">保密</n-radio>
+              </n-space>
+            </n-radio-group>
+          </n-form-item>
+        </div>
 
         <n-form-item label="所在省市区" path="cityId">
           <CitySelector v-model:value="formValue.cityId" />
@@ -227,6 +229,21 @@
 </script>
 
 <style scoped>
+  .profile-form {
+    margin-top: 15px;
+  }
+
+  .profile-fields-row {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 16px;
+  }
+
+  .profile-fields-row__item {
+    flex: 1 1 200px;
+    min-width: 180px;
+  }
+
   .avatar-setting {
     display: flex;
     align-items: center;

@@ -650,11 +650,6 @@ func (s *sAdminMember) Edit(ctx context.Context, in *adminin.MemberEditInp) (err
 		return
 	}
 
-	config, err := service.SysConfig().GetLogin(ctx)
-	if err != nil {
-		return
-	}
-
 	needLoadSuperAdmin := false
 	defer func() {
 		if needLoadSuperAdmin {
@@ -770,10 +765,8 @@ func (s *sAdminMember) Edit(ctx context.Context, in *adminin.MemberEditInp) (err
 		return
 	}
 
-	// 默认头像
-	if data.Avatar == "" {
-		data.Avatar = config.Avatar
-	}
+	// 默认头像留空：由前端按 username/realName/id 生成确定性 Boring Avatars beam 头像，
+	// 不再落库历史默认图 config.Avatar，确保新增用户开箱即用专属默认头像。
 
 	// 新增成员的租户归属以目标部门为准：平台代租户建号时上下文租户为0，
 	// SaveTenant 对平台身份不重写归属，必须显式指定；租户身份下 SaveTenant

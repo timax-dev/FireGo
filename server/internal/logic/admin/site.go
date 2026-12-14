@@ -125,8 +125,9 @@ func (s *sAdminSite) Register(ctx context.Context, in *adminin.RegisterInp) (err
 		Username: in.Username,
 		Password: in.Password,
 		RealName: "",
-		Avatar:   config.Avatar,
-		Sex:      3, // 保密
+		// 默认头像留空：前端按 username/realName/id 自动生成确定性 Boring Avatars 几何头像
+		Avatar: "",
+		Sex:    3, // 保密
 		Mobile:   in.Mobile,
 		Status:   consts.StatusEnabled,
 	}
