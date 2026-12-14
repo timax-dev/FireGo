@@ -11,6 +11,16 @@
 
 > 如果升级(覆盖)代码后打开会出现 sql 报错, 请检查更新的数据库格式或自行调整
 
+### v3.4.1（确定性默认头像与个人资料体验优化）
+
+updated 2026.12.15
+
+**用户确定性默认头像（UPG-UI1）**
+- 新增：零依赖原生 Boring Avatars SVG 引擎（`web/src/utils/boringAvatar.ts`，支持经典笑脸 `beam` 与流体 `marble` 风格、按 YIQ 明暗自动切换对比色五官、XSS 防护与唯一 SVG ID 隔离）
+- 新增：统一 `<UserAvatar />` 组件与 `renderUserAvatar` 工厂（自定义头像优先，空值或破图自动回退专属几何头像），接入顶部导航栏、用户列表、在线用户、站内消息与个人设置预览，并纳入 `pnpm typecheck` 与 `pnpm test:unit`
+- 修复：后端新增成员（`AdminMember.Edit`）与注册（`AdminSite.Register`）默认 `avatar` 留空，去除 `MemberUpdateProfileInp.Avatar` 必填校验（补单测），同步清理 `hotgo-pg.sql` 种子账号的硬编码 logo 头像，使存量/新增/导入用户开箱即用专属几何头像
+- 优化：重构个人设置页（`BasicSetting.vue`）表单排版，移除内联 `style`
+
 ### v3.4.0（AI 上手体验清晰化与 AI 研发闭环加固）
 
 updated 2026.12.14

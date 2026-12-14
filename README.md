@@ -23,7 +23,7 @@
 		    <img src="https://img.shields.io/badge/vite-%3E6.4.4-yellow" alt="vite">
 		</a>
 		<img src="https://img.shields.io/badge/license-MIT-success" alt="license">
-		<img src="https://img.shields.io/badge/version-v3.4.0-orange" alt="version">
+		<img src="https://img.shields.io/badge/version-v3.4.1-orange" alt="version">
 		<img src="https://img.shields.io/badge/multi--tenant-C%20architecture-purple" alt="multi-tenant">
 	</p>
 </div>
@@ -36,7 +36,7 @@ Naive UI + Vite + TypeScript），重点扩展**多租户能力**，并落地「
 C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营、审计与代管。
 
 > **品牌与发版**：FireGo 使用独立版本线，不沿用上游 2.x 编号。
-> 版本线：`v1.0.0` 品牌首版 → `v2.x` 二开阶段（沿用上游编号，已冻结）→ **`v3.0.0` 起品牌自主发版**（当前 `v3.4.0`）。
+> 版本线：`v1.0.0` 品牌首版 → `v2.x` 二开阶段（沿用上游编号，已冻结）→ **`v3.0.0` 起品牌自主发版**（当前 `v3.4.1`）。
 > 上游基线版本见下表「二次开发基线」，两者是不同维度的编号。
 
 ## 二次开发基线
@@ -46,7 +46,7 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 | 上游项目 | [bufanyun/hotgo](https://github.com/bufanyun/hotgo)（HotGo v2.0 分支） |
 | 二次开发基线版本 | **HotGo v2.0 / `2.19.0`**，上游提交 `5f6aae1`（2026-11-21） |
 | 基线技术栈 | GoFrame v2、Vue 3、Naive UI、Vite、TypeScript、Casbin、JWT |
-| 当前平台版本 | **`v3.4.0`**（后端 `consts.VersionApp`、前端 `web/package.json`） |
+| 当前平台版本 | **`v3.4.1`**（后端 `consts.VersionApp`、前端 `web/package.json`） |
 | 变更记录 | [更新历史](docs/guide-zh-CN/start-update-log.md) |
 | 品牌 | FireGo / 火狗（展示名：FireGo管理系统） |
 
@@ -66,6 +66,7 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 | **AI 时代黄金样板底座（v3.2.0）** | 模块中心与套餐分组授权闭环（UPG-M1）、双热更新开发流与 macOS 兼容（UPG-D1）、AI-Native 工具链 `inspect`/`doctor`/`gen` + `AGENTS.md` + 4 Skills 与只读工作台（UPG-A1）、4 组精简一级菜单与清除关于页依赖泄露（UPG-IA1）、生产去指纹/调试面关闭/日志脱敏/CORS 白名单/Context 取消/`p<N>`+`biz_*` 分轨排序/多阶段 Docker（UPG-GF1） |
 | **双面分离与全量加固（v3.3.0）** | 平台控制面（`/platform/*`）与租户业务面（`/tenant/*`）单二进制双面分离与 30 秒一次性新窗口跳转票据（UPG-DP1）；全角色真实浏览器 E2E 点击验收与缺陷清零（UPG-QA1）；代码生成器 `genrouter`/CRUD 模板/`gen addon` CLI 双面适配与 `RegisterPlatform` 移除误挂 `Develop`（UPG-DP2）；租户面 `/system/config` 封堵平台密钥泄露、省市区共享表写权限收口（`p27`）、部门类型与字典只读覆盖体验收口（UPG-DP3）；独立验证库全量回归达 **983 断言（0 失败 / 0 跳过）** |
 | **AI 研发闭环与上手体验（v3.4.0）** | 新 AI 首屏架构心智模型 + 薄多工具入口（`CLAUDE.md`/Copilot）+ `inspect --json` 架构段（UPG-A2）；AI 双角色 Goal 工作流指南；统一门禁 `scripts/verify.sh`（fast/full + JSON）、自动发现 30 个测试包的 `test-tenant.sh` 与 PG/Redis `preflight.sh`、`doctor` 永可解析与 `DOC-01`（9 规则）、双面 `smoke-tenant.sh`、`gen` CLI 统一契约与可审阅 dry-run、渐进式前端 `vue-tsc` + `test:unit`、按需 `inspect --json --map`、`firego-change-recipes` Skill 与同源 CI（UPG-A3） |
+| **确定性默认头像升级（v3.4.1）** | 零依赖原生 Boring Avatars（经典笑脸 `beam` / 流体 `marble`）确定性 SVG 引擎与 `<UserAvatar />` 统一兜底组件（UPG-UI1），全站 5 处用户头像位统一接入；修复新增/注册/个人资料保存时未上传头像的默认替代问题并清理种子默认 logo 头像 |
 
 > 升级过程与设计细节见 [多租户文档](docs/multi-tenant/README.md) 与 [框架升级文档](docs/framework-upgrade/README.md)。
 
