@@ -11,6 +11,23 @@
 
 > 如果升级(覆盖)代码后打开会出现 sql 报错, 请检查更新的数据库格式或自行调整
 
+### v3.4.0（AI 上手体验清晰化与 AI 研发闭环加固）
+
+updated 2026.12.14
+
+**新 AI 首次上手与仓库瘦身（UPG-A2）**
+- 规范：`AGENTS.md` 首屏置顶「核心心智模型（新 AI 必读）」，呈现 C 架构三表关系、双面分离拓扑、三域决策表与「写代码前必答 3 问」；瘦身至 260 行并补任务路由表与「无需浪费 Token 读取的目录」
+- 入口：新增薄的多工具入口 `CLAUDE.md` 与 `.github/copilot-instructions.md`（各 ≤ 25 行，单一事实来源指向 `AGENTS.md`）
+- 自省：`inspect --json` 新增同源 `architecture` 段（账号模型/双面拓扑/核心表/`tenantconf.OverridableKeys()`），`gen crud` 示例切换为 `--scope tenant`；清理过期多租户文档，新增 AI 双角色 Goal 协作工作流指南（`14-ai-goal-workflow-guide.md`）
+- 瘦身：`.gitignore` 忽略 `docs/**/evidence/` 并移出 Git 索引（本地保留审计日志，避免仓库膨胀）
+
+**AI 研发闭环加固（UPG-A3）**
+- 统一门禁：新增薄入口 `scripts/verify.sh --fast|--full [--json]` 与机器可读报告 `server/.temp/verify-report.json`，`.github/workflows/tenant-regression.yml` 对齐为单一同源 `verify` job（PG 18.6 + Redis 7 + `--frozen-lockfile` + artifact 上传）
+- 测试基建：`scripts/test-tenant.sh` 自动发现 **30 个测试包**（显式列出 2 个排除包及原因）、增加 `VERIFY_DB` 与 `--allow-dev-db` 安全护栏、新增 `scripts/preflight.sh` 探活与 `docker-compose.pgsql.yaml` Redis 服务；`scripts/smoke-tenant.sh` 升级为 `/platform` + `/tenant` 双面冒烟
+- 工具可信：`doctor --json` 解析错误仍输出合法 JSON（新增 `schemaVersion`/`status`/`skippedCount` 与 `DOC-01` 文档路径真实性规则，共 9 规则 0 ERROR）；`gen` CLI 统一 JSON 信封、可审阅 dry-run（`action`/`sha256`/`scopeResolved`）、补齐 `--type tree` 与菜单参数且不再吞掉菜单 SQL 失败；`inspect --json --map` 按需输出全量静态项目地图
+- 前端与样板：新增 `vue-tsc` devDependency、`pnpm typecheck`（渐进式 `tsconfig.typecheck.json` 覆盖黄金样板与 API）与 `pnpm test:unit`；修复 `curdDemo`/`normalTreeDemo`/`optionTreeDemo` 与生成模板问题，新增 `.agents/skills/firego-change-recipes/SKILL.md`
+- 回归：`verify.sh --full --json` 8/8 PASS，`test-tenant.sh --fresh` **983 断言（0 失败 / 0 跳过）**
+
 ### v3.3.0（双面分离、代码生成双面适配与租户子功能收口）
 
 updated 2026.12.11
