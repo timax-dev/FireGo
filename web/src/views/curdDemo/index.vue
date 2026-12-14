@@ -53,7 +53,7 @@
   import { useDictStore } from '@/store/modules/dict';
   import { List, Export, Delete, Status } from '@/api/curdDemo';
   import { PlusOutlined, ExportOutlined, DeleteOutlined } from '@vicons/antd';
-  import { columns, schemas, loadOptions } from './model';
+  import { columns, schemas, loadOptions, State } from './model';
   import { adaTableScrollX } from '@/utils/hotgo';
   import Edit from './edit.vue';
 
@@ -65,7 +65,7 @@
   const searchFormRef = ref<any>({});
   const editRef = ref();
 
-  const checkedIds = ref([]);
+  const checkedIds = ref<any[]>([]);
 
   const actionColumn = reactive({
     width: 216,

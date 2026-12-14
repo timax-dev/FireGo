@@ -1,4 +1,5 @@
-import { h, ref } from 'vue';
+import { ref } from 'vue';
+import type { FormRules } from 'naive-ui';
 import { cloneDeep } from 'lodash-es';
 import { FormSchema } from '@/components/Form';
 import { defRangeShortcuts } from '@/utils/dateUtil';
@@ -43,7 +44,7 @@ export function newState(state: State | Record<string, any> | null): State {
 }
 
 // 表单验证规则
-export const rules = {
+export const rules: FormRules = {
   title: {
     required: true,
     trigger: ['blur', 'input'],
@@ -61,7 +62,7 @@ export const schemas = ref<FormSchema[]>([
     componentProps: {
       placeholder: '请输入标题',
       onUpdateValue: (e: any) => {
-        console.log(e);
+        void e;
       },
     },
   },
@@ -74,7 +75,7 @@ export const schemas = ref<FormSchema[]>([
       placeholder: '请选择测试分类',
       options: dict.getOption('testCategoryOption'),
       onUpdateValue: (e: any) => {
-        console.log(e);
+        void e;
       },
     },
   },
@@ -87,7 +88,7 @@ export const schemas = ref<FormSchema[]>([
       placeholder: '请选择状态',
       options: dict.getOption('sys_normal_disable'),
       onUpdateValue: (e: any) => {
-        console.log(e);
+        void e;
       },
     },
   },
@@ -100,7 +101,7 @@ export const schemas = ref<FormSchema[]>([
       clearable: true,
       shortcuts: defRangeShortcuts(),
       onUpdateValue: (e: any) => {
-        console.log(e);
+        void e;
       },
     },
   },
@@ -161,7 +162,7 @@ export function loadOptions() {
 }
 
 // 关系树选项
-export const treeOption = ref([]);
+export const treeOption = ref<any[]>([]);
 
 // 加载关系树选项
 export function loadTreeOption() {

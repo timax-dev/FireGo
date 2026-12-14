@@ -32,8 +32,9 @@
     "lint:stylelint": "stylelint --fix \"**/*.{vue,less,postcss,css,scss}\" --cache --cache-location node_modules/.cache/stylelint/",
     "lint:lint-staged": "lint-staged -c ./.husky/lintstagedrc.js",
     "lint:pretty": "pretty-quick --staged",
-    "build typecheck": "vuedx-typecheck . && vite build",
-    "test prod gzip": "http-server dist --cors --gzip -c-1"
+    "test prod gzip": "http-server dist --cors --gzip -c-1",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.typecheck.json",
+    "test:unit": "esno tests/plane.test.ts && esno tests/runtime-guards.test.ts && esno tests/plane-config.test.ts && esno tests/plane-dept-dict.test.ts"
   },
   "dependencies": {
     "@codemirror/basic-setup": "^0.20.0",
@@ -139,6 +140,7 @@
     "vue-demi": "^0.14.10",
     "vue-draggable-next": "^2.2.1",
     "vue-eslint-parser": "^9.4.3",
+    "vue-tsc": "2.2.12",
     "vuedraggable": "^4.1.0"
   },
   "lint-staged": {

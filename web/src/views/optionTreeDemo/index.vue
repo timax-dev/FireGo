@@ -66,7 +66,7 @@
                   <n-spin size="medium" />
                 </div>
               </template>
-              <n-tree v-else show-line block-line cascade virtual-scroll :pattern="pattern" :data="treeOption" :expandedKeys="expandedKeys" style="height: 75vh" key-field="id" label-field="title" @update:selected-keys="handleSelected" @update:expanded-keys="handleOnExpandedKeys" />
+              <n-tree v-else show-line block-line cascade virtual-scroll :pattern="pattern" :data="treeOption" :expandedKeys="expandedKeys" class="tree-panel" key-field="id" label-field="title" @update:selected-keys="handleSelected" @update:expanded-keys="handleOnExpandedKeys" />
             </div>
           </div>
         </n-card>
@@ -135,14 +135,12 @@
   import { BasicTable, TableAction } from '@/components/Table';
   import { BasicForm, useForm } from '@/components/Form/index';
   import { usePermission } from '@/hooks/web/usePermission';
-  import { useDictStore } from '@/store/modules/dict';
   import { List, Delete, TreeOption } from '@/api/optionTreeDemo';
   import { PlusOutlined, EditOutlined, DeleteOutlined, AlignLeftOutlined, FormOutlined, SearchOutlined } from '@vicons/antd';
   import { columns, schemas, loadOptions, loadTreeOption, treeOption, State, newState } from './model';
   import { adaTableScrollX, getTreeKeys } from '@/utils/hotgo';
   import Edit from './edit.vue';
 
-  const dict = useDictStore();
   const dialog = useDialog();
   const message = useMessage();
   const { hasPermission } = usePermission();
@@ -150,9 +148,9 @@
   const searchFormRef = ref<any>({});
   const editRef = ref();
 
-  const checkedIds = ref([]);
+  const checkedIds = ref<any[]>([]);
 
-  const expandedKeys = ref([]);
+  const expandedKeys = ref<any[]>([]);
   const pattern = ref('');
   const selectedState = ref<State>(newState(null));
   const loading = ref(false);
@@ -316,4 +314,8 @@
   });
 </script>
 
-<style lang="less" scoped></style>
+<style lang="less" scoped>
+.tree-panel {
+  height: 75vh;
+}
+</style>

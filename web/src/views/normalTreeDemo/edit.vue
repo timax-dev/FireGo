@@ -1,17 +1,8 @@
 <template>
   <div>
-    <n-modal
-      v-model:show="showModal"
-      :mask-closable="false"
-      :show-icon="false"
-      preset="dialog"
-      transform-origin="center"
-      :title="formValue.id > 0 ? '编辑普通树表 #' + formValue.id : '添加普通树表'"
-      :style="{
-        width: dialogWidth,
-      }"
-    >
-      <n-scrollbar style="max-height: 87vh" class="pr-5">
+    <!-- 新增/编辑统一使用抽屉（与当前生成模板一致） -->
+    <n-drawer v-model:show="showModal" :width="dialogWidth" placement="right">
+      <n-drawer-content :title="formValue.id > 0 ? '编辑普通树表 #' + formValue.id : '添加普通树表'" closable :native-scrollbar="false">
         <n-spin :show="loading" description="请稍候...">
           <n-form
             ref="formRef"
@@ -19,7 +10,7 @@
             :rules="rules"
             :label-placement="settingStore.isMobile ? 'top' : 'left'"
             :label-width="100"
-            class="py-4"
+            class="py-2"
           >
             <n-grid cols="1 s:1 m:2 l:2 xl:2 2xl:2" responsive="screen">
               <n-gi span="2">
@@ -64,9 +55,9 @@
             </n-grid>
           </n-form>
         </n-spin>
-      </n-scrollbar>
-      <template #action>
-        <n-space>
+        <template #footer>
+          <n-space>
+            <n-space>
           <n-button @click="closeForm">
             取消
           </n-button>
@@ -74,8 +65,10 @@
             确定
           </n-button>
         </n-space>
-      </template>
-    </n-modal>
+          </n-space>
+        </template>
+      </n-drawer-content>
+    </n-drawer>
   </div>
 </template>
 
@@ -154,7 +147,7 @@
     loading.value = true;
     View({ id: state.id })
       .then((res) => {
-        formValue.value = res;
+        formValue.value = newState(res as State);
       })
       .finally(() => {
         loading.value = false;
@@ -166,4 +159,8 @@
   });
 </script>
 
-<style lang="less"></style>
+<style lang="less">
+.editor-field {
+  height: 450px;
+}
+</style>

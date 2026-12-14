@@ -1,0 +1,35 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": [],
+    "typeRoots": [],
+    "paths": {
+      "@/components/*": ["tests/typecheck-stubs.d.ts"],
+      "@/hooks/*": ["tests/typecheck-stubs.d.ts"],
+      "@/store/*": ["tests/typecheck-stubs.d.ts"],
+      "@/utils/http/axios": ["tests/typecheck-stubs.d.ts"],
+      "@/utils/hotgo": ["tests/typecheck-stubs.d.ts"],
+      "@/utils/dateUtil": ["tests/typecheck-stubs.d.ts"],
+      "@/utils/urlUtils": ["tests/typecheck-stubs.d.ts"],
+      "@/utils/is": ["tests/typecheck-stubs.d.ts"],
+      "@/utils/validateUtil": ["tests/typecheck-stubs.d.ts"],
+      "@/utils": ["tests/typecheck-stubs.d.ts"],
+      "@/*": ["src/*"],
+      "/#/*": ["types/*"]
+    }
+  },
+  "include": [
+    "src/views/curdDemo/**/*.ts",
+    "src/views/curdDemo/**/*.vue",
+    "src/views/normalTreeDemo/**/*.ts",
+    "src/views/normalTreeDemo/**/*.vue",
+    "src/views/optionTreeDemo/**/*.ts",
+    "src/views/optionTreeDemo/**/*.vue",
+    "src/api/curdDemo/**/*.ts",
+    "src/api/normalTreeDemo/**/*.ts",
+    "src/api/optionTreeDemo/**/*.ts",
+    "types/**/*.d.ts",
+    "types/**/*.ts"
+  ]
+}

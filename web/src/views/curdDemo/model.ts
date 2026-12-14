@@ -1,5 +1,6 @@
 import { h, ref } from 'vue';
 import { NSwitch } from 'naive-ui';
+import type { FormRules } from 'naive-ui';
 import { cloneDeep } from 'lodash-es';
 import { FormSchema } from '@/components/Form';
 import { defRangeShortcuts } from '@/utils/dateUtil';
@@ -52,7 +53,7 @@ export function newState(state: State | Record<string, any> | null): State {
 }
 
 // 表单验证规则
-export const rules = {
+export const rules: FormRules = {
   title: {
     required: true,
     trigger: ['blur', 'input'],
@@ -88,7 +89,7 @@ export const schemas = ref<FormSchema[]>([
     componentProps: {
       placeholder: '请输入ID',
       onUpdateValue: (e: any) => {
-        console.log(e);
+        void e;
       },
     },
   },
@@ -99,7 +100,7 @@ export const schemas = ref<FormSchema[]>([
     componentProps: {
       placeholder: '请输入标题',
       onUpdateValue: (e: any) => {
-        console.log(e);
+        void e;
       },
     },
   },
@@ -110,7 +111,7 @@ export const schemas = ref<FormSchema[]>([
     componentProps: {
       placeholder: '请输入描述',
       onUpdateValue: (e: any) => {
-        console.log(e);
+        void e;
       },
     },
   },
@@ -121,7 +122,7 @@ export const schemas = ref<FormSchema[]>([
     componentProps: {
       placeholder: '请输入ID|用户名|姓名|手机号',
       onUpdateValue: (e: any) => {
-        console.log(e);
+        void e;
       },
     },
   },
@@ -132,7 +133,7 @@ export const schemas = ref<FormSchema[]>([
     componentProps: {
       placeholder: '请输入ID|用户名|姓名|手机号',
       onUpdateValue: (e: any) => {
-        console.log(e);
+        void e;
       },
     },
   },
@@ -145,7 +146,7 @@ export const schemas = ref<FormSchema[]>([
       clearable: true,
       shortcuts: defRangeShortcuts(),
       onUpdateValue: (e: any) => {
-        console.log(e);
+        void e;
       },
     },
   },
@@ -156,7 +157,7 @@ export const schemas = ref<FormSchema[]>([
     componentProps: {
       placeholder: '请输入关联分类',
       onUpdateValue: (e: any) => {
-        console.log(e);
+        void e;
       },
     },
   },
@@ -212,7 +213,6 @@ export const columns = [
         unchecked: '关闭',
         disabled: !hasPermission(['/curdDemo/switch']),
         onUpdateValue: function (e) {
-          console.log('onUpdateValue e:' + JSON.stringify(e));
           row.switch = e ? 1 : 2;
           Switch({ id: row.id, key: 'switch', value: row.switch }).then((_res) => {
             $message.success('操作成功');

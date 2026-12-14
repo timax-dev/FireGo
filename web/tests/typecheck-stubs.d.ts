@@ -1,0 +1,42 @@
+// 渐进收口 typecheck 的依赖边界桩：黄金样板/生成模板只校验自身 TS/Vue 代码，
+// 不把历史遗留的组件库/工具旧页面错误引入本轮门禁。
+declare const component: any;
+export default component;
+
+export const BasicTable: any;
+export const TableAction: any;
+export const BasicForm: any;
+export const useForm: (config?: any) => [any, any];
+export const useDialog: () => any;
+export const useMessage: () => any;
+export const usePermission: () => { hasPermission: (keys: string[]) => boolean };
+export const useDictStore: () => any;
+export const useProjectSettingStore: () => any;
+export const http: any;
+export const jumpExport: (url: string, params?: any) => void;
+export const adaTableScrollX: (...args: any[]) => number;
+export const adaModalWidth: (...args: any[]) => number;
+export const convertListToTree: (...args: any[]) => any;
+export const getTreeKeys: (...args: any[]) => any[];
+export const renderImage: (...args: any[]) => any;
+export const renderFile: (...args: any[]) => any;
+export const renderImageGroup: (...args: any[]) => any;
+export const renderFileGroup: (...args: any[]) => any;
+export const renderOptionTag: (...args: any[]) => any;
+export const renderPopoverMemberSumma: (...args: any[]) => any;
+export const defRangeShortcuts: (...args: any[]) => any;
+export const defShortcuts: (...args: any[]) => any;
+export const formatToDate: (...args: any[]) => string;
+export const isNullObject: (...args: any[]) => boolean;
+export const getFileExt: (...args: any[]) => string;
+export const validate: Record<string, any>;
+export const cloneDeep: <T>(v: T) => T;
+export const h: any;
+export const ref: any;
+export const reactive: any;
+export const computed: any;
+export const onMounted: any;
+export const unref: any;
+export type FormSchema = any;
+export type MemberSumma = any;
+export type Recordable<T = any> = Record<string, T>;

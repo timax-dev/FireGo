@@ -52,14 +52,12 @@
   import { BasicTable, TableAction } from '@/components/Table';
   import { BasicForm, useForm } from '@/components/Form/index';
   import { usePermission } from '@/hooks/web/usePermission';
-  import { useDictStore } from '@/store/modules/dict';
   import { List, Delete } from '@/api/normalTreeDemo';
   import { PlusOutlined, DeleteOutlined, AlignLeftOutlined } from '@vicons/antd';
-  import { columns, schemas, loadOptions, newState } from './model';
+  import { columns, schemas, loadOptions, newState, State } from './model';
   import { adaTableScrollX, convertListToTree } from '@/utils/hotgo';
   import Edit from './edit.vue';
 
-  const dict = useDictStore();
   const dialog = useDialog();
   const message = useMessage();
   const { hasPermission } = usePermission();
@@ -67,9 +65,9 @@
   const searchFormRef = ref<any>({});
   const editRef = ref();
 
-  const checkedIds = ref([]);
-  const expandedKeys = ref([]);
-  const allTreeKeys = ref([]);
+  const checkedIds = ref<any[]>([]);
+  const expandedKeys = ref<any[]>([]);
+  const allTreeKeys = ref<any[]>([]);
 
   const actionColumn = reactive({
     width: 216,

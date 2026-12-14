@@ -1,7 +1,41 @@
-import { http, jumpExport } from '@/utils/http/axios';
+import { http } from '@/utils/http/axios';
+
+export type QueryValue = string | number | boolean | null | undefined | QueryValue[];
+export interface Recordable<T = any> {
+  [key: string]: T;
+}
+export interface PageResult<T = Recordable> {
+  list: T[];
+  page?: number;
+  pageSize?: number;
+  totalCount?: number;
+  pageCount?: number;
+}
+export interface ListParams extends Recordable<QueryValue> {
+  page?: number;
+  pageSize?: number;
+}
+export interface EditParams extends Recordable<QueryValue> {
+  id?: number;
+}
+export interface DeleteParams extends Recordable<QueryValue> {
+  id?: number | number[];
+}
+export interface StatusParams extends Recordable<QueryValue> {
+  id: number;
+  status: number;
+}
+export interface SwitchParams extends Recordable<QueryValue> {
+  id: number;
+  key: string;
+  value: number;
+}
+export interface ViewParams extends Recordable<QueryValue> {
+  id: number;
+}
 
 // 获取普通树表列表
-export function List(params) {
+export function List(params: ListParams): Promise<PageResult> {
   return http.request({
     url: '/normalTreeDemo/list',
     method: 'get',
@@ -10,7 +44,7 @@ export function List(params) {
 }
 
 // 删除/批量删除普通树表
-export function Delete(params) {
+export function Delete(params: DeleteParams): Promise<unknown> {
   return http.request({
     url: '/normalTreeDemo/delete',
     method: 'POST',
@@ -19,7 +53,7 @@ export function Delete(params) {
 }
 
 // 添加/编辑普通树表
-export function Edit(params) {
+export function Edit(params: EditParams): Promise<unknown> {
   return http.request({
     url: '/normalTreeDemo/edit',
     method: 'POST',
@@ -28,7 +62,7 @@ export function Edit(params) {
 }
 
 // 获取普通树表指定详情
-export function View(params) {
+export function View(params: ViewParams): Promise<Recordable> {
   return http.request({
     url: '/normalTreeDemo/view',
     method: 'GET',
@@ -37,7 +71,7 @@ export function View(params) {
 }
 
 // 获取普通树表最大排序
-export function MaxSort() {
+export function MaxSort(): Promise<{sort: number} > {
   return http.request({
     url: '/normalTreeDemo/maxSort',
     method: 'GET',
@@ -45,7 +79,7 @@ export function MaxSort() {
 }
 
 // 获取普通树表关系树选项
-export function TreeOption() {
+export function TreeOption(): Promise<Recordable[]> {
   return http.request({
     url: '/normalTreeDemo/treeOption',
     method: 'GET',
