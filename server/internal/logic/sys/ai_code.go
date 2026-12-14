@@ -61,7 +61,7 @@ func (s *sSysAiCode) Inspect(ctx context.Context) (res *sysin.AiCodeInspectModel
 
 // Doctor 架构体检。
 //
-// 纯只读：复用 aikit.RunDoctor 的 7 条确定性规则，绝不写源码。
+// 纯只读：复用 aikit.RunDoctor 的架构体检规则（规则数以报告 RuleCount 为准），绝不写源码。
 func (s *sSysAiCode) Doctor(ctx context.Context) (res *sysin.AiCodeDoctorModel, err error) {
 	if err = hgorm.RequirePlatformIdentity(ctx, "AI 代码工作台"); err != nil {
 		return

@@ -190,6 +190,17 @@ check_environment() {
       done <<< "$pids"
     fi
   done
+  if [[ -f "$ROOT/scripts/preflight.sh" ]]; then
+    if bash "$ROOT/scripts/preflight.sh"; then
+      echo "[OK] PostgreSQL/Redis 前置检查通过"
+    else
+      echo "[MISSING] PostgreSQL/Redis 前置检查失败：请在仓库根目录执行 docker compose -f docker-compose.pgsql.yaml up -d（或按 preflight 提示设置 PG*/REDIS_* 环境变量）"
+      failures=$((failures + 1))
+    fi
+  else
+    echo "[MISSING] 缺少 scripts/preflight.sh：无法检查 PostgreSQL/Redis 前置"
+    failures=$((failures + 1))
+  fi
   if [[ "$failures" -gt 0 ]]; then
     echo "[MISSING] 自检发现 $failures 项必需依赖/配置缺失，请按上方命令修复"
     return 1

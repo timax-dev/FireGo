@@ -516,13 +516,33 @@ func TestDoctorReportShape(t *testing.T) {
 	if !report.Passed || report.ErrorCount != 0 || len(report.Issues) != 0 {
 		t.Fatalf("干净仓库应为全绿，实际 passed=%v errors=%d issues=%d", report.Passed, report.ErrorCount, len(report.Issues))
 	}
+	if report.SchemaVersion != DoctorSchemaVersion {
+		t.Fatalf("schemaVersion 期望 %q，实际 %q", DoctorSchemaVersion, report.SchemaVersion)
+	}
 	if len(report.Rules) != 8 {
 		t.Fatalf("rules 期望 8 条，实际 %d", len(report.Rules))
 	}
+	if report.SkippedCount == 0 {
+		t.Fatalf("仅含迁移目录的临时仓库应对缺失目标目录的规则标记 SKIPPED: %+v", report.Rules)
+	}
+	passCount := 0
 	for _, rule := range report.Rules {
-		if !rule.Passed || rule.IssueCount != 0 {
-			t.Fatalf("规则 %s 应为 PASS: %+v", rule.RuleID, rule)
+		switch rule.Status {
+		case DoctorRuleStatusPass:
+			passCount++
+			if !rule.Passed || rule.IssueCount != 0 {
+				t.Fatalf("规则 %s 应为 PASS: %+v", rule.RuleID, rule)
+			}
+		case DoctorRuleStatusSkipped:
+			if rule.Passed || rule.Reason == "" {
+				t.Fatalf("规则 %s 应为 SKIPPED 且带 reason: %+v", rule.RuleID, rule)
+			}
+		default:
+			t.Fatalf("干净仓库规则 %s 状态异常: %+v", rule.RuleID, rule)
 		}
+	}
+	if passCount == 0 {
+		t.Fatalf("至少应有可执行规则 PASS: %+v", report.Rules)
 	}
 
 	// 构造一条违规，验证 passed=false 且对应规则计数
@@ -573,12 +593,15 @@ func TestDoctorCLIJSON(t *testing.T) {
 	}
 
 	var payload struct {
-		Passed     bool `json:"passed"`
-		ErrorCount int  `json:"errorCount"`
-		RuleCount  int  `json:"ruleCount"`
-		Rules      []struct {
+		SchemaVersion string `json:"schemaVersion"`
+		Passed        bool   `json:"passed"`
+		ErrorCount    int    `json:"errorCount"`
+		RuleCount     int    `json:"ruleCount"`
+		SkippedCount  int    `json:"skippedCount"`
+		Rules         []struct {
 			RuleID string `json:"ruleId"`
 			Passed bool   `json:"passed"`
+			Status string `json:"status"`
 		} `json:"rules"`
 		Issues []struct {
 			RuleID string `json:"ruleId"`
@@ -587,12 +610,24 @@ func TestDoctorCLIJSON(t *testing.T) {
 	if err = json.Unmarshal(out, &payload); err != nil {
 		t.Fatalf("stdout 不是合法 JSON: %v\n原始输出(前500字节):\n%s", err, truncate(string(out), 500))
 	}
+	if payload.SchemaVersion != "1" {
+		t.Fatalf("doctor --json schemaVersion 期望 \"1\"，实际 %q", payload.SchemaVersion)
+	}
 	if !payload.Passed || payload.ErrorCount != 0 {
 		t.Fatalf("基线必须全绿: passed=%v errors=%d", payload.Passed, payload.ErrorCount)
 	}
 	if payload.RuleCount != 8 || len(payload.Rules) != 8 {
 		t.Fatalf("规则数期望 8，实际 ruleCount=%d rules=%d", payload.RuleCount, len(payload.Rules))
 	}
+	for _, rule := range payload.Rules {
+		if rule.Status != "PASS" && rule.Status != "FAIL" && rule.Status != "SKIPPED" && rule.Status != "ERROR" {
+			t.Fatalf("规则 %s status 非法: %q", rule.RuleID, rule.Status)
+		}
+		if rule.Status == "PASS" && !rule.Passed {
+			t.Fatalf("规则 %s PASS 时 passed 应为 true", rule.RuleID)
+		}
+	}
+	_ = payload.SkippedCount
 }
 
 // TestArch08AddonGenrouterPlaneRegistration ARCH-08 加固（DP2-03）：

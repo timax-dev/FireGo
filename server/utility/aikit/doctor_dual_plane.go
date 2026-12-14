@@ -102,7 +102,8 @@ func checkDualPlaneRouterFunctions(serverRoot string) ([]DoctorIssue, error) {
 		fset := token.NewFileSet()
 		file, err := parser.ParseFile(fset, path, nil, 0)
 		if err != nil {
-			return fmt.Errorf("解析双面路由 %s 失败: %w", path, err)
+			issues = append(issues, newParseIssue(ArchRuleDualPlaneBoundary, repoBase, path, err))
+			return nil
 		}
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -178,9 +179,11 @@ func checkAddonPlaneRoutePrefixes(serverRoot string) ([]DoctorIssue, error) {
 		if !entry.IsDir() || entry.Name() == "modules" {
 			continue
 		}
-		scope, ok, err := readAddonRouteScope(filepath.Join(addonsRoot, entry.Name(), "main.go"))
+		mainPath := filepath.Join(addonsRoot, entry.Name(), "main.go")
+		scope, ok, err := readAddonRouteScope(mainPath)
 		if err != nil {
-			return nil, err
+			issues = append(issues, newParseIssue(ArchRuleDualPlaneBoundary, repoBase, mainPath, err))
+			continue
 		}
 		if !ok || scope == "platform" {
 			continue
@@ -189,7 +192,8 @@ func checkAddonPlaneRoutePrefixes(serverRoot string) ([]DoctorIssue, error) {
 			fset := token.NewFileSet()
 			file, err := parser.ParseFile(fset, path, nil, 0)
 			if err != nil {
-				return fmt.Errorf("解析插件路由 %s 失败: %w", path, err)
+				issues = append(issues, newParseIssue(ArchRuleDualPlaneBoundary, repoBase, path, err))
+				return nil
 			}
 			ast.Inspect(file, func(node ast.Node) bool {
 				line := 0

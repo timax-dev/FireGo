@@ -103,20 +103,27 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 ### 多租户回归与上线
 
 ```bash
-# 架构体检（8 条规则：依赖/插件隔离/薄控制器/熔断/归属域/前端红线/双端迁移/双面边界）
-bash scripts/check-arch.sh
+# 全新克隆最小可复现序列（PostgreSQL + Redis 一键启动）
+docker compose -f docker-compose.pgsql.yaml up -d
+cp server/manifest/config/config.example.yaml server/manifest/config/config.yaml   # 按本机环境修改连接
+bash scripts/preflight.sh                # 检查 PostgreSQL/Redis 可达（失败会打印修复命令）
+bash scripts/verify.sh --fast            # 统一快速门禁（arch-doctor/go-build/go-vet/web-build）
 
-# 全量多租户回归（独立全新种子库，不影响开发库，当前 983 断言）
+# 全量多租户回归（自动发现测试包，独立全新种子库，不影响开发库，当前 983 断言）
 bash scripts/test-tenant.sh --fresh
+bash scripts/verify.sh --full --json     # 完整门禁 + 机器可读报告 server/.temp/verify-report.json
 
-# 上线门禁脚本（备份/冒烟/回滚演练）
+# 上线门禁脚本（备份/双面冒烟/回滚演练）
 bash scripts/backup-db.sh          # P7-01 数据库备份
-bash scripts/smoke-tenant.sh       # P7-04 真实 HTTP 冒烟
+BASE=http://127.0.0.1:8000 \
+  PLATFORM_USER=<平台账号> PLATFORM_PASS=<平台密码> \
+  TENANT_USER=<租户账号> TENANT_PASS=<租户密码> \
+  bash scripts/smoke-tenant.sh     # 双面真实 HTTP 冒烟（/platform + /tenant + 跨面负向断言）
 bash scripts/rollback-drill.sh     # P7-05 回滚演练
 
 # 日常开发（双热更新，推荐）
 bash scripts/dev.sh --install-gf         # 首次安装 GoFrame CLI；已安装可跳过
-bash scripts/dev.sh --check              # 自检依赖、配置与端口
+bash scripts/dev.sh --check              # 自检依赖/配置/端口并复用 preflight 检查 PostgreSQL/Redis
 bash scripts/dev.sh                      # gf 热编译 @8000 + Vite HMR @8001
 bash scripts/dev.sh --status             # 查看双端状态
 bash scripts/dev.sh --stop               # 优雅停止本项目双端进程
@@ -129,6 +136,8 @@ bash scripts/start.sh --stop             # 停止
 bash scripts/start.sh --status           # 查看状态
 bash scripts/start.sh --install-service  # 生成 systemd unit（长期运行）
 ```
+
+**测试身份与安全边界**：`scripts/test-tenant.sh --fresh` 导入的种子中，`admin` 属于平台超管（`tenant_id=0`），只能验证平台控制面；租户业务必须使用真实租户成员账号（如种子中的 `ameng` / `user123`，`tenant_id > 0`），**严禁用平台超管测试租户业务**。种子账号初始口令仅用于本地验证、上线前必须修改；脚本不要写死任何真实凭据，统一通过环境变量传入。
 
 **双面入口与两套启动方式不要混用：**
 - **日常开发（`bash scripts/dev.sh`）**：前端 Vite HMR @8001、后端 `gf run` @8000 监听 `.go`/`.yaml`/`.sql` 自动重编重启，代理覆盖 `/platform`、`/tenant`、`/admin`、`/upload`、`/socket`、`/api`、`/home`、`/addons`，无需重新生成 `packed.go`：

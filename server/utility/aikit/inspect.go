@@ -459,6 +459,18 @@ func CLICommands() []CLICommandSpec {
 			},
 		},
 		{
+			Name:         "verify",
+			Summary:      "统一验证入口：fast/full 门禁与机器可读报告（scripts/verify.sh 薄封装）",
+			Usage:        "bash scripts/verify.sh [--fast|--full] [--json]",
+			Example:      "bash scripts/verify.sh --fast --json",
+			SupportsJSON: true,
+			Args: []CLIArgSpec{
+				{Name: "--fast", Description: "快速门禁：arch-doctor/go-build/go-vet/web-build（默认）"},
+				{Name: "--full", Description: "完整门禁：fast + tenant-regression + git-diff-check"},
+				{Name: "--json", Description: "stdout 仅输出合法 JSON，并写入 server/.temp/verify-report.json"},
+			},
+		},
+		{
 			Name:           "gen addon",
 			Summary:        "生成符合 UPG-M1 规范的插件模块骨架",
 			Usage:          "go run main.go gen addon --name <name> --label <label> [--scope tenant|platform|account] [--group 1..4] [--menu-root <root>] [--repo <url>] [--dry-run] [--json]",
