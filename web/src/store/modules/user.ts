@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia';
 import { clearHandoffStorage, planeStorage } from '@/utils/plane';
+import { useTabsViewStore } from '@/store/modules/tabsView';
+import { clearLegacyTabsLocalStorage, clearTabsCache } from '@/utils/tabsCache';
 import { store } from '@/store';
 import {
   ACCESS_TOKEN,
@@ -25,7 +27,23 @@ import {
 import { isWechatBrowser } from '@/utils/is';
 import { DeptTypeEnum } from '@/enums/deptEnum';
 import { PLATFORM_TENANT_ID } from '@/enums/tenantEnum';
+import { applyServerThemeDefaults } from '@/store/modules/projectSetting';
 const initialUser = planeStorage.get(CURRENT_USER, null);
+
+// 清理当前标签页的标签缓存并重置内存标签状态（登录/登出/切租户/Handoff 统一入口）
+function resetTabsSession() {
+  try {
+    useTabsViewStore(store).resetTabs();
+  } catch {
+    // store 未初始化时忽略
+  }
+  try {
+    clearTabsCache(window.sessionStorage);
+  } catch {
+    // 非浏览器环境忽略
+  }
+  clearLegacyTabsLocalStorage();
+}
 
 export interface UserInfoState {
   id: number;
@@ -65,6 +83,8 @@ export interface UserInfoState {
   tenantCode: string;
   // 租户名称：/member/info 不下发，需要时经 /tenant/info 获取（租户端只读）
   tenantName?: string;
+  // 全局/租户默认菜单与外观配置（个人配置优先，此值仅作兜底）
+  defaultTheme?: Record<string, any>;
 }
 
 export interface ConfigState {
@@ -247,7 +267,11 @@ export const useUserStore = defineStore({
     },
     // 会话内切换租户：成功返回新 Token，需整页刷新（P4-03）
     async switchTenant(memberId: number) {
-      return await switchTenant({ memberId });
+      const response = await switchTenant({ memberId });
+      if ((response as any)?.code === ResultEnum.SUCCESS) {
+        resetTabsSession();
+      }
+      return response;
     },
     // 一次性票据登录：仅在当前 Handoff 标签页保存 Token。
     async HandoffLogin(ticket: string) {
@@ -258,6 +282,8 @@ export const useUserStore = defineStore({
         const response = await request;
         const { data, code } = response;
         if (code === ResultEnum.SUCCESS) {
+          // 登录成功即清空标签页缓存与内存标签，默认只保留当前落地页
+          resetTabsSession();
           const ex = 30 * 24 * 60 * 60 * 1000;
           planeStorage.set(ACCESS_TOKEN, data.token, ex);
           planeStorage.set(CURRENT_USER, data, ex);
@@ -290,6 +316,10 @@ export const useUserStore = defineStore({
               that.setAvatar(result.avatar);
               that.setUsername(result.username);
               that.setRealName(result.realName);
+              if (result.defaultTheme) {
+                applyServerThemeDefaults(result.defaultTheme);
+              }
+              planeStorage.set(CURRENT_USER, result);
             } else {
               reject(new Error('getInfo: permissionsList must be a non-null array !'));
             }
@@ -344,6 +374,7 @@ export const useUserStore = defineStore({
       return this.info === null || this.info.openId === '';
     },
     clearLocalSession() {
+      const wasImpersonating = !!this.impersonateMode;
       this.setToken('');
       this.setPermissions([]);
       this.setUserInfo(null);
@@ -358,7 +389,8 @@ export const useUserStore = defineStore({
         VIEW_TENANT_ID,
         IS_LOCKSCREEN,
       ].forEach((key) => planeStorage.remove(key));
-      if (this.impersonateMode) {
+      resetTabsSession();
+      if (wasImpersonating) {
         clearHandoffStorage();
       }
     },

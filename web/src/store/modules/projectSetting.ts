@@ -1,9 +1,19 @@
 import { defineStore } from 'pinia';
 import { store } from '@/store';
 import projectSetting from '@/settings/projectSetting';
-import { animates } from '@/settings/animateSetting';
-import { createStorage } from '@/utils/Storage';
+import { planeStorage } from '@/utils/plane';
+import { storage as legacyStorage } from '@/utils/Storage';
 import { PROJECT_THEME_SETTING } from '@/store/mutation-types';
+import { useDesignSettingStore } from '@/store/modules/designSetting';
+import {
+  clearPersonalThemePatch,
+  hasPersonalThemeOverride,
+  loadPersonalThemePatch,
+  mergePersonalThemePatch,
+  mergeThemePreference,
+  savePersonalThemePatch,
+} from '@/utils/themePreference';
+import type { ServerThemeConfig, ThemePatch } from '@/utils/themePreference';
 import type { IheaderSetting, ImenuSetting, ImultiTabsSetting, IcrumbsSetting } from '/#/config';
 
 const {
@@ -20,21 +30,10 @@ const {
   pageAnimateType,
 } = projectSetting;
 
-const Storage = createStorage({ storage: localStorage });
-
-// 面板可选值白名单。本地存储可能被手改或写入残缺数据，
-// 只接受这些值，避免非法值导致布局塌陷（例如 navMode 未知 → 三个分支都不渲染）。
-const NAV_MODES = ['vertical', 'horizontal', 'horizontal-mix', 'double-column'];
-const NAV_THEMES = ['dark', 'light', 'header-dark'];
-const ANIMATE_TYPES = animates.map((i) => i.value);
-
 /**
  * 用户可调的项目外观配置（ProjectSetting 面板里的全部开关）。
- *
- * 只持久化这些「用户改过就应记住」的项：
- *   - isMobile 是运行时探测结果，持久化会让错误的移动端判定一直生效；
- *   - permissionMode 由构建配置决定，不允许前端覆盖；
- *   - 各种宽度/背景色属于设计默认值，改它们应走代码而非运行时。
+ * 持久化改为字段级个人覆盖（themePreference.ts），只记录用户显式操作过的字段；
+ * 未操作的字段继续跟随服务端全局/租户默认，启动时绝不把代码基线写入个人覆盖键。
  */
 interface PersistedProjectSetting {
   navMode?: string;
@@ -45,72 +44,6 @@ interface PersistedProjectSetting {
   headerSetting?: { fixed?: boolean; isReload?: boolean };
   multiTabsSetting?: { show?: boolean; fixed?: boolean };
   crumbsSetting?: { show?: boolean; showIcon?: boolean };
-}
-
-const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
-
-function readPersisted(): PersistedProjectSetting {
-  const raw = Storage.get(PROJECT_THEME_SETTING, null) as PersistedProjectSetting | null;
-  if (!raw || typeof raw !== 'object') {
-    return {};
-  }
-  const out: PersistedProjectSetting = {};
-
-  if (typeof raw.navMode === 'string' && NAV_MODES.includes(raw.navMode)) out.navMode = raw.navMode;
-  if (typeof raw.navTheme === 'string' && NAV_THEMES.includes(raw.navTheme))
-    out.navTheme = raw.navTheme;
-  if (isBool(raw.showFooter)) out.showFooter = raw.showFooter;
-  if (isBool(raw.isPageAnimate)) out.isPageAnimate = raw.isPageAnimate;
-  if (typeof raw.pageAnimateType === 'string' && ANIMATE_TYPES.includes(raw.pageAnimateType)) {
-    out.pageAnimateType = raw.pageAnimateType;
-  }
-
-  const h = raw.headerSetting;
-  if (h && typeof h === 'object') {
-    const v: PersistedProjectSetting['headerSetting'] = {};
-    if (isBool(h.fixed)) v.fixed = h.fixed;
-    if (isBool(h.isReload)) v.isReload = h.isReload;
-    if (Object.keys(v).length) out.headerSetting = v;
-  }
-  const t = raw.multiTabsSetting;
-  if (t && typeof t === 'object') {
-    const v: PersistedProjectSetting['multiTabsSetting'] = {};
-    if (isBool(t.show)) v.show = t.show;
-    if (isBool(t.fixed)) v.fixed = t.fixed;
-    if (Object.keys(v).length) out.multiTabsSetting = v;
-  }
-  const c = raw.crumbsSetting;
-  if (c && typeof c === 'object') {
-    const v: PersistedProjectSetting['crumbsSetting'] = {};
-    if (isBool(c.show)) v.show = c.show;
-    if (isBool(c.showIcon)) v.showIcon = c.showIcon;
-    if (Object.keys(v).length) out.crumbsSetting = v;
-  }
-  return out;
-}
-
-const persisted = readPersisted();
-
-// buildInitialState 以 settings/projectSetting.ts 为基线，用已保存的偏好覆盖。
-// 只做浅层字段合并：嵌套对象按「默认值 + 已存偏好」逐项展开，避免缺字段变成 undefined。
-function buildInitialState(): ProjectSettingState {
-  const mode = persisted.navMode ?? navMode;
-  return {
-    navMode: mode,
-    navTheme: persisted.navTheme ?? navTheme,
-    isMobile,
-    headerSetting: { ...headerSetting, ...(persisted.headerSetting ?? {}) },
-    showFooter: persisted.showFooter ?? showFooter,
-    // mixMenu 不是独立配置，而是由 navMode 派生：只有「顶部菜单混合模式」需要分割菜单，
-    // 其余模式一律关闭。若允许它独立持久化，用户把它关掉后混合模式会退化成单栏，
-    // 看起来与「左侧菜单模式」完全一样（这正是本次要修的 bug）。
-    menuSetting: { ...menuSetting, mixMenu: mode === 'horizontal-mix' },
-    multiTabsSetting: { ...multiTabsSetting, ...(persisted.multiTabsSetting ?? {}) },
-    crumbsSetting: { ...crumbsSetting, ...(persisted.crumbsSetting ?? {}) },
-    permissionMode,
-    isPageAnimate: persisted.isPageAnimate ?? isPageAnimate,
-    pageAnimateType: persisted.pageAnimateType ?? pageAnimateType,
-  };
 }
 
 interface ProjectSettingState {
@@ -125,6 +58,43 @@ interface ProjectSettingState {
   isPageAnimate: boolean; //是否开启路由动画
   pageAnimateType: string; //路由动画类型
   isMobile: boolean; // 是否处于移动端模式
+  // 服务端下发的全局/租户默认配置（member/info.defaultTheme），未下发时为 null
+  serverThemeDefaults: ServerThemeConfig | null;
+  // 当前平面用户的字段级个人覆盖 patch
+  personalThemePatch: ThemePatch;
+}
+
+function buildInitialState(): ProjectSettingState {
+  // 读取当前平面的个人覆盖（若为历史无标记缓存会被自动忽略/清理）
+  const personalThemePatch = loadPersonalThemePatch(planeStorage);
+  // 初始只合并「代码基线 + 个人覆盖」，服务端默认在 GetInfo 后经 applyServerThemeDefaults 注入
+  const resolved = mergeThemePreference(null, personalThemePatch);
+  return {
+    navMode: resolved.navMode,
+    navTheme: resolved.navTheme,
+    isMobile,
+    headerSetting: {
+      ...headerSetting,
+      fixed: resolved.headerFixed,
+      isReload: resolved.headerReload,
+    },
+    showFooter,
+    // mixMenu 不是独立配置，而是由 navMode 派生：只有「顶部菜单混合模式」需要分割菜单，
+    // 其余模式一律关闭。若允许它独立持久化，用户把它关掉后混合模式会退化成单栏，
+    // 看起来与「左侧菜单模式」完全一样。
+    menuSetting: { ...menuSetting, mixMenu: resolved.navMode === 'horizontal-mix' },
+    multiTabsSetting: {
+      ...multiTabsSetting,
+      show: resolved.multiTabsShow,
+      fixed: resolved.multiTabsFixed,
+    },
+    crumbsSetting: { ...crumbsSetting, show: resolved.crumbsShow, showIcon: resolved.crumbsShowIcon },
+    permissionMode,
+    isPageAnimate: resolved.isPageAnimate,
+    pageAnimateType: resolved.pageAnimateType,
+    serverThemeDefaults: null,
+    personalThemePatch,
+  };
 }
 
 export const useProjectSettingStore = defineStore({
@@ -170,6 +140,15 @@ export const useProjectSettingStore = defineStore({
     getPageAnimateType(): string {
       return this.pageAnimateType;
     },
+    // 当前是否处于「个人配置优先」状态
+    getIsPersonalThemeActive(): boolean {
+      return hasPersonalThemeOverride(this.personalThemePatch);
+    },
+    getThemePreferenceSourceText(): string {
+      return hasPersonalThemeOverride(this.personalThemePatch)
+        ? '个人配置优先生效中'
+        : '当前跟随系统默认配置';
+    },
   },
   actions: {
     setNavTheme(value: string): void {
@@ -178,32 +157,79 @@ export const useProjectSettingStore = defineStore({
     setIsMobile(value: boolean): void {
       this.isMobile = value;
     },
-    // 切换导航模式。
-    //
-    // 只有「离开 horizontal-mix」时才需要关掉 mixMenu：mixMenu 只对混合模式有意义，
-    // 留着会让其他模式的分支判断带上无关状态。而进入 horizontal-mix 时必须主动打开它——
-    // 混合模式的「顶栏一级 + 左侧二级」整套渲染都挂在 mixMenu=true 上，
-    // 若在这里无条件置 false，混合模式会退化成和左侧菜单模式完全一样的单栏布局。
-    // 不改 headerSetting.fixed：双栏的「固定顶栏=false」由 getHeaderSetting getter 派生，
-    // 写真实配置会让切回顶部菜单模式后顶栏永久不固定。
+    // 切换导航模式（兼容旧调用；不写个人覆盖，仅改运行时状态）
     setNavMode(mode: string): void {
       this.navMode = mode;
       this.menuSetting.mixMenu = mode === 'horizontal-mix';
     },
     // 回填已保存的项目配置
-    setAllSettings(ps: ProjectSettingState): void {
+    setAllSettings(ps: PersistedProjectSetting | any): void {
       this.navMode = ps.navMode;
       this.navTheme = ps.navTheme;
-      this.isMobile = ps.isMobile;
-      this.headerSetting = ps.headerSetting;
-      this.showFooter = ps.showFooter;
-      this.menuSetting = ps.menuSetting;
+      if (typeof ps.isMobile === 'boolean') this.isMobile = ps.isMobile;
+      if (ps.headerSetting) this.headerSetting = ps.headerSetting;
+      if (typeof ps.showFooter === 'boolean') this.showFooter = ps.showFooter;
+      if (ps.menuSetting) this.menuSetting = ps.menuSetting;
       this.menuSetting.mixMenu = this.navMode === 'horizontal-mix';
-      this.multiTabsSetting = ps.multiTabsSetting;
-      this.crumbsSetting = ps.crumbsSetting;
-      this.permissionMode = ps.permissionMode;
-      this.isPageAnimate = ps.isPageAnimate;
-      this.pageAnimateType = ps.pageAnimateType;
+      if (ps.multiTabsSetting) this.multiTabsSetting = ps.multiTabsSetting;
+      if (ps.crumbsSetting) this.crumbsSetting = ps.crumbsSetting;
+      if (ps.permissionMode) this.permissionMode = ps.permissionMode;
+      if (typeof ps.isPageAnimate === 'boolean') this.isPageAnimate = ps.isPageAnimate;
+      if (ps.pageAnimateType) this.pageAnimateType = ps.pageAnimateType;
+    },
+    // 将合并后的生效配置同步到 project/design 两个 store 与 <html data-theme>
+    applyResolvedTheme(): void {
+      const resolved = mergeThemePreference(this.serverThemeDefaults, this.personalThemePatch);
+      const designStore = useDesignSettingStore(store);
+      designStore.darkTheme = resolved.darkTheme;
+      designStore.appTheme = resolved.appTheme;
+
+      this.navMode = resolved.navMode;
+      this.navTheme = resolved.navTheme;
+      this.headerSetting = {
+        ...this.headerSetting,
+        fixed: resolved.headerFixed,
+        isReload: resolved.headerReload,
+      };
+      this.multiTabsSetting = {
+        ...this.multiTabsSetting,
+        show: resolved.multiTabsShow,
+        fixed: resolved.multiTabsFixed,
+      };
+      this.crumbsSetting = {
+        ...this.crumbsSetting,
+        show: resolved.crumbsShow,
+        showIcon: resolved.crumbsShowIcon,
+      };
+      this.menuSetting = { ...this.menuSetting, mixMenu: resolved.navMode === 'horizontal-mix' };
+      this.isPageAnimate = resolved.isPageAnimate;
+      this.pageAnimateType = resolved.pageAnimateType;
+
+      if (typeof document !== 'undefined') {
+        document.documentElement.setAttribute('data-theme', resolved.darkTheme ? 'dark' : 'light');
+        document.documentElement.style.colorScheme = resolved.darkTheme ? 'dark' : 'light';
+      }
+    },
+    // GetInfo 后注入服务端全局/租户默认配置；仅覆盖未存在于个人 patch 的字段
+    applyServerThemeDefaults(serverTheme: ServerThemeConfig | null): void {
+      this.serverThemeDefaults = serverTheme ? { ...serverTheme } : null;
+      this.applyResolvedTheme();
+    },
+    // 用户显式操作：以字段级 patch 写入个人覆盖，并持久化到当前平面隔离键
+    updatePersonalThemePatch(patch: ThemePatch): void {
+      const merged = mergePersonalThemePatch(this.personalThemePatch, patch);
+      // 导航联动：horizontal 不支持 light，落盘前同样规范化
+      if (merged.navMode === 'horizontal' && merged.navTheme === 'light') {
+        merged.navTheme = 'dark';
+      }
+      this.personalThemePatch = savePersonalThemePatch(planeStorage, merged);
+      this.applyResolvedTheme();
+    },
+    // 「恢复系统默认配置」：清除当前平面个人覆盖，立即应用 serverDefault
+    resetPersonalThemeOverride(): void {
+      clearPersonalThemePatch(planeStorage);
+      this.personalThemePatch = {};
+      this.applyResolvedTheme();
     },
   },
 });
@@ -213,34 +239,31 @@ export function useProjectSettingStoreWithOut() {
   return useProjectSettingStore(store);
 }
 
+// GetInfo 成功后调用：同步服务端默认外观（个人配置优先，仅填充未自定义字段）
+export function applyServerThemeDefaults(serverTheme: ServerThemeConfig | null): void {
+  if (!serverTheme) return;
+  const settingStore = useProjectSettingStore(store);
+  settingStore.applyServerThemeDefaults(serverTheme);
+}
+
 let persistenceBound = false;
 
 /**
- * 绑定项目外观配置的本地持久化（main.ts 在 setupStore 之后调用一次）。
+ * 绑定项目外观配置持久化（main.ts 在 setupStore 之后调用一次）。
  *
- * 必须持久化 navMode 等全部面板开关，而不是只存 navTheme：
- * 用户把导航改成「顶部菜单模式」后刷新会回到默认的双栏模式，原因就是 navMode 从未落盘。
- * 用 $subscribe 集中订阅，覆盖面板里 navMode / navTheme / 各 n-switch 的所有写入点。
+ * 关键红线（UPG-UX1）：启动时绝不将代码基线默认值写入个人覆盖键。
+ * 个人覆盖仅由用户在右上角 ProjectSetting.vue 显式操作时经
+ * updatePersonalThemePatch 以字段级 patch 写入；此处仅做历史遗留自动写入缓存清理。
  */
 export function bindProjectThemePersistence() {
   if (persistenceBound) {
     return;
   }
   persistenceBound = true;
-  const s = useProjectSettingStore(store);
-  const persist = () => {
-    const snapshot: PersistedProjectSetting = {
-      navMode: s.navMode,
-      navTheme: s.navTheme,
-      showFooter: s.showFooter,
-      isPageAnimate: s.isPageAnimate,
-      pageAnimateType: s.pageAnimateType,
-      headerSetting: { fixed: s.headerSetting.fixed, isReload: s.headerSetting.isReload },
-      multiTabsSetting: { show: s.multiTabsSetting.show, fixed: s.multiTabsSetting.fixed },
-      crumbsSetting: { show: s.crumbsSetting.show, showIcon: s.crumbsSetting.showIcon },
-    };
-    Storage.set(PROJECT_THEME_SETTING, snapshot);
-  };
-  persist();
-  s.$subscribe(persist);
+  // 清理历史版本自动写入的整包布局缓存，避免旧缓存永久屏蔽服务端全局默认
+  try {
+    legacyStorage.remove(PROJECT_THEME_SETTING);
+  } catch {
+    // ignore
+  }
 }

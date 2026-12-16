@@ -12,6 +12,7 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gtime"
 	"hotgo/internal/consts"
+	"hotgo/internal/model"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/form"
@@ -112,6 +113,8 @@ type LoginMemberInfoModel struct {
 	CreatedAt   *gtime.Time `json:"createdAt"          dc:"创建时间"`
 	OpenId      string      `json:"openId"             dc:"本次登录的openId"` // 区别与绑定的微信openid
 	InviteCode  string      `json:"inviteCode"         dc:"邀请码"`
+	// DefaultTheme 当前身份生效的全局/租户默认菜单与外观配置（个人配置优先，此值仅作兜底）
+	DefaultTheme *model.ThemeConfig `json:"defaultTheme" dc:"全局默认菜单与外观配置"`
 	*MemberLoginStatModel
 }
 

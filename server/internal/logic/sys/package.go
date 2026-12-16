@@ -8,6 +8,7 @@ package sys
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
@@ -302,15 +303,33 @@ func (s *sSysPackage) UpdateMenuIds(ctx context.Context, in *sysin.PackageMenuUp
 		if len(rows) != len(menuIds) {
 			return gerror.New("部分菜单不存在或已被删除，请刷新后重试")
 		}
-		for _, r := range rows {
-			// 页面级菜单 permissions 为空，必须按 name 精确匹配。
-			// 原实现用 IsPlatformOnlyPermission(r.Name) 判定，但 name 形如
-			// "system_tenant" 不以 "/" 开头，恒为 false（死代码），故改为
-			// IsPlatformOnlyMenuName。两个判定与开通裁剪 resolveOpenMenuIds 同源。
-			if consts.IsPlatformOnlyPermission(r.Permissions) || consts.IsPlatformOnlyMenuName(r.Name) {
-				return gerror.Newf("菜单「%s」为平台专属功能，不能纳入套餐授权", r.Name)
-			}
+		// 统一复用含后代判定的安全分区：避免只校验直接节点而漏检平台专属菜单的后代按钮权限。
+		safeIds, blockedIds, partErr := partitionPackageMenuSafety(ctx, menuIds)
+		if partErr != nil {
+			return partErr
 		}
+		if len(blockedIds) > 0 {
+			blockedSet := make(map[int64]struct{}, len(blockedIds))
+			for _, id := range blockedIds {
+				blockedSet[id] = struct{}{}
+			}
+			names := make([]string, 0, len(blockedIds))
+			for _, r := range rows {
+				if _, ok := blockedSet[r.Id]; !ok {
+					continue
+				}
+				label := r.Name
+				if label == "" {
+					label = r.Permissions
+				}
+				names = append(names, label)
+			}
+			if len(names) == 0 {
+				names = append(names, "平台专属菜单")
+			}
+			return gerror.Newf("菜单「%s」为平台专属功能，不能纳入套餐授权", strings.Join(names, "、"))
+		}
+		menuIds = safeIds
 	}
 
 	return dao.SysPackageMenu.Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {

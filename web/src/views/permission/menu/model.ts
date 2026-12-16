@@ -27,6 +27,7 @@ export interface State {
   status: number;
   sort: number;
   disabled: boolean;
+  planeScope?: string;
   children?: State[] | null;
 }
 

@@ -2,7 +2,7 @@
 //
 // 规则：
 //   - 平台面可见全部 Tab（基本设置 + 邮件/短信/登录/提现/存储/地理位置/支付/微信）；
-//   - 租户面（含 Handoff super/readonly）仅可见「基本设置」（key=1）；
+//   - 租户面（含 Handoff super/readonly）仅可见「基本设置」（key=1）与「菜单与外观」（key=2）；
 //   - 租户 URL 强跳 ?type=4..11 必须回落到 type=1（且不发起任何平台分组请求）；
 //   - BasicSetting 提交 payload：平台面保留全部 basic 字段；租户面仅 5 个可覆盖白名单键。
 
@@ -37,6 +37,7 @@ export interface ConfigTab {
 
 export const ALL_CONFIG_TABS: ConfigTab[] = [
   { name: '基本设置', desc: '系统常规设置', key: 1 },
+  { name: '菜单与外观', desc: '全局默认菜单与外观配置（个人配置优先）', key: 2 },
   { name: '邮件设置', desc: '系统邮件设置', key: 4 },
   { name: '短信配置', desc: '短信验证码平台', key: 5 },
   { name: '登录注册', desc: '登录注册配置', key: 6 },
@@ -49,20 +50,25 @@ export const ALL_CONFIG_TABS: ConfigTab[] = [
 
 export const TENANT_ONLY_CONFIG_TABS: ConfigTab[] = [
   { name: '基本设置', desc: '系统常规设置', key: 1 },
+  { name: '菜单与外观', desc: '全局默认菜单与外观配置（个人配置优先）', key: 2 },
 ];
 
-/** 可见 Tab 列表：平台面全量，租户面仅基本设置 */
+/** 租户面允许访问的 Tab key 集合（4..11 平台分组一律强制回落 1） */
+export const TENANT_ALLOWED_CONFIG_TABS = [1, 2] as const;
+
+/** 可见 Tab 列表：平台面全量，租户面仅基本设置 + 菜单与外观 */
 export function visibleConfigTabs(isPlatform: boolean): ConfigTab[] {
   return isPlatform ? ALL_CONFIG_TABS : TENANT_ONLY_CONFIG_TABS;
 }
 
-/** 把 URL query.type 规范成合法的当前面 Tab key；租户面任何非 1 值一律回落 1 */
+/** 把 URL query.type 规范成合法的当前面 Tab key；租户面仅放行 [1, 2]，其余（含 4..11）一律回落 1 */
 export function normalizeConfigTab(rawType: string | number | undefined, isPlatform: boolean): number {
   if (isPlatform) {
     const numeric = Number(rawType);
     return ALL_CONFIG_TABS.some((tab) => tab.key === numeric) ? numeric : 1;
   }
-  return 1;
+  const numeric = Number(rawType);
+  return (TENANT_ALLOWED_CONFIG_TABS as readonly number[]).includes(numeric) ? numeric : 1;
 }
 
 export interface BasicConfigForm {

@@ -60,6 +60,8 @@ func (in *TenantListInp) Filter(ctx context.Context) (err error) {
 type TenantListModel struct {
 	entity.SysTenant
 	PackageName string `json:"packageName" dc:"套餐名称（冗余展示）"`
+	MemberCount int64  `json:"memberCount" dc:"成员数（批量聚合）"`
+	RoleCount   int64  `json:"roleCount"   dc:"角色数（批量聚合）"`
 }
 
 // TenantViewInp 获取指定租户信息
@@ -315,4 +317,175 @@ type TenantStatsSummary struct {
 	OrderCount      int64 `json:"orderCount"      dc:"租户订单总数"`
 	AttachmentCount int64 `json:"attachmentCount" dc:"租户附件总件数"`
 	StorageSize     int64 `json:"storageSize"     dc:"租户附件存储总字节数"`
+}
+
+// ==================== UPG-UX1：平台运营租户用户/角色运维模型 ====================
+
+// TenantRoleTree 目标租户角色树节点
+type TenantRoleTree struct {
+	entity.AdminRole
+	Label    string            `json:"label"    dc:"角色名称"`
+	Value    int64             `json:"value"    dc:"角色ID"`
+	Children []*TenantRoleTree `json:"children" dc:"子角色"`
+}
+
+// TenantRoleListInp 查询目标租户角色树
+type TenantRoleListInp struct {
+	TenantId int64 `json:"tenantId" v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
+}
+
+// TenantRoleListModel 目标租户角色树出参
+type TenantRoleListModel struct {
+	List []*TenantRoleTree `json:"list"`
+}
+
+// TenantRoleEditInp 目标租户内新增/更新角色
+type TenantRoleEditInp struct {
+	TenantId   int64   `json:"tenantId"   v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
+	Id         int64   `json:"id"         dc:"角色ID，0为新增"`
+	Name       string  `json:"name"       dc:"角色名称"`
+	Key        string  `json:"key"        dc:"角色编码"`
+	DataScope  int     `json:"dataScope"  dc:"数据范围"`
+	CustomDept []int64 `json:"customDept" dc:"自定义部门"`
+	Pid        int64   `json:"pid"        dc:"上级角色ID"`
+	Remark     string  `json:"remark"     dc:"备注"`
+	Sort       int     `json:"sort"       dc:"排序"`
+	Status     int     `json:"status"     dc:"状态"`
+}
+
+// TenantRoleDeleteInp 删除目标租户角色
+type TenantRoleDeleteInp struct {
+	TenantId int64 `json:"tenantId" v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
+	Id       int64 `json:"id"       v:"required|min:1#角色ID不能为空|角色ID不正确"     dc:"角色ID"`
+}
+
+// TenantRolePermissionsInp 查询目标租户角色菜单权限
+type TenantRolePermissionsInp struct {
+	TenantId int64 `json:"tenantId" v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
+	RoleId   int64 `json:"roleId"   v:"required|min:1#角色ID不能为空|角色ID不正确" dc:"角色ID"`
+}
+
+// TenantRolePermissionsModel 角色菜单权限出参
+type TenantRolePermissionsModel struct {
+	MenuIds []int64 `json:"menuIds" dc:"已授权菜单ID集合"`
+}
+
+// TenantRoleUpdatePermissionsInp 更新目标租户角色菜单权限
+type TenantRoleUpdatePermissionsInp struct {
+	TenantId int64   `json:"tenantId" v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
+	RoleId   int64   `json:"roleId"   v:"required|min:1#角色ID不能为空|角色ID不正确" dc:"角色ID"`
+	MenuIds  []int64 `json:"menuIds"  dc:"菜单ID集合"`
+}
+
+// TenantRoleDataScopeEditInp 更新目标租户角色数据权限
+type TenantRoleDataScopeEditInp struct {
+	TenantId   int64   `json:"tenantId"   v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
+	Id         int64   `json:"id"         v:"required|min:1#角色ID不能为空|角色ID不正确" dc:"角色ID"`
+	DataScope  int     `json:"dataScope"  dc:"数据范围"`
+	CustomDept []int64 `json:"customDept" dc:"自定义部门"`
+}
+
+// TenantDeptTree 目标租户部门树节点
+type TenantDeptTree struct {
+	entity.AdminDept
+	Label    string            `json:"label"    dc:"部门名称"`
+	Value    int64             `json:"value"    dc:"部门ID"`
+	Children []*TenantDeptTree `json:"children" dc:"子部门"`
+}
+
+// TenantMemberListInp 查询目标租户成员列表
+type TenantMemberListInp struct {
+	TenantId int64 `json:"tenantId" v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
+	form.PageReq
+	Status   int    `json:"status"   dc:"状态筛选"`
+	Keyword  string `json:"keyword"  dc:"关键词：用户名/姓名/手机号"`
+	Username string `json:"username" dc:"用户名筛选"`
+	RealName string `json:"realName" dc:"真实姓名筛选"`
+	RoleId   int64  `json:"roleId"   dc:"角色筛选"`
+	DeptId   int64  `json:"deptId"   dc:"部门筛选"`
+}
+
+// TenantMemberListModel 目标租户成员列表行（显式排除 passwordHash/salt 等敏感字段）
+type TenantMemberListModel struct {
+	Id              int64       `json:"id"              dc:"成员ID"`
+	TenantId        int64       `json:"tenantId"        dc:"租户ID"`
+	AccountId       int64       `json:"accountId"       dc:"全局账号ID"`
+	DeptId          int64       `json:"deptId"          dc:"部门ID"`
+	RoleId          int64       `json:"roleId"          dc:"角色ID"`
+	Username        string      `json:"username"        dc:"用户名"`
+	RealName        string      `json:"realName"        dc:"姓名"`
+	Avatar          string      `json:"avatar"          dc:"头像"`
+	Sex             int         `json:"sex"             dc:"性别"`
+	Qq              string      `json:"qq"              dc:"QQ"`
+	Email           string      `json:"email"           dc:"邮箱"`
+	Mobile          string      `json:"mobile"          dc:"手机号"`
+	Birthday        *gtime.Time `json:"birthday"        dc:"生日"`
+	CityId          int64       `json:"cityId"          dc:"城市编码"`
+	Address         string      `json:"address"         dc:"联系地址"`
+	Remark          string      `json:"remark"          dc:"备注"`
+	Status          int         `json:"status"          dc:"状态"`
+	CreatedAt       *gtime.Time `json:"createdAt"       dc:"创建时间"`
+	UpdatedAt       *gtime.Time `json:"updatedAt"       dc:"修改时间"`
+	DeptName        string      `json:"deptName"        dc:"所属部门"`
+	RoleName        string      `json:"roleName"        dc:"所属角色"`
+	PostIds         []int64     `json:"postIds"         dc:"岗位ID集合"`
+	AccountUsername string      `json:"accountUsername" dc:"账号用户名"`
+	AccountMobile   string      `json:"accountMobile"   dc:"账号手机号"`
+	AccountRealName string      `json:"accountRealName" dc:"账号姓名"`
+	AccountAvatar   string      `json:"accountAvatar"   dc:"账号头像"`
+	AccountStatus   int         `json:"accountStatus"   dc:"账号状态"`
+}
+
+// TenantMemberOptionsInp 查询目标租户成员表单选项
+type TenantMemberOptionsInp struct {
+	TenantId int64 `json:"tenantId" v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
+}
+
+// TenantMemberOptionsModel 目标租户成员表单选项
+type TenantMemberOptionsModel struct {
+	DeptTree []*TenantDeptTree   `json:"deptTree" dc:"部门树"`
+	RoleTree []*TenantRoleTree   `json:"roleTree" dc:"角色树"`
+	PostList []*entity.AdminPost `json:"postList" dc:"岗位列表"`
+}
+
+// TenantMemberEditInp 目标租户内新增/更新成员
+type TenantMemberEditInp struct {
+	TenantId int64       `json:"tenantId" v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
+	Id       int64       `json:"id"       dc:"成员ID，0为新增"`
+	RoleId   int64       `json:"roleId"   dc:"角色ID"`
+	PostIds  []int64     `json:"postIds"  dc:"岗位ID集合"`
+	DeptId   int64       `json:"deptId"   dc:"部门ID"`
+	Username string      `json:"username" dc:"用户名"`
+	Password string      `json:"password" dc:"密码（新增必填，更新留空不改）"`
+	RealName string      `json:"realName" dc:"姓名"`
+	Avatar   string      `json:"avatar"   dc:"头像（允许留空走前端确定性默认头像）"`
+	Sex      int         `json:"sex"      dc:"性别"`
+	Qq       string      `json:"qq"       dc:"QQ"`
+	Email    string      `json:"email"    dc:"邮箱"`
+	Mobile   string      `json:"mobile"   dc:"手机号"`
+	Remark   string      `json:"remark"   dc:"备注"`
+	Status   int         `json:"status"   dc:"状态"`
+	Birthday *gtime.Time `json:"birthday" dc:"生日"`
+	CityId   int64       `json:"cityId"   dc:"城市编码"`
+	Address  string      `json:"address"  dc:"联系地址"`
+}
+
+// TenantMemberStatusInp 更新目标租户成员状态
+type TenantMemberStatusInp struct {
+	TenantId int64 `json:"tenantId" v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
+	Id       int64 `json:"id"       v:"required|min:1#成员ID不能为空|成员ID不正确" dc:"成员ID"`
+	Status   int   `json:"status"   dc:"状态"`
+}
+
+// TenantMemberResetPwdInp 重置目标租户成员密码
+type TenantMemberResetPwdInp struct {
+	TenantId int64  `json:"tenantId" v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
+	Id       int64  `json:"id"       v:"required|min:1#成员ID不能为空|成员ID不正确" dc:"成员ID"`
+	Password string `json:"password" dc:"新密码"`
+}
+
+// TenantMemberDeleteInp 删除目标租户成员（软删除成员关系）
+type TenantMemberDeleteInp struct {
+	TenantId int64 `json:"tenantId" v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
+	Id       int64 `json:"id"       v:"required|min:1#成员ID不能为空|成员ID不正确" dc:"成员ID"`
 }

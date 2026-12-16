@@ -50,7 +50,8 @@ type MenuDeleteModel struct{}
 // MenuListInp 获取菜单列表
 type MenuListInp struct {
 	form.PageReq
-	Pid int64 `json:"pid" dc:"父ID"`
+	Pid        int64  `json:"pid"        dc:"父ID"`
+	PlaneScope string `json:"planeScope" dc:"按归属面过滤：platform/tenant/shared（保留命中节点祖先路径）"`
 }
 
 func (in *MenuListInp) Filter(ctx context.Context) (err error) {
@@ -72,13 +73,24 @@ type MenuSearchListModel []*model.TreeMenu
 // MenuTree 树
 type MenuTree struct {
 	entity.AdminMenu
-	Key      int64       `json:"key" `
-	Label    string      `json:"label"     dc:"标签"`
-	Children []*MenuTree `json:"children"`
+	Key        int64       `json:"key"        dc:"节点键"`
+	Label      string      `json:"label"      dc:"标签"`
+	PlaneScope string      `json:"planeScope" dc:"归属面：platform/tenant/shared"`
+	Children   []*MenuTree `json:"children"`
 }
 
 type MenuListModel struct {
 	List []*MenuTree `json:"list"`
+}
+
+// GrantableMenusInp 可授权菜单树查询入参
+type GrantableMenusInp struct {
+	Scope string `json:"scope" dc:"授权范围：tenant（默认受限）| platform"`
+}
+
+// GrantableMenusModel 可授权菜单树出参
+type GrantableMenusModel struct {
+	List []*MenuTree `json:"list" dc:"可授权菜单树"`
 }
 
 // MenuRouteMeta 菜单路由

@@ -14,6 +14,7 @@ import (
 	"github.com/gogf/gf/v2/database/gredis"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gtime"
 	"github.com/gogf/gf/v2/text/gstr"
 	"github.com/gogf/gf/v2/util/gconv"
@@ -27,6 +28,7 @@ import (
 	"hotgo/internal/library/hgorm"
 	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/library/hgorm/hook"
+	"hotgo/internal/model"
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/adminin"
 	"hotgo/internal/model/input/sysin"
@@ -1016,10 +1018,22 @@ func (s *sAdminMember) LoginMemberInfo(ctx context.Context) (res *adminin.LoginM
 	res.MemberLoginStatModel = stat
 	res.Mobile = gstr.HideStr(res.Mobile, 40, `*`)
 	res.Email = gstr.HideStr(res.Email, 40, `*`)
-	res.OpenId, _ = service.CommonWechat().GetOpenId(ctx)
+	// 仅存在 HTTP 请求上下文时提取本次登录的 openId；非 HTTP 调用（内部任务/测试）跳过
+	if ghttp.RequestFromCtx(ctx) != nil {
+		res.OpenId, _ = service.CommonWechat().GetOpenId(ctx)
+	}
 	res.DeptType = contexts.GetDeptType(ctx)
 	res.TenantId = contexts.GetTenantId(ctx)
 	res.TenantCode = contexts.GetTenantCode(ctx)
+
+	// UPG-UX1：下发全局/租户默认菜单与外观配置（个人配置优先，此值仅作兜底）。
+	// 读配置失败仅告警降级为代码默认值，不阻断登录。
+	if theme, themeErr := service.SysConfig().GetThemeDefault(ctx); themeErr != nil {
+		g.Log().Warningf(ctx, "LoginMemberInfo 读取默认主题配置失败，已降级为默认值: %+v", themeErr)
+		res.DefaultTheme = model.DefaultThemeConfig()
+	} else {
+		res.DefaultTheme = theme
+	}
 	return
 }
 

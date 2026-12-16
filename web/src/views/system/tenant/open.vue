@@ -132,27 +132,8 @@
               />
             </n-form-item>
             <n-form-item label="勾选菜单" path="menuIds">
-              <div style="width: 100%">
-                <n-input v-model:value="pattern" placeholder="输入菜单名称或权限路径搜索" class="mb-2">
-                  <template #suffix>
-                    <n-icon size="18" class="cursor-pointer">
-                      <SearchOutlined />
-                    </n-icon>
-                  </template>
-                </n-input>
-                <n-tree
-                  block-line
-                  checkable
-                  check-on-click
-                  default-expand-all
-                  virtual-scroll
-                  :data="menuTree"
-                  :pattern="pattern"
-                  :filter="filterTreeNode"
-                  :checked-keys="formValue.menuIds"
-                  style="max-height: 320px; overflow: auto"
-                  @update:checked-keys="onCheckedMenu"
-                />
+              <div class="tenant-open-menus">
+                <PermissionMenuTree v-model:checkedKeys="formValue.menuIds" :data="menuTree" />
               </div>
             </n-form-item>
           </n-form>
@@ -179,10 +160,10 @@
   import { useProjectSettingStore } from '@/store/modules/projectSetting';
   import { Open } from '@/api/system/tenant';
   import { Option as PackageOption } from '@/api/package';
-  import { getMenuList } from '@/api/system/menu';
+  import { GetGrantableMenus } from '@/api/system/role';
+  import PermissionMenuTree from '@/components/PermissionMenuTree/index.vue';
   import { getRoleList } from '@/api/system/role';
   import { adaModalWidth } from '@/utils/hotgo';
-  import { SearchOutlined } from '@vicons/antd';
   import DatePicker from '@/components/DatePicker/datePicker.vue';
 
   const emit = defineEmits(['reloadTable']);
@@ -194,7 +175,6 @@
   const formRef = ref<any>({});
   const menuTree = ref<any[]>([]);
   const roleOptions = ref<any[]>([]);
-  const pattern = ref('');
   const packageOptions = ref<any[]>([]);
   const packageMap = ref<Record<number, any>>({});
 
@@ -251,20 +231,6 @@
 
   const dialogWidth = computed(() => adaModalWidth(900));
 
-  function onCheckedMenu(keys: number[]) {
-    formValue.value.menuIds = keys ?? [];
-  }
-
-  // 按名称和权限搜索（与角色菜单授权页同口径）
-  function filterTreeNode(pat: string, node: any) {
-    if (!pat) return true;
-    const searchText = pat.toLowerCase();
-    const label = (node.label || node.title || '').toLowerCase();
-    if (label.includes(searchText)) return true;
-    const permissions = node.permissions || '';
-    return permissions ? permissions.toLowerCase().includes(searchText) : false;
-  }
-
   function confirmForm() {
     formRef.value.validate((errors) => {
       if (errors) {
@@ -296,12 +262,11 @@
 
   async function openModal() {
     formValue.value = defaultOpenState();
-    pattern.value = '';
     showModal.value = true;
     loading.value = true;
     try {
       const [menus, roles, pkgs] = await Promise.all([
-        getMenuList(),
+        GetGrantableMenus({ scope: 'tenant' }),
         getRoleList({ page: 1, pageSize: 100 }),
         PackageOption(),
       ]);
@@ -323,4 +288,8 @@
   });
 </script>
 
-<style lang="less" scoped></style>
+<style lang="less" scoped>
+  .tenant-open-menus {
+    width: 100%;
+  }
+</style>

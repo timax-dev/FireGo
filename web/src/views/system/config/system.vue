@@ -1,10 +1,10 @@
 <template>
   <div>
     <n-alert v-if="!isPlatform" type="info" class="plane-tip" :bordered="false">
-      当前为租户工作区，仅支持自定义本租户的站点品牌展示；邮件、短信、支付、存储、登录等基础设施由平台统一配置。
+      当前为租户工作区，支持自定义本租户的站点品牌展示，以及本租户全局默认菜单/外观配置（个人配置优先，未自定义的成员自动继承）；邮件、短信、支付、存储、登录等基础设施由平台统一配置。
     </n-alert>
     <n-grid cols="24 300:1 600:24" :x-gap="12">
-      <n-grid-item v-if="isPlatform" span="6">
+      <n-grid-item v-if="typeTabList.length > 1" span="6">
         <n-card :bordered="false" size="small" class="proCard">
           <n-thing
             class="thing-cell"
@@ -18,7 +18,7 @@
           </n-thing>
         </n-card>
       </n-grid-item>
-      <n-grid-item :span="isPlatform ? 18 : 24">
+      <n-grid-item :span="typeTabList.length > 1 ? 18 : 24">
         <n-card :bordered="false" size="small" :title="typeTitle" class="proCard">
           <BasicSetting v-if="type === 1" />
           <ThemeSetting v-if="type === 2" />

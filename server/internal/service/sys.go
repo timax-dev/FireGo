@@ -132,6 +132,8 @@ type (
 		// 平台身份修改平台默认行（tenant_id=0）；租户身份只允许修改白名单内的展示类键，
 		// 首次修改时从平台默认复制出本租户的覆盖行，不触碰平台默认值。
 		UpdateConfigByGroup(ctx context.Context, in *sysin.UpdateConfigInp) (err error)
+		// GetThemeDefault 读取当前身份生效的全局默认菜单与外观配置（group=theme）
+		GetThemeDefault(ctx context.Context) (conf *model.ThemeConfig, err error)
 		// ClusterSync 集群同步
 		ClusterSync(ctx context.Context, message *gredis.Message)
 	}
@@ -534,6 +536,19 @@ type (
 		// 与租户主数据 Model 同口径；assertPlatform 已保证平台身份，审计钩子对平台永不触发，
 		// 不存在隔离绕过（G-04/G-05 口径）。
 		Stats(ctx context.Context, in *sysin.TenantStatsInp) (list []*sysin.TenantStatsModel, summary *sysin.TenantStatsSummary, err error)
+		// ===== UPG-UX1：平台运营租户用户/角色运维（仅平台身份，跨租户目标租户作用域） =====
+		TenantRoleList(ctx context.Context, in *sysin.TenantRoleListInp) (res *sysin.TenantRoleListModel, err error)
+		TenantRoleEdit(ctx context.Context, in *sysin.TenantRoleEditInp) (err error)
+		TenantRoleDelete(ctx context.Context, in *sysin.TenantRoleDeleteInp) (err error)
+		TenantRolePermissions(ctx context.Context, in *sysin.TenantRolePermissionsInp) (res *sysin.TenantRolePermissionsModel, err error)
+		TenantRoleUpdatePermissions(ctx context.Context, in *sysin.TenantRoleUpdatePermissionsInp) (err error)
+		TenantRoleDataScopeEdit(ctx context.Context, in *sysin.TenantRoleDataScopeEditInp) (err error)
+		TenantMemberList(ctx context.Context, in *sysin.TenantMemberListInp) (list []*sysin.TenantMemberListModel, totalCount int, err error)
+		TenantMemberOptions(ctx context.Context, in *sysin.TenantMemberOptionsInp) (res *sysin.TenantMemberOptionsModel, err error)
+		TenantMemberEdit(ctx context.Context, in *sysin.TenantMemberEditInp) (err error)
+		TenantMemberStatus(ctx context.Context, in *sysin.TenantMemberStatusInp) (err error)
+		TenantMemberResetPwd(ctx context.Context, in *sysin.TenantMemberResetPwdInp) (err error)
+		TenantMemberDelete(ctx context.Context, in *sysin.TenantMemberDeleteInp) (err error)
 		// ExpireInvite 过期邀请（由定时任务调用，见 internal/crons/tenant_invite.go）：
 		// pending 且已过期 → expired，同时租户 pending → expired 并停用。
 		ExpireInvite(ctx context.Context, inviteId int64, tenantId int64) error

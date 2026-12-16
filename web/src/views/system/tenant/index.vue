@@ -13,7 +13,9 @@
         @reset="reloadTable"
         @keyup.enter="reloadTable"
       />
+
       <BasicTable
+        v-if="viewMode === 'list'"
         ref="actionRef"
         openChecked
         :columns="columns"
@@ -67,61 +69,150 @@
             批量删除
           </n-button>
         </template>
+        <template #toolbar>
+          <div class="tenant-view-switch">
+            <n-radio-group v-model:value="viewMode" size="small">
+              <n-radio-button value="list">列表</n-radio-button>
+              <n-radio-button value="card">卡片</n-radio-button>
+            </n-radio-group>
+          </div>
+          <n-divider vertical />
+        </template>
       </BasicTable>
+
+      <template v-if="viewMode === 'card'">
+        <div class="tenant-card-toolbar">
+          <div class="tenant-card-toolbar__left">
+            <n-button
+              type="primary"
+              @click="handleOpen"
+              class="min-left-space"
+              v-if="hasPermission(['/tenant/open'])"
+            >
+              <template #icon>
+                <n-icon>
+                  <PlusOutlined />
+                </n-icon>
+              </template>
+              开通租户
+            </n-button>
+            <n-button
+              type="info"
+              ghost
+              @click="handleExport"
+              class="min-left-space"
+              v-if="hasPermission(['/tenant/export'])"
+            >
+              <template #icon>
+                <n-icon>
+                  <ExportOutlined />
+                </n-icon>
+              </template>
+              导出
+            </n-button>
+          </div>
+          <div class="tenant-card-toolbar__right">
+            <n-radio-group v-model:value="viewMode" size="small">
+              <n-radio-button value="list">列表</n-radio-button>
+              <n-radio-button value="card">卡片</n-radio-button>
+            </n-radio-group>
+            <n-divider vertical />
+            <n-tooltip trigger="hover">
+              <template #trigger>
+                <div class="tenant-card-toolbar__icon" @click="loadCardData()">
+                  <n-icon size="18">
+                    <ReloadOutlined />
+                  </n-icon>
+                </div>
+              </template>
+              <span>刷新</span>
+            </n-tooltip>
+          </div>
+        </div>
+        <n-spin :show="cardLoading">
+          <TenantCardGrid
+            :data="cardList"
+            @enter="handleHandoff"
+            @members="handleMembers"
+            @roles="handleRoles"
+            @edit="handleEdit"
+            @renew="handleRenew"
+            @toggle-status="handleToggleStatusFromCard"
+            @delete="handleDelete"
+          />
+          <div v-if="cardTotal > 0" class="tenant-card-pager">
+            <n-pagination
+              v-model:page="cardPage"
+              v-model:page-size="cardPageSize"
+              :item-count="cardTotal"
+              :page-sizes="[12, 24, 48]"
+              show-size-picker
+              @update:page="loadCardData()"
+              @update:page-size="loadCardData(1)"
+            />
+          </div>
+        </n-spin>
+      </template>
     </n-card>
+
     <Edit ref="editRef" @reloadTable="reloadTable" />
     <Open ref="openRef" @reloadTable="reloadTable" />
     <Renew ref="renewRef" @reloadTable="reloadTable" />
-    <n-modal
-      v-model:show="handoffVisible"
-      preset="dialog"
-      title="进入租户"
-      class="tenant-handoff-modal"
-      :mask-closable="false"
-    >
-      <n-space vertical :size="16">
-        <span>
-          目标租户：<strong>{{ handoffTarget.name }}</strong>
-        </span>
-        <n-radio-group v-model:value="handoffMode">
-          <n-space vertical>
-            <n-radio value="super"> 租户超管模式（可代操作，全量审计） </n-radio>
-            <n-radio value="readonly"> 只读排查模式（禁止写入） </n-radio>
-          </n-space>
-        </n-radio-group>
-        <n-alert type="info" :bordered="false">
-          将在新标签页使用独立代理会话，不改变当前平台窗口，也不顶掉客户登录。
-        </n-alert>
-        <n-space justify="end">
-          <n-button @click="handoffVisible = false">取消</n-button>
-          <n-button type="primary" :loading="handoffLoading" @click="confirmHandoff">
-            进入租户
-          </n-button>
+    <TenantMemberDrawer ref="memberDrawerRef" @changed="reloadTable" />
+    <TenantRoleDrawer ref="roleDrawerRef" @changed="reloadTable" />
+
+    <n-drawer v-model:show="handoffVisible" :width="handoffDrawerWidth" placement="right">
+      <n-drawer-content title="进入租户" closable :native-scrollbar="false">
+        <n-space vertical :size="16">
+          <span>
+            目标租户：<strong>{{ handoffTarget.name }}</strong>
+          </span>
+          <n-radio-group v-model:value="handoffMode">
+            <n-space vertical>
+              <n-radio value="super"> 租户超管模式（可代操作，全量审计） </n-radio>
+              <n-radio value="readonly"> 只读排查模式（禁止写入） </n-radio>
+            </n-space>
+          </n-radio-group>
+          <n-alert type="info" :bordered="false">
+            将在新标签页使用独立代理会话，不改变当前平台窗口，也不顶掉客户登录。
+          </n-alert>
         </n-space>
-      </n-space>
-    </n-modal>
+        <template #footer>
+          <n-space justify="end">
+            <n-button @click="handoffVisible = false">取消</n-button>
+            <n-button type="primary" :loading="handoffLoading" @click="confirmHandoff">
+              进入租户
+            </n-button>
+          </n-space>
+        </template>
+      </n-drawer-content>
+    </n-drawer>
   </div>
 </template>
 
 <script lang="ts" setup>
-  import { h, reactive, ref, computed, onMounted } from 'vue';
+  import { h, reactive, ref, computed, onMounted, watch } from 'vue';
   import { useDialog, useMessage } from 'naive-ui';
-  import { BasicTable, TableAction } from '@/components/Table';
+  import { ActionItem, BasicTable, TableAction } from '@/components/Table';
   import { BasicForm, useForm } from '@/components/Form/index';
   import { usePermission } from '@/hooks/web/usePermission';
   import { useDictStore } from '@/store/modules/dict';
   import { useUserStore } from '@/store/modules/user';
-  import { buildTenantHandoffUrl } from '@/utils/plane';
+  import { buildTenantHandoffUrl, planeStorage } from '@/utils/plane';
   import { Handoff } from '@/api/tenant';
   import { List, Delete, Status, Export } from '@/api/system/tenant';
-  import { PlusOutlined, DeleteOutlined, ExportOutlined } from '@vicons/antd';
+  import { PlusOutlined, DeleteOutlined, ExportOutlined, ReloadOutlined } from '@vicons/antd';
   import { columns, schemas, loadOptions, State } from './model';
-  import { adaTableScrollX } from '@/utils/hotgo';
+  import { adaModalWidth, adaTableScrollX } from '@/utils/hotgo';
   import { TENANT_STATUS_DICT, TenantStatusEnum } from '@/enums/tenantEnum';
   import Edit from './edit.vue';
   import Open from './open.vue';
   import Renew from './renew.vue';
+  import TenantCardGrid from './TenantCardGrid.vue';
+  import TenantMemberDrawer from './TenantMemberDrawer.vue';
+  import TenantRoleDrawer from './TenantRoleDrawer.vue';
 
+  const VIEW_MODE_KEY = 'TENANT-VIEW-MODE';
   const dict = useDictStore();
   const userStore = useUserStore();
   const dialog = useDialog();
@@ -132,15 +223,86 @@
   const editRef = ref();
   const openRef = ref();
   const renewRef = ref();
+  const memberDrawerRef = ref();
+  const roleDrawerRef = ref();
 
   const checkedIds = ref([]);
   const handoffVisible = ref(false);
   const handoffLoading = ref(false);
   const handoffMode = ref<'super' | 'readonly'>('super');
   const handoffTarget = ref<Recordable>({ id: 0, name: '' });
+  const handoffDrawerWidth = computed(() => adaModalWidth(460));
+
+  // 视图模式：本地持久化用户偏好（按平面隔离）
+  const storedMode = planeStorage.get(VIEW_MODE_KEY, 'list');
+  const viewMode = ref<'list' | 'card'>(storedMode === 'card' ? 'card' : 'list');
+
+  // 卡片模式数据（复用 BasicForm 搜索条件与 /tenant/list 接口）
+  const cardList = ref<State[]>([]);
+  const cardTotal = ref(0);
+  const cardPage = ref(1);
+  const cardPageSize = ref(12);
+  const cardLoading = ref(false);
+
+  async function loadCardData(targetPage?: number) {
+    if (typeof targetPage === 'number') cardPage.value = targetPage;
+    cardLoading.value = true;
+    try {
+      const res = await List({
+        ...searchFormRef.value?.formModel,
+        page: cardPage.value,
+        pageSize: cardPageSize.value,
+      });
+      cardList.value = res?.list ?? [];
+      cardTotal.value = res?.totalCount ?? 0;
+    } finally {
+      cardLoading.value = false;
+    }
+  }
+
+  watch(viewMode, (mode) => {
+    planeStorage.set(VIEW_MODE_KEY, mode, null);
+    if (mode === 'card') {
+      loadCardData(1);
+    } else {
+      actionRef.value?.reload();
+    }
+  });
+
+  function getDropDownActions(record: State): ActionItem[] {
+    return [
+      {
+        label: '编辑',
+        key: 'edit',
+        auth: ['/tenant/edit'],
+      },
+      {
+        label: '续期',
+        key: 'renew',
+        auth: ['/tenant/renew'],
+      },
+      {
+        label: '停用',
+        key: 'disable',
+        ifShow: () => record.status === TenantStatusEnum.Enabled,
+        auth: ['/tenant/status'],
+      },
+      {
+        label: '启用',
+        key: 'enable',
+        ifShow: () => record.status === TenantStatusEnum.Disabled,
+        auth: ['/tenant/status'],
+      },
+      {
+        label: '删除',
+        key: 'delete',
+        auth: ['/tenant/delete'],
+      },
+    ];
+  }
 
   const actionColumn = reactive({
-    width: 320,
+    width: 340,
     title: '操作',
     key: 'action',
     fixed: 'right',
@@ -150,41 +312,34 @@
         actions: [
           {
             label: '进入租户',
+            type: 'primary',
             onClick: handleHandoff.bind(null, record),
             auth: ['/tenant/handoff'],
-            // 仅平台身份可签发；票据接口另强制平台超管、租户有效及一次性消费。
             ifShow: () =>
               (userStore.isPlatformView || userStore.isImpersonating) &&
               record.status === TenantStatusEnum.Enabled,
           },
           {
-            label: '编辑',
-            onClick: handleEdit.bind(null, record),
-            auth: ['/tenant/edit'],
+            label: '用户管理',
+            type: 'info',
+            onClick: handleMembers.bind(null, record),
+            auth: ['/tenant/member/list'],
           },
           {
-            label: '续期',
-            onClick: handleRenew.bind(null, record),
-            auth: ['/tenant/renew'],
-          },
-          {
-            label: '停用',
-            onClick: handleStatus.bind(null, record, TenantStatusEnum.Disabled),
-            ifShow: () => record.status === TenantStatusEnum.Enabled,
-            auth: ['/tenant/status'],
-          },
-          {
-            label: '启用',
-            onClick: handleStatus.bind(null, record, TenantStatusEnum.Enabled),
-            ifShow: () => record.status === TenantStatusEnum.Disabled,
-            auth: ['/tenant/status'],
-          },
-          {
-            label: '删除',
-            onClick: handleDelete.bind(null, record),
-            auth: ['/tenant/delete'],
+            label: '角色管理',
+            type: 'default',
+            onClick: handleRoles.bind(null, record),
+            auth: ['/tenant/role/list'],
           },
         ],
+        dropDownActions: getDropDownActions(record),
+        select: (key: string) => {
+          if (key === 'edit') return handleEdit(record);
+          if (key === 'renew') return handleRenew(record);
+          if (key === 'disable') return handleStatus(record, TenantStatusEnum.Disabled);
+          if (key === 'enable') return handleStatus(record, TenantStatusEnum.Enabled);
+          if (key === 'delete') return handleDelete(record);
+        },
       });
     },
   });
@@ -209,6 +364,10 @@
   }
 
   function reloadTable() {
+    if (viewMode.value === 'card') {
+      loadCardData(1);
+      return;
+    }
     actionRef.value?.reload();
   }
 
@@ -252,6 +411,23 @@
 
   function handleRenew(record: Recordable) {
     renewRef.value.openModal(record);
+  }
+
+  function handleMembers(record: Recordable) {
+    memberDrawerRef.value.openModal(record);
+  }
+
+  function handleRoles(record: Recordable) {
+    roleDrawerRef.value.openModal(record);
+  }
+
+  function handleToggleStatusFromCard(record: Recordable) {
+    handleStatus(
+      record,
+      record.status === TenantStatusEnum.Enabled
+        ? TenantStatusEnum.Disabled
+        : TenantStatusEnum.Enabled
+    );
   }
 
   function handleExport() {
@@ -318,25 +494,50 @@
 
   onMounted(() => {
     loadOptions();
+    if (viewMode.value === 'card') {
+      loadCardData(1);
+    }
   });
 </script>
 
 <style lang="less" scoped>
-  .tenant-handoff-modal {
-    width: 400px;
-    max-width: calc(100vw - 32px);
+  .tenant-view-switch {
+    display: inline-flex;
+    align-items: center;
+  }
 
-    :deep(.n-dialog__icon) {
-      display: none;
+  .tenant-card-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0 16px;
+
+    &__left {
+      display: flex;
+      align-items: center;
     }
 
-    :deep(.n-dialog__title) {
-      margin-bottom: 12px;
+    &__right {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
     }
 
-    :deep(.n-alert__content) {
-      font-size: 13px;
-      line-height: 1.6;
+    &__icon {
+      display: inline-flex;
+      align-items: center;
+      margin-left: 8px;
+      cursor: pointer;
+
+      &:hover {
+        color: #1890ff;
+      }
     }
+  }
+
+  .tenant-card-pager {
+    display: flex;
+    justify-content: flex-end;
+    padding: 12px 0 4px;
   }
 </style>

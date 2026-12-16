@@ -170,6 +170,8 @@ type (
 		GetMenuList(ctx context.Context, memberId int64) (res *role.DynamicRes, err error)
 		// LoginPermissions 获取登录成功后的细粒度权限
 		LoginPermissions(ctx context.Context, memberId int64) (lists adminin.MemberLoginPermissions, err error)
+		// GrantableMenuTree 获取可授权菜单树（按调用者身份与 scope 强制裁剪）
+		GrantableMenuTree(ctx context.Context, in *adminin.GrantableMenusInp) (res *adminin.GrantableMenusModel, err error)
 		// GetFastList 获取菜单列表
 		GetFastList(ctx context.Context) (res map[int64]*entity.AdminMenu, err error)
 	}

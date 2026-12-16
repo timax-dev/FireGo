@@ -67,6 +67,17 @@ func (c *cRole) UpdatePermissions(ctx context.Context, req *role.UpdatePermissio
 	return
 }
 
+// GrantableMenus 获取可授权菜单树（双面可用，按调用者身份与 scope 强制裁剪）
+func (c *cRole) GrantableMenus(ctx context.Context, req *role.GrantableMenusReq) (res *role.GrantableMenusRes, err error) {
+	data, err := service.AdminMenu().GrantableMenuTree(ctx, &req.GrantableMenusInp)
+	if err != nil {
+		return
+	}
+	res = new(role.GrantableMenusRes)
+	res.GrantableMenusModel = data
+	return
+}
+
 // DataScopeSelect 获取数据权限选项
 func (c *cRole) DataScopeSelect(_ context.Context, _ *role.DataScopeSelectReq) (res *role.DataScopeSelectRes, err error) {
 	res = new(role.DataScopeSelectRes)

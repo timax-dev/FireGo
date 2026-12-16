@@ -117,24 +117,10 @@
                       </n-checkbox>
                     </div>
                   </div>
-                  <n-input
-                    v-model:value="pattern"
-                    placeholder="搜索菜单名称或权限路径"
-                    class="mb-2"
-                    clearable
-                  />
-                  <n-tree
-                    block-line
-                    checkable
-                    check-on-click
-                    default-expand-all
-                    virtual-scroll
+                  <PermissionMenuTree
+                    v-model:checkedKeys="menuIds"
                     :data="menuTree"
-                    :pattern="pattern"
-                    :filter="filterTreeNode"
-                    :checked-keys="menuIds"
                     class="auth-panel__tree"
-                    @update:checked-keys="onCheckedMenu"
                   />
                 </template>
                 <n-empty
@@ -160,7 +146,9 @@
 <script lang="ts" setup>
   import { ref, computed } from 'vue';
   import { Edit, View, MaxSort, MenuIds, UpdateMenuIds, ModuleGroups } from '@/api/package';
-  import { getMenuList } from '@/api/system/menu';
+  import { GetGrantableMenus } from '@/api/system/role';
+  import PermissionMenuTree from '@/components/PermissionMenuTree/index.vue';
+  import { buildPermissionTree, normalizeCheckedKeys } from '@/utils/permissionTree';
   import { State, newState, rules } from './model';
   import { useProjectSettingStore } from '@/store/modules/projectSetting';
   import { usePermission } from '@/hooks/web/usePermission';
@@ -176,14 +164,13 @@
   const formValue = ref<State>(newState(null));
   const formRef = ref<any>({});
   const formBtnLoading = ref(false);
-  // 左字段 + 右树两栏，需要比原来更宽
-  const dialogWidth = computed(() => adaModalWidth(1080));
+  // 左字段 + 右树两栏，需要比原来更宽以舒适展示右侧操作权限多选
+  const dialogWidth = computed(() => adaModalWidth(1240));
 
   // 功能授权（套餐 → 菜单集合）
   const menuTree = ref<any[]>([]);
   const menuIds = ref<number[]>([]);
   const moduleGroups = ref<PackageModuleGroup[]>([]);
-  const pattern = ref('');
 
   interface PackageModuleGroup {
     name: string;
@@ -193,10 +180,6 @@
     brief: string;
     rootMenuId: number;
     menuIds: number[];
-  }
-
-  function onCheckedMenu(keys: number[]) {
-    menuIds.value = keys ?? [];
   }
 
   function moduleState(group: PackageModuleGroup) {
@@ -244,18 +227,9 @@
     }
   }
 
-  // 按名称/权限搜索（与租户开通、角色授权同口径）
-  function filterTreeNode(pat: string, node: any) {
-    if (!pat) return true;
-    const searchText = pat.toLowerCase();
-    const label = (node.label || node.title || '').toLowerCase();
-    if (label.includes(searchText)) return true;
-    const permissions = node.permissions || '';
-    return permissions ? permissions.toLowerCase().includes(searchText) : false;
-  }
-
   async function loadMenuTree() {
-    const res = await getMenuList();
+    // 套餐功能授权只允许租户可授权菜单（后端已严格过滤平台专属与停用菜单）
+    const res = await GetGrantableMenus({ scope: 'tenant' });
     menuTree.value = res?.list ?? [];
   }
 
@@ -313,7 +287,7 @@
     ])
       .then(([detail, , auth]) => {
         formValue.value = detail;
-        menuIds.value = auth?.menuIds ?? [];
+        menuIds.value = normalizeCheckedKeys(buildPermissionTree(menuTree.value), auth?.menuIds ?? []);
       })
       .finally(() => {
         loading.value = false;

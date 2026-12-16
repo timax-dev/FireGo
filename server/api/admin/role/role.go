@@ -39,6 +39,15 @@ type UpdatePermissionsReq struct {
 
 type UpdatePermissionsRes struct{}
 
+type GrantableMenusReq struct {
+	g.Meta `path:"/role/grantableMenus" method:"get" tags:"角色" summary:"获取可授权菜单树"`
+	adminin.GrantableMenusInp
+}
+
+type GrantableMenusRes struct {
+	*adminin.GrantableMenusModel
+}
+
 type GetPermissionsReq struct {
 	g.Meta `path:"/role/getPermissions" method:"get" tags:"角色" summary:"获取指定角色权限"`
 	adminin.GetPermissionsInp

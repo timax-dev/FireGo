@@ -65,11 +65,11 @@ type PlatformOnlyModule struct {
 // 代码生成器在 platform/account 域构建时会查本表，缺失即拒绝生成（fail-closed）。
 var PlatformOnlyModules = []PlatformOnlyModule{
 	{PermissionPrefix: "/tenant/", MenuNames: []string{"system_tenant"}, Reason: "租户主数据平台级，租户获得即可读写全部租户"},
-	{PermissionPrefix: "/menu/", Reason: "菜单树平台统一维护，租户角色仅授权引用"},
+	{PermissionPrefix: "/menu/", MenuNames: []string{"permission_menu", "Permission"}, Reason: "菜单树平台统一维护，租户角色仅授权引用"},
 	{PermissionPrefix: "/cron/", Reason: "定时任务定义平台级调度元数据"},
 	{PermissionPrefix: "/cronGroup/", Reason: "定时任务分组平台级调度元数据"},
 	{PermissionPrefix: "/blacklist/", Reason: "IP/访问黑名单平台级安全配置"},
-	{PermissionPrefix: "/genCodes/", MenuNames: []string{"develop_code", "develop_code_deploy"}, Reason: "代码生成配置平台开发工具数据"},
+	{PermissionPrefix: "/genCodes/", MenuNames: []string{"Develops", "doc", "develop_code", "develop_code_deploy"}, Reason: "代码生成配置平台开发工具数据"},
 	{PermissionPrefix: "/addons/", MenuNames: []string{"system_module", "develop_addons"}, Reason: "模块运行状态平台级"},
 	{PermissionPrefix: "/serveLicense/", Reason: "服务许可证平台级"},
 	{PermissionPrefix: "/package/", MenuNames: []string{"/package"}, Reason: "套餐档案平台级主数据"},

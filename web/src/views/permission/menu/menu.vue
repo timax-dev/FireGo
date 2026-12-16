@@ -52,6 +52,15 @@
             </n-space>
           </template>
           <div class="w-full menu">
+            <n-radio-group v-model:value="category" size="small" class="menu-categories">
+              <n-radio-button
+                v-for="item in categories"
+                :key="item.value"
+                :value="item.value"
+              >
+                {{ item.label }} ({{ item.count }})
+              </n-radio-button>
+            </n-radio-group>
             <n-input type="text" v-model:value="pattern" placeholder="输入菜单名称或权限路径搜索">
               <template #suffix>
                 <n-icon size="18" class="cursor-pointer">
@@ -68,14 +77,13 @@
               <template v-else>
                 <n-tree
                   block-line
-                  cascade
-                  checkable
                   :virtual-scroll="true"
                   :pattern="pattern"
                   :filter="filterTreeNode"
-                  :data="treeOption"
+                  :data="categoryTreeData"
                   :expandedKeys="expandedKeys"
-                  style="max-height: 650px; overflow: hidden"
+                  :render-suffix="renderSuffix"
+                  class="menu-tree"
                   @update:selected-keys="selectedTree"
                   @update:expanded-keys="onExpandedKeys"
                 />
@@ -114,7 +122,8 @@
   </div>
 </template>
 <script lang="ts" setup>
-  import { computed, onMounted, ref, unref } from 'vue';
+  import { computed, h, onMounted, ref, unref } from 'vue';
+  import { NTag } from 'naive-ui';
   import { AlignLeftOutlined, FormOutlined, PlusOutlined, SearchOutlined } from '@vicons/antd';
   import { getMenuList } from '@/api/system/menu';
   import { newState, State, loadOptions } from '@/views/permission/menu/model';
@@ -123,9 +132,91 @@
 
   const addModalRef = ref();
   const loading = ref(false);
-  const treeOption = ref([]);
+  const treeOption = ref<any[]>([]);
   const pattern = ref('');
-  const expandedKeys = ref([]);
+  const expandedKeys = ref<any[]>([]);
+  const category = ref<'all' | 'platform' | 'tenant' | 'tenantOnly' | 'disabled'>('all');
+
+  function walkMenus(nodes: any[], fn: (node: any) => void) {
+    for (const node of nodes || []) {
+      if (!node) continue;
+      fn(node);
+      if (Array.isArray(node.children) && node.children.length) {
+        walkMenus(node.children, fn);
+      }
+    }
+  }
+
+  const categoryCounts = computed(() => {
+    const counts = { all: 0, platform: 0, tenant: 0, tenantOnly: 0, disabled: 0 };
+    walkMenus(treeOption.value, (node) => {
+      counts.all += 1;
+      if (node.status !== 1) counts.disabled += 1;
+      if (node.planeScope === 'platform') counts.platform += 1;
+      if (node.planeScope === 'tenant') counts.tenantOnly += 1;
+      if ((node.planeScope === 'shared' || node.planeScope === 'tenant') && node.status === 1) {
+        counts.tenant += 1;
+      }
+    });
+    return counts;
+  });
+
+  const categories = computed(() => [
+    { label: '全部', value: 'all', count: categoryCounts.value.all },
+    { label: '平台运营', value: 'platform', count: categoryCounts.value.platform },
+    { label: '租户可授', value: 'tenant', count: categoryCounts.value.tenant },
+    { label: '仅租户业务', value: 'tenantOnly', count: categoryCounts.value.tenantOnly },
+    { label: '已停用', value: 'disabled', count: categoryCounts.value.disabled },
+  ]);
+
+  // 分类过滤（保留命中节点的祖先路径以维持树完整；与关键字搜索叠加生效）
+  const categoryTreeData = computed(() => {
+    const cat = category.value;
+    if (cat === 'all') return treeOption.value;
+    const filterNodes = (nodes: any[]): any[] => {
+      const out: any[] = [];
+      for (const node of nodes || []) {
+        if (!node) continue;
+        let includeSelf = false;
+        let skipSubtree = false;
+        if (cat === 'platform') {
+          includeSelf = node.planeScope === 'platform';
+        } else if (cat === 'tenant') {
+          if (node.status !== 1) {
+            skipSubtree = true;
+          } else {
+            includeSelf = node.planeScope === 'shared' || node.planeScope === 'tenant';
+          }
+        } else if (cat === 'tenantOnly') {
+          includeSelf = node.planeScope === 'tenant';
+        } else if (cat === 'disabled') {
+          includeSelf = node.status !== 1;
+        }
+        const children = skipSubtree || !Array.isArray(node.children)
+          ? []
+          : filterNodes(node.children);
+        if (includeSelf || children.length > 0) {
+          out.push({ ...node, children });
+        }
+      }
+      return out;
+    };
+    return filterNodes(treeOption.value);
+  });
+
+  // 节点后缀归属/状态标签：平台 / 租户 / 停用
+  function renderSuffix({ option }: { option: any }) {
+    const tags: any[] = [];
+    if (option.planeScope === 'platform') {
+      tags.push(h(NTag, { size: 'tiny', type: 'warning', bordered: false }, () => '平台'));
+    } else if (option.planeScope === 'tenant') {
+      tags.push(h(NTag, { size: 'tiny', type: 'success', bordered: false }, () => '租户'));
+    }
+    if (option.status !== 1) {
+      tags.push(h(NTag, { size: 'tiny', type: 'default', bordered: false }, () => '停用'));
+    }
+    return tags;
+  }
   const formParams = ref<State>(newState(null));
   const treeItemTitle = computed(() => {
     if (formParams.value.id > 0) {
@@ -213,3 +304,18 @@
     loadOptions();
   });
 </script>
+
+<style lang="less" scoped>
+  .menu-categories {
+    margin-bottom: 10px;
+  }
+
+  .menu-list {
+    padding-top: 12px;
+  }
+
+  .menu-tree {
+    max-height: 650px;
+    overflow: hidden;
+  }
+</style>

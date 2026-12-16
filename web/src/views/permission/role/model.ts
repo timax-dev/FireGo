@@ -14,6 +14,7 @@ export class State {
   status = 1;
   createdAt = '';
   updatedAt = '';
+  tenantId = 0;
   label = '';
   value = 0;
   children: State[] | null = null;

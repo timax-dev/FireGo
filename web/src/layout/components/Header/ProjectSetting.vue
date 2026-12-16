@@ -2,12 +2,27 @@
   <n-drawer v-model:show="isDrawer" :width="width" :placement="placement">
     <n-drawer-content :title="title" :native-scrollbar="false">
       <div class="drawer">
+        <div class="theme-source">
+          <n-tag
+            size="small"
+            :bordered="false"
+            :type="settingStore.getIsPersonalThemeActive ? 'warning' : 'success'"
+          >
+            {{ settingStore.getThemePreferenceSourceText }}
+          </n-tag>
+          <span class="theme-source__hint">个人配置优先于系统默认</span>
+        </div>
+
         <n-divider title-placement="center">主题</n-divider>
 
         <div class="justify-center drawer-setting-item dark-switch">
           <n-tooltip placement="bottom">
             <template #trigger>
-              <n-switch v-model:value="designStore.darkTheme" class="dark-theme-switch">
+              <n-switch
+                :value="designStore.darkTheme"
+                class="dark-theme-switch"
+                @update:value="togDarkTheme"
+              >
                 <template #checked>
                   <n-icon size="14" color="#ffd93b">
                     <SunnySharp />
@@ -31,7 +46,7 @@
             class="theme-item"
             v-for="(item, index) in appThemeList"
             :key="index"
-            :style="{ 'background-color': item }"
+            :class="'theme-color-' + index"
             @click="togTheme(item)"
           >
             <n-icon size="12" v-if="item === designStore.appTheme">
@@ -145,34 +160,26 @@
             <n-badge dot color="#19be6b" v-if="settingStore.navTheme === 'header-dark'" />
           </div>
         </div>
-        <n-divider title-placement="center">界面功能</n-divider>
 
-        <!--
-          「分割菜单」开关已移除：mixMenu 是「顶部菜单混合模式」的定义性特征，
-          不是可选配置。它一旦关闭，混合模式就退化为普通单栏布局（与左侧菜单模式
-          完全一样），所以现在由 navMode 派生，不再暴露给用户切换。
-        -->
+        <n-divider title-placement="center">界面功能</n-divider>
 
         <div class="drawer-setting-item" v-if="settingStore.navMode !== 'double-column'">
           <div class="drawer-setting-item-title"> 固定顶栏 </div>
           <div class="drawer-setting-item-action">
-            <n-switch v-model:value="settingStore.headerSetting.fixed" />
+            <n-switch
+              :value="settingStore.headerSetting.fixed"
+              @update:value="(v) => updatePatch({ headerFixed: v })"
+            />
           </div>
         </div>
-
-        <!--        <div class="drawer-setting-item">-->
-        <!--          <div class="drawer-setting-item-title">-->
-        <!--            固定侧边栏-->
-        <!--          </div>-->
-        <!--          <div class="drawer-setting-item-action">-->
-        <!--            <n-switch v-model:value="settingStore.menuSetting.fixed" />-->
-        <!--          </div>-->
-        <!--        </div>-->
 
         <div class="drawer-setting-item">
           <div class="drawer-setting-item-title"> 固定多页签 </div>
           <div class="drawer-setting-item-action">
-            <n-switch v-model:value="settingStore.multiTabsSetting.fixed" />
+            <n-switch
+              :value="settingStore.multiTabsSetting.fixed"
+              @update:value="(v) => updatePatch({ multiTabsFixed: v })"
+            />
           </div>
         </div>
 
@@ -181,58 +188,75 @@
         <div class="drawer-setting-item">
           <div class="drawer-setting-item-title"> 显示重载页面按钮 </div>
           <div class="drawer-setting-item-action">
-            <n-switch v-model:value="settingStore.headerSetting.isReload" />
+            <n-switch
+              :value="settingStore.headerSetting.isReload"
+              @update:value="(v) => updatePatch({ headerReload: v })"
+            />
           </div>
         </div>
 
         <div class="drawer-setting-item">
           <div class="drawer-setting-item-title"> 显示面包屑导航 </div>
           <div class="drawer-setting-item-action">
-            <n-switch v-model:value="settingStore.crumbsSetting.show" />
+            <n-switch
+              :value="settingStore.crumbsSetting.show"
+              @update:value="(v) => updatePatch({ crumbsShow: v })"
+            />
           </div>
         </div>
 
         <div class="drawer-setting-item">
           <div class="drawer-setting-item-title"> 显示面包屑显示图标 </div>
           <div class="drawer-setting-item-action">
-            <n-switch v-model:value="settingStore.crumbsSetting.showIcon" />
+            <n-switch
+              :value="settingStore.crumbsSetting.showIcon"
+              @update:value="(v) => updatePatch({ crumbsShowIcon: v })"
+            />
           </div>
         </div>
 
         <div class="drawer-setting-item">
           <div class="drawer-setting-item-title"> 显示多页签 </div>
           <div class="drawer-setting-item-action">
-            <n-switch v-model:value="settingStore.multiTabsSetting.show" />
+            <n-switch
+              :value="settingStore.multiTabsSetting.show"
+              @update:value="(v) => updatePatch({ multiTabsShow: v })"
+            />
           </div>
         </div>
-        <!--1.15废弃，没啥用，占用操作空间-->
-        <!--        <div class="drawer-setting-item">-->
-        <!--          <div class="drawer-setting-item-title"> 显示页脚 </div>-->
-        <!--          <div class="drawer-setting-item-action">-->
-        <!--            <n-switch v-model:value="settingStore.showFooter" />-->
-        <!--          </div>-->
-        <!--        </div>-->
 
         <n-divider title-placement="center">动画</n-divider>
 
         <div class="drawer-setting-item">
           <div class="drawer-setting-item-title"> 禁用动画 </div>
           <div class="drawer-setting-item-action">
-            <n-switch v-model:value="settingStore.isPageAnimate" />
+            <n-switch
+              :value="settingStore.isPageAnimate"
+              @update:value="(v) => updatePatch({ isPageAnimate: v })"
+            />
           </div>
         </div>
 
         <div class="drawer-setting-item">
           <div class="drawer-setting-item-title"> 动画类型 </div>
           <div class="drawer-setting-item-select">
-            <n-select v-model:value="settingStore.pageAnimateType" :options="animateOptions" />
+            <n-select
+              :value="settingStore.pageAnimateType"
+              :options="animateOptions"
+              @update:value="(v) => updatePatch({ pageAnimateType: v })"
+            />
           </div>
         </div>
 
-        <div class="drawer-setting-item">
-          <n-alert type="warning" :showIcon="false">
-            <p>{{ alertText }}</p>
-          </n-alert>
+        <n-divider title-placement="center">偏好来源</n-divider>
+
+        <div class="drawer-setting-item drawer-reset">
+          <n-button block secondary type="primary" @click="resetPersonal">
+            恢复系统默认配置
+          </n-button>
+          <div class="drawer-reset__tip">
+            清除当前平面的个人自定义偏好，立即跟随系统（全局/租户）默认配置
+          </div>
         </div>
       </div>
     </n-drawer-content>
@@ -240,12 +264,12 @@
 </template>
 
 <script lang="ts">
-  import { defineComponent, reactive, toRefs, unref, watch, computed } from 'vue';
+  import { defineComponent, reactive, toRefs } from 'vue';
+  import { useMessage } from 'naive-ui';
   import { useProjectSettingStore } from '@/store/modules/projectSetting';
   import { useDesignSettingStore } from '@/store/modules/designSetting';
   import { CheckOutlined } from '@vicons/antd';
   import { Moon, SunnySharp } from '@vicons/ionicons5';
-  import { darkTheme } from 'naive-ui';
   import { animates as animateOptions } from '@/settings/animateSetting';
 
   export default defineComponent({
@@ -262,6 +286,7 @@
       },
     },
     setup(props) {
+      const message = useMessage();
       const settingStore = useProjectSettingStore();
       const designStore = useDesignSettingStore();
       const state = reactive({
@@ -269,21 +294,12 @@
         title: props.title,
         isDrawer: false,
         placement: 'right',
-        alertText:
-          '该功能主要实时预览各种布局效果，更多完整配置在 projectSetting.ts 中设置，建议在生产环境关闭该布局预览功能。',
         appThemeList: designStore.appThemeList,
       });
 
-      watch(
-        () => designStore.darkTheme,
-        (to) => {
-          settingStore.navTheme = to ? 'header-dark' : 'dark';
-        }
-      );
-
-      const directionsOptions = computed(() => {
-        return animateOptions.find((item) => item.value == unref(settingStore.pageAnimateType));
-      });
+      function updatePatch(patch: Record<string, any>) {
+        settingStore.updatePersonalThemePatch(patch);
+      }
 
       function openDrawer() {
         state.isDrawer = true;
@@ -293,33 +309,48 @@
         state.isDrawer = false;
       }
 
-      function togNavTheme(theme) {
-        settingStore.navTheme = theme;
-        if (settingStore.navMode === 'horizontal' && ['light'].includes(theme)) {
-          settingStore.navTheme = 'dark';
+      // 深色/浅色主题切换：同时联动导航风格（保持历史交互：深色→暗色顶栏，浅色→暗色侧边栏）
+      function togDarkTheme(value: boolean) {
+        settingStore.updatePersonalThemePatch({
+          darkTheme: value,
+          navTheme: value ? 'header-dark' : 'dark',
+        });
+      }
+
+      function togNavTheme(theme: string) {
+        if (settingStore.navMode === 'horizontal' && theme === 'light') {
+          updatePatch({ navTheme: 'dark' });
+          return;
         }
+        updatePatch({ navTheme: theme });
       }
 
-      function togTheme(color) {
-        designStore.appTheme = color;
+      function togTheme(color: string) {
+        updatePatch({ appTheme: color });
       }
 
-      function togNavMode(mode) {
-        settingStore.setNavMode(mode);
+      function togNavMode(mode: string) {
+        updatePatch({ navMode: mode });
+      }
+
+      function resetPersonal() {
+        settingStore.resetPersonalThemeOverride();
+        message.success('已恢复跟随系统默认配置');
       }
 
       return {
         ...toRefs(state),
         settingStore,
         designStore,
+        updatePatch,
         togNavTheme,
         togNavMode,
         togTheme,
-        darkTheme,
+        togDarkTheme,
+        resetPersonal,
         openDrawer,
         closeDrawer,
         animateOptions,
-        directionsOptions,
       };
     },
   });
@@ -329,6 +360,18 @@
   .drawer {
     .n-divider:not(.n-divider--vertical) {
       margin: 10px 0;
+    }
+
+    .theme-source {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 0 2px;
+
+      &__hint {
+        font-size: 12px;
+        color: #999;
+      }
     }
 
     &-setting-item {
@@ -375,6 +418,18 @@
       }
     }
 
+    .drawer-reset {
+      flex-direction: column;
+      align-items: stretch;
+
+      &__tip {
+        margin-top: 8px;
+        font-size: 12px;
+        color: #999;
+        line-height: 1.5;
+      }
+    }
+
     .align-items-top {
       align-items: flex-start;
       padding: 2px 0;
@@ -390,4 +445,23 @@
       }
     }
   }
+
+  .theme-color-0 { background-color: #2d8cf0; }
+  .theme-color-1 { background-color: #0960bd; }
+  .theme-color-2 { background-color: #0084f4; }
+  .theme-color-3 { background-color: #009688; }
+  .theme-color-4 { background-color: #536dfe; }
+  .theme-color-5 { background-color: #ff5c93; }
+  .theme-color-6 { background-color: #ee4f12; }
+  .theme-color-7 { background-color: #0096c7; }
+  .theme-color-8 { background-color: #9c27b0; }
+  .theme-color-9 { background-color: #ff9800; }
+  .theme-color-10 { background-color: #ff3d68; }
+  .theme-color-11 { background-color: #00c1d4; }
+  .theme-color-12 { background-color: #71efa3; }
+  .theme-color-13 { background-color: #171010; }
+  .theme-color-14 { background-color: #78dec7; }
+  .theme-color-15 { background-color: #1768ac; }
+  .theme-color-16 { background-color: #fb9300; }
+  .theme-color-17 { background-color: #fc5404; }
 </style>

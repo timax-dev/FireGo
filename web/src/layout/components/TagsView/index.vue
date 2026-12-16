@@ -86,12 +86,20 @@
     provide,
     watch,
     onMounted,
+    onBeforeUnmount,
     nextTick,
   } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
-  import { storage } from '@/utils/Storage';
-  import { TABS_ROUTES } from '@/store/mutation-types';
   import { useTabsViewStore, isTransientTabsRoute } from '@/store/modules/tabsView';
+  import { useUserStore } from '@/store/modules/user';
+  import { getAppPlane } from '@/utils/plane';
+  import {
+    buildTabsScope,
+    clearLegacyTabsLocalStorage,
+    clearTabsCache,
+    readTabsCache,
+    saveTabsCache,
+  } from '@/utils/tabsCache';
   import { useAsyncRouteStore } from '@/store/modules/asyncRoute';
   import { RouteItem } from '@/store/modules/tabsView';
   import { useProjectSetting } from '@/hooks/setting/useProjectSetting';
@@ -140,7 +148,18 @@
       const route = useRoute();
       const router = useRouter();
       const tabsViewStore = useTabsViewStore();
+      const userStore = useUserStore();
       const asyncRouteStore = useAsyncRouteStore();
+      const getTabsScope = () =>
+        buildTabsScope(getAppPlane(), userStore.getTenantId, userStore.getUserInfo?.id ?? 0);
+      const persistTabs = () => {
+        // beforeunload 不得在已登出/空 token 状态下回写标签
+        if (!userStore.getToken) {
+          clearTabsCache(sessionStorage);
+          return;
+        }
+        saveTabsCache(sessionStorage, getTabsScope(), tabsViewStore.tabsList);
+      };
       const navScroll: any = ref(null);
       const navWrap: any = ref(null);
       const isCurrent = ref(false);
@@ -236,21 +255,16 @@
         ];
       });
 
-      let cacheRoutes: RouteItem[] = [];
+      // 清理旧版遗留的全局 localStorage 标签脏键（历史 bug 根因）
+      clearLegacyTabsLocalStorage();
       const simpleRoute = getSimpleRoute(route);
+      let cacheRoutes: RouteItem[] = [];
       try {
-        // storage.get 已做过一次 JSON.parse：写入侧存的是 JSON 字符串，
-        // 因此这里拿到的是「字符串」，需要再解析成数组。
-        // 兼容两种形态，避免历史数据（对象/数组）导致 map 不是函数。
-        const cached: any = storage.get(TABS_ROUTES);
-        if (Array.isArray(cached)) {
-          cacheRoutes = cached;
-        } else if (typeof cached === 'string' && cached) {
-          const parsed = JSON.parse(cached);
-          cacheRoutes = Array.isArray(parsed) ? parsed : [simpleRoute];
-        } else {
-          cacheRoutes = [simpleRoute];
-        }
+        // 仅当前标签页 sessionStorage 且 plane + tenantId + memberId 完全一致时恢复；
+        // 新窗口/新会话/换账号/换租户/换平面均忽略旧缓存，仅保留当前落地页。
+        const tabsScope = getTabsScope();
+        const cached = userStore.getToken ? readTabsCache(sessionStorage, tabsScope) : [];
+        cacheRoutes = cached.length ? cached : [simpleRoute];
       } catch {
         cacheRoutes = [simpleRoute];
       }
@@ -267,9 +281,8 @@
 
       // 过滤掉当前账号已无权访问的标签。
       //
-      // TABS_ROUTES 存在 localStorage，换账号登录（平台超管 → 子租户）后仍会带出
-      // 上一个账号的标签页，点开即 403/404，且泄露了对方可见的功能名。
-      //
+      // 作用域签名（plane + tenantId + memberId）已隔离跨账号/跨租户/跨平面缓存；
+      // 此处再按动态菜单树兜底裁剪，避免权限变更后旧标签可点击。
       // 判据用「动态菜单树里是否存在该路径」而不是 router.resolve：
       // resolve 对未注册路径会命中 404 通配路由（matched 非空），无法区分；
       // 而 getMenus 才是本账号实际被授权的菜单集合（由套餐授权决定）。
@@ -284,9 +297,8 @@
       const accessibleRoutes = cacheRoutes.filter((item) => allowedPaths.has(item.path));
       // 兜底：全被裁掉时至少保留当前页，避免出现空标签栏
       tabsViewStore.initTabs(accessibleRoutes.length ? accessibleRoutes : [simpleRoute]);
-      // 同步回存储，避免旧账号的残留标签反复出现。
-      // 与下方 watch 的写入格式保持一致（JSON 字符串）。
-      storage.set(TABS_ROUTES, JSON.stringify(tabsViewStore.tabsList));
+      // 同步回当前标签页的 sessionStorage 作用域缓存
+      persistTabs();
 
       //监听滚动条
       function onScroll(e) {
@@ -334,9 +346,15 @@
         { immediate: true }
       );
 
-      // 在页面关闭或刷新之前，保存数据
-      window.addEventListener('beforeunload', () => {
-        storage.set(TABS_ROUTES, JSON.stringify(tabsList.value));
+      // 在页面关闭或刷新之前，保存数据（已登出/空 token 不回写）
+      const handleBeforeUnload = () => {
+        persistTabs();
+      };
+      window.addEventListener('beforeunload', handleBeforeUnload);
+
+      onBeforeUnmount(() => {
+        window.removeEventListener('beforeunload', handleBeforeUnload);
+        window.removeEventListener('scroll', onScroll, true);
       });
 
       // 关闭当前页面

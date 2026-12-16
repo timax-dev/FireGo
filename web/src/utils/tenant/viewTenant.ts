@@ -13,7 +13,8 @@
 import { computed, ref } from 'vue';
 import { store } from '@/store';
 import { storage } from '@/utils/Storage';
-import { CURRENT_CONFIG, CURRENT_DICT, TABS_ROUTES } from '@/store/mutation-types';
+import { CURRENT_CONFIG, CURRENT_DICT } from '@/store/mutation-types';
+import { clearLegacyTabsLocalStorage, clearTabsCache } from '@/utils/tabsCache';
 import { useUserStoreWidthOut } from '@/store/modules/user';
 import { useTabsViewStore } from '@/store/modules/tabsView';
 import { View } from '@/api/system/tenant';
@@ -60,8 +61,9 @@ export async function ensureViewTenantName(id: number): Promise<void> {
  */
 export function refreshViewTenantContext(): void {
   const tabsViewStore = useTabsViewStore(store);
-  tabsViewStore.closeAllTabs();
-  storage.remove(TABS_ROUTES);
+  tabsViewStore.resetTabs();
+  clearTabsCache(window.sessionStorage);
+  clearLegacyTabsLocalStorage();
   storage.remove(CURRENT_DICT);
   storage.remove(CURRENT_CONFIG);
   location.reload();

@@ -113,3 +113,110 @@ type StatsRes struct {
 	List    []*sysin.TenantStatsModel `json:"list"    description:"分租户统计行（含平台自身行）"`
 	Summary *sysin.TenantStatsSummary `json:"summary" description:"租户维度汇总（不含平台行）"`
 }
+
+// ==================== UPG-UX1：平台运营租户用户/角色运维（仅 /platform 控制面） ====================
+
+// TenantRoleListReq 获取目标租户角色树
+type TenantRoleListReq struct {
+	g.Meta `path:"/tenant/role/list" method:"get" tags:"租户运维" summary:"获取目标租户角色树"`
+	sysin.TenantRoleListInp
+}
+
+type TenantRoleListRes struct {
+	*sysin.TenantRoleListModel
+}
+
+// TenantRoleEditReq 目标租户内新增/更新角色
+type TenantRoleEditReq struct {
+	g.Meta `path:"/tenant/role/edit" method:"post" tags:"租户运维" summary:"目标租户内新增/更新角色"`
+	sysin.TenantRoleEditInp
+}
+
+type TenantRoleEditRes struct{}
+
+// TenantRoleDeleteReq 删除目标租户角色
+type TenantRoleDeleteReq struct {
+	g.Meta `path:"/tenant/role/delete" method:"post" tags:"租户运维" summary:"删除目标租户角色"`
+	sysin.TenantRoleDeleteInp
+}
+
+type TenantRoleDeleteRes struct{}
+
+// TenantRolePermissionsReq 获取目标租户角色菜单权限
+type TenantRolePermissionsReq struct {
+	g.Meta `path:"/tenant/role/permissions" method:"get" tags:"租户运维" summary:"获取目标租户角色菜单权限"`
+	sysin.TenantRolePermissionsInp
+}
+
+type TenantRolePermissionsRes struct {
+	*sysin.TenantRolePermissionsModel
+}
+
+// TenantRoleUpdatePermissionsReq 更新目标租户角色菜单权限
+type TenantRoleUpdatePermissionsReq struct {
+	g.Meta `path:"/tenant/role/updatePermissions" method:"post" tags:"租户运维" summary:"更新目标租户角色菜单权限"`
+	sysin.TenantRoleUpdatePermissionsInp
+}
+
+type TenantRoleUpdatePermissionsRes struct{}
+
+// TenantRoleDataScopeEditReq 更新目标租户角色数据权限
+type TenantRoleDataScopeEditReq struct {
+	g.Meta `path:"/tenant/role/dataScopeEdit" method:"post" tags:"租户运维" summary:"更新目标租户角色数据权限"`
+	sysin.TenantRoleDataScopeEditInp
+}
+
+type TenantRoleDataScopeEditRes struct{}
+
+// TenantMemberListReq 查询目标租户成员列表
+type TenantMemberListReq struct {
+	g.Meta `path:"/tenant/member/list" method:"get" tags:"租户运维" summary:"查询目标租户成员列表"`
+	sysin.TenantMemberListInp
+}
+
+type TenantMemberListRes struct {
+	List []*sysin.TenantMemberListModel `json:"list" description:"数据列表"`
+	form.PageRes
+}
+
+// TenantMemberOptionsReq 获取目标租户成员表单选项
+type TenantMemberOptionsReq struct {
+	g.Meta `path:"/tenant/member/options" method:"get" tags:"租户运维" summary:"获取目标租户成员表单选项"`
+	sysin.TenantMemberOptionsInp
+}
+
+type TenantMemberOptionsRes struct {
+	*sysin.TenantMemberOptionsModel
+}
+
+// TenantMemberEditReq 目标租户内新增/更新成员
+type TenantMemberEditReq struct {
+	g.Meta `path:"/tenant/member/edit" method:"post" tags:"租户运维" summary:"目标租户内新增/更新成员"`
+	sysin.TenantMemberEditInp
+}
+
+type TenantMemberEditRes struct{}
+
+// TenantMemberStatusReq 更新目标租户成员状态
+type TenantMemberStatusReq struct {
+	g.Meta `path:"/tenant/member/status" method:"post" tags:"租户运维" summary:"更新目标租户成员状态"`
+	sysin.TenantMemberStatusInp
+}
+
+type TenantMemberStatusRes struct{}
+
+// TenantMemberResetPwdReq 重置目标租户成员密码
+type TenantMemberResetPwdReq struct {
+	g.Meta `path:"/tenant/member/resetPwd" method:"post" tags:"租户运维" summary:"重置目标租户成员密码"`
+	sysin.TenantMemberResetPwdInp
+}
+
+type TenantMemberResetPwdRes struct{}
+
+// TenantMemberDeleteReq 删除目标租户成员
+type TenantMemberDeleteReq struct {
+	g.Meta `path:"/tenant/member/delete" method:"post" tags:"租户运维" summary:"删除目标租户成员"`
+	sysin.TenantMemberDeleteInp
+}
+
+type TenantMemberDeleteRes struct{}

@@ -225,7 +225,7 @@
     NButton,
     NText,
   } from 'naive-ui';
-  import { TABS_ROUTES } from '@/store/mutation-types';
+  import { clearLegacyTabsLocalStorage, clearTabsCache } from '@/utils/tabsCache';
   import { useUserStore } from '@/store/modules/user';
   import { useLockscreenStore } from '@/store/modules/lockscreen';
   import ProjectSetting from './ProjectSetting.vue';
@@ -384,8 +384,9 @@
           onPositiveClick: () => {
             userStore.logout().then(() => {
               message.success('成功注销登录');
-              // 移除标签页
-              localStorage.removeItem(TABS_ROUTES);
+              // 移除标签页（sessionStorage 作用域缓存 + 历史 localStorage 脏键）
+              clearTabsCache(window.sessionStorage);
+              clearLegacyTabsLocalStorage();
               router
                 .replace({
                   name: 'Login',

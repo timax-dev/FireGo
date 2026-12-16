@@ -82,8 +82,12 @@ export const useTabsViewStore = defineStore({
     },
     closeAllTabs() {
       // 关闭全部
-      console.log(retainAffixRoute(this.tabsList));
       this.tabsList = retainAffixRoute(this.tabsList);
+    },
+    resetTabs() {
+      // 重置标签页状态（登录/登出/切换租户/Handoff 时调用）
+      this.tabsList = [];
+      this.signal = '';
     },
     closeSignal(signal: string) {
       // 设置tab关闭信号， 1刷新 2关闭当前 3关闭其他 4关闭全部

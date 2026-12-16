@@ -97,3 +97,77 @@ export function Stats(params?: { tenantId?: number }) {
     params,
   });
 }
+// ==================== UPG-UX1：平台租户用户/角色运维（仅 /platform 控制面） ====================
+
+// 目标租户角色树
+export function TenantRoleList(params: { tenantId: number }) {
+  return http.request({ url: '/tenant/role/list', method: 'GET', params });
+}
+
+// 目标租户内新增/更新角色
+export function TenantRoleEdit(params: Recordable) {
+  return http.request({ url: '/tenant/role/edit', method: 'POST', params });
+}
+
+// 删除目标租户角色
+export function TenantRoleDelete(params: { tenantId: number; id: number }) {
+  return http.request({ url: '/tenant/role/delete', method: 'POST', params });
+}
+
+// 获取目标租户角色菜单权限
+export function TenantRolePermissions(params: { tenantId: number; roleId: number }) {
+  return http.request({ url: '/tenant/role/permissions', method: 'GET', params });
+}
+
+// 更新目标租户角色菜单权限
+export function TenantRoleUpdatePermissions(params: {
+  tenantId: number;
+  roleId: number;
+  menuIds: number[];
+}) {
+  return http.request({ url: '/tenant/role/updatePermissions', method: 'POST', params });
+}
+
+// 更新目标租户角色数据权限
+export function TenantRoleDataScopeEdit(params: {
+  tenantId: number;
+  id: number;
+  dataScope: number;
+  customDept: number[];
+}) {
+  return http.request({ url: '/tenant/role/dataScopeEdit', method: 'POST', params });
+}
+
+// 查询目标租户成员列表
+export function TenantMemberList(params: Recordable) {
+  return http.request({ url: '/tenant/member/list', method: 'GET', params });
+}
+
+// 获取目标租户成员表单选项
+export function TenantMemberOptions(params: { tenantId: number }) {
+  return http.request({ url: '/tenant/member/options', method: 'GET', params });
+}
+
+// 目标租户内新增/更新成员
+export function TenantMemberEdit(params: Recordable) {
+  return http.request({ url: '/tenant/member/edit', method: 'POST', params });
+}
+
+// 更新目标租户成员状态
+export function TenantMemberStatus(params: { tenantId: number; id: number; status: number }) {
+  return http.request({ url: '/tenant/member/status', method: 'POST', params });
+}
+
+// 重置目标租户成员密码
+export function TenantMemberResetPwd(params: {
+  tenantId: number;
+  id: number;
+  password: string;
+}) {
+  return http.request({ url: '/tenant/member/resetPwd', method: 'POST', params });
+}
+
+// 删除目标租户成员
+export function TenantMemberDelete(params: { tenantId: number; id: number }) {
+  return http.request({ url: '/tenant/member/delete', method: 'POST', params });
+}

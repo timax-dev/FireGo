@@ -186,3 +186,39 @@ type LoginConfig struct {
 	AutoOpenId     int     `json:"loginAutoOpenId"`
 	ForceInvite    int     `json:"loginForceInvite"`
 }
+
+// ThemeConfig 全局/租户默认菜单与外观配置（group=theme）。
+// 与前端右上角「项目配置」字段一一对应，json 键与 hg_sys_config.key 保持一致，
+// 便于 gconv 扫描与前端 localStorage 个人覆盖字段级合并。
+type ThemeConfig struct {
+	DarkTheme       string `json:"themeDarkTheme"       dc:"默认主题：light/dark"`
+	AppTheme        string `json:"themeAppTheme"        dc:"默认系统主题色 #RRGGBB"`
+	NavTheme        string `json:"themeNavTheme"        dc:"默认导航栏风格：dark/light/header-dark"`
+	NavMode         string `json:"themeNavMode"         dc:"默认导航模式：vertical/horizontal/horizontal-mix/double-column"`
+	HeaderFixed     bool   `json:"themeHeaderFixed"     dc:"默认固定顶栏"`
+	HeaderReload    bool   `json:"themeHeaderReload"    dc:"默认显示重载按钮"`
+	MultiTabsShow   bool   `json:"themeMultiTabsShow"   dc:"默认显示多页签"`
+	MultiTabsFixed  bool   `json:"themeMultiTabsFixed"  dc:"默认固定多页签"`
+	CrumbsShow      bool   `json:"themeCrumbsShow"      dc:"默认显示面包屑"`
+	CrumbsShowIcon  bool   `json:"themeCrumbsShowIcon"  dc:"默认面包屑显示图标"`
+	IsPageAnimate   bool   `json:"themeIsPageAnimate"   dc:"默认启用路由动画"`
+	PageAnimateType string `json:"themePageAnimateType" dc:"默认路由动画类型"`
+}
+
+// DefaultThemeConfig 返回主题配置的代码基线默认值（配置行缺失时兜底，与前端浅色基线一致）。
+func DefaultThemeConfig() *ThemeConfig {
+	return &ThemeConfig{
+		DarkTheme:       "light",
+		AppTheme:        "#2d8cf0",
+		NavTheme:        "light",
+		NavMode:         "double-column",
+		HeaderFixed:     true,
+		HeaderReload:    true,
+		MultiTabsShow:   true,
+		MultiTabsFixed:  true,
+		CrumbsShow:      true,
+		CrumbsShowIcon:  false,
+		IsPageAnimate:   true,
+		PageAnimateType: "zoom-fade",
+	}
+}

@@ -27,6 +27,7 @@ import {
 import { encodeParams } from '@/utils/urlUtils';
 import { delNullProperty } from '@/utils/array';
 import { useI18nStore } from '@/store/modules/i18n';
+import { clearLegacyTabsLocalStorage, clearTabsCache } from '@/utils/tabsCache';
 
 const globSetting = useGlobSetting();
 const urlPrefix = globSetting.urlPrefix || '';
@@ -48,6 +49,12 @@ function clearSessionStorage() {
     TABS_ROUTES,
     IS_LOCKSCREEN,
   ].forEach((key) => planeStorage.remove(key));
+  try {
+    clearTabsCache(window.sessionStorage);
+  } catch {
+    // ignore
+  }
+  clearLegacyTabsLocalStorage();
 }
 
 /**

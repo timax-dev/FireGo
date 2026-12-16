@@ -132,3 +132,101 @@ func (c *cTenant) Stats(ctx context.Context, req *tenant.StatsReq) (res *tenant.
 	res.Summary = summary
 	return
 }
+
+// ==================== UPG-UX1：租户用户/角色运维（薄控制器透传，仅 /platform 注册） ====================
+
+// TenantRoleList 获取目标租户角色树
+func (c *cTenant) TenantRoleList(ctx context.Context, req *tenant.TenantRoleListReq) (res *tenant.TenantRoleListRes, err error) {
+	data, err := service.SysTenant().TenantRoleList(ctx, &req.TenantRoleListInp)
+	if err != nil {
+		return
+	}
+	res = new(tenant.TenantRoleListRes)
+	res.TenantRoleListModel = data
+	return
+}
+
+// TenantRoleEdit 目标租户内新增/更新角色
+func (c *cTenant) TenantRoleEdit(ctx context.Context, req *tenant.TenantRoleEditReq) (res *tenant.TenantRoleEditRes, err error) {
+	err = service.SysTenant().TenantRoleEdit(ctx, &req.TenantRoleEditInp)
+	return
+}
+
+// TenantRoleDelete 删除目标租户角色
+func (c *cTenant) TenantRoleDelete(ctx context.Context, req *tenant.TenantRoleDeleteReq) (res *tenant.TenantRoleDeleteRes, err error) {
+	err = service.SysTenant().TenantRoleDelete(ctx, &req.TenantRoleDeleteInp)
+	return
+}
+
+// TenantRolePermissions 获取目标租户角色菜单权限
+func (c *cTenant) TenantRolePermissions(ctx context.Context, req *tenant.TenantRolePermissionsReq) (res *tenant.TenantRolePermissionsRes, err error) {
+	data, err := service.SysTenant().TenantRolePermissions(ctx, &req.TenantRolePermissionsInp)
+	if err != nil {
+		return
+	}
+	res = new(tenant.TenantRolePermissionsRes)
+	res.TenantRolePermissionsModel = data
+	return
+}
+
+// TenantRoleUpdatePermissions 更新目标租户角色菜单权限
+func (c *cTenant) TenantRoleUpdatePermissions(ctx context.Context, req *tenant.TenantRoleUpdatePermissionsReq) (res *tenant.TenantRoleUpdatePermissionsRes, err error) {
+	err = service.SysTenant().TenantRoleUpdatePermissions(ctx, &req.TenantRoleUpdatePermissionsInp)
+	return
+}
+
+// TenantRoleDataScopeEdit 更新目标租户角色数据权限
+func (c *cTenant) TenantRoleDataScopeEdit(ctx context.Context, req *tenant.TenantRoleDataScopeEditReq) (res *tenant.TenantRoleDataScopeEditRes, err error) {
+	err = service.SysTenant().TenantRoleDataScopeEdit(ctx, &req.TenantRoleDataScopeEditInp)
+	return
+}
+
+// TenantMemberList 查询目标租户成员列表
+func (c *cTenant) TenantMemberList(ctx context.Context, req *tenant.TenantMemberListReq) (res *tenant.TenantMemberListRes, err error) {
+	list, totalCount, err := service.SysTenant().TenantMemberList(ctx, &req.TenantMemberListInp)
+	if err != nil {
+		return
+	}
+	if list == nil {
+		list = []*sysin.TenantMemberListModel{}
+	}
+	res = new(tenant.TenantMemberListRes)
+	res.List = list
+	res.PageRes.Pack(req, totalCount)
+	return
+}
+
+// TenantMemberOptions 获取目标租户成员表单选项
+func (c *cTenant) TenantMemberOptions(ctx context.Context, req *tenant.TenantMemberOptionsReq) (res *tenant.TenantMemberOptionsRes, err error) {
+	data, err := service.SysTenant().TenantMemberOptions(ctx, &req.TenantMemberOptionsInp)
+	if err != nil {
+		return
+	}
+	res = new(tenant.TenantMemberOptionsRes)
+	res.TenantMemberOptionsModel = data
+	return
+}
+
+// TenantMemberEdit 目标租户内新增/更新成员
+func (c *cTenant) TenantMemberEdit(ctx context.Context, req *tenant.TenantMemberEditReq) (res *tenant.TenantMemberEditRes, err error) {
+	err = service.SysTenant().TenantMemberEdit(ctx, &req.TenantMemberEditInp)
+	return
+}
+
+// TenantMemberStatus 更新目标租户成员状态
+func (c *cTenant) TenantMemberStatus(ctx context.Context, req *tenant.TenantMemberStatusReq) (res *tenant.TenantMemberStatusRes, err error) {
+	err = service.SysTenant().TenantMemberStatus(ctx, &req.TenantMemberStatusInp)
+	return
+}
+
+// TenantMemberResetPwd 重置目标租户成员密码
+func (c *cTenant) TenantMemberResetPwd(ctx context.Context, req *tenant.TenantMemberResetPwdReq) (res *tenant.TenantMemberResetPwdRes, err error) {
+	err = service.SysTenant().TenantMemberResetPwd(ctx, &req.TenantMemberResetPwdInp)
+	return
+}
+
+// TenantMemberDelete 删除目标租户成员
+func (c *cTenant) TenantMemberDelete(ctx context.Context, req *tenant.TenantMemberDeleteReq) (res *tenant.TenantMemberDeleteRes, err error) {
+	err = service.SysTenant().TenantMemberDelete(ctx, &req.TenantMemberDeleteInp)
+	return
+}

@@ -22,6 +22,7 @@ import (
 	"hotgo/utility/tree"
 	"hotgo/utility/validate"
 	"sort"
+	"strings"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/encoding/gjson"
@@ -149,6 +150,30 @@ func (s *sAdminRole) UpdatePermissions(ctx context.Context, in *adminin.UpdatePe
 	if !isSuper {
 		if err = s.VerifyRoleId(ctx, in.RoleId); err != nil {
 			return
+		}
+	}
+
+	// UPG-UX1：租户角色（tenant_id > 0）不得授予任何平台专属菜单及其后代，
+	// 即使调用方是平台超管（平台运维跨租户配置角色）也必须拦截。
+	if len(in.MenuIds) > 0 {
+		roleCols := dao.AdminRole.Columns()
+		var targetRole *entity.AdminRole
+		if err = handler.Model(dao.AdminRole.Ctx(ctx), &handler.Option{FilterAuth: false, SkipFilterTenant: true}).
+			Fields(roleCols.Id, roleCols.TenantId).
+			WherePri(in.RoleId).Scan(&targetRole); err != nil {
+			return gerror.Wrap(err, consts.ErrorORM)
+		}
+		if targetRole == nil {
+			return gerror.New("角色不存在或已被删除")
+		}
+		if targetRole.TenantId > 0 {
+			var blockedNames []string
+			if blockedNames, err = blockedPlatformOnlyMenuNames(ctx, in.MenuIds); err != nil {
+				return
+			}
+			if len(blockedNames) > 0 {
+				return gerror.Newf("租户角色不能授予平台专属菜单或权限：%s", strings.Join(blockedNames, "、"))
+			}
 		}
 	}
 

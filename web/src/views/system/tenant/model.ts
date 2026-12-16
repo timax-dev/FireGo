@@ -20,6 +20,8 @@ export class State {
   public expireAt: string | null = null; // 到期时间，null 表示不限期
   public packageId = 0; // 套餐ID
   public packageName = ''; // 套餐名称（列表冗余展示）
+  public memberCount = 0; // 成员数（后端批量聚合）
+  public roleCount = 0; // 角色数（后端批量聚合）
   public domain = ''; // 独立域名（域名路由待产品口径，当前仅存储）
   public config: any = null; // 租户扩展配置（内部字段，不展示）
   public remark = ''; // 备注
@@ -178,6 +180,24 @@ export const columns = [
     width: 120,
     render(row: State) {
       return row.packageName || (row.packageId > 0 ? '#' + row.packageId : '—');
+    },
+  },
+  {
+    title: '成员数',
+    key: 'memberCount',
+    align: 'left',
+    width: 90,
+    render(row: State) {
+      return row.memberCount ?? 0;
+    },
+  },
+  {
+    title: '角色数',
+    key: 'roleCount',
+    align: 'left',
+    width: 90,
+    render(row: State) {
+      return row.roleCount ?? 0;
     },
   },
   {

@@ -1,31 +1,15 @@
 <template>
   <div>
-    <n-drawer v-model:show="showModal" :width="dialogWidth" :show-icon="false" preset="dialog">
-      <n-drawer-content closable :title="`分配 ${formValue.name} 的菜单权限`">
-        <n-spin :show="loading" description="请稍候...">
-          <div :style="{ maxHeight: '78vh', height: '78vh' }">
-            <n-input v-model:value="pattern" placeholder="输入菜单名称或权限路径搜索" class="mb-2">
-              <template #suffix>
-                <n-icon size="18" class="cursor-pointer">
-                  <SearchOutlined />
-                </n-icon>
-              </template>
-            </n-input>
-            <n-tree
-              block-line
-              checkable
-              check-on-click
-              default-expand-all
-              virtual-scroll
-              :data="treeData"
-              :pattern="pattern"
-              :filter="filterTreeNode"
-              :expandedKeys="expandedKeys"
-              :checked-keys="checkedKeys"
-              style="max-height: 950px; overflow: hidden"
-              @update:checked-keys="checkedTree"
-              @update:expanded-keys="onExpandedKeys"
-            />
+    <n-drawer v-model:show="showModal" :width="dialogWidth" placement="right">
+      <n-drawer-content
+        closable
+        native-scrollbar
+        :title="`分配 ${formValue.name} 的菜单权限`"
+        class="menu-auth-drawer"
+      >
+        <n-spin :show="loading" description="请稍候..." class="menu-auth-spin">
+          <div class="menu-auth-tree">
+            <PermissionMenuTree v-model:checkedKeys="checkedKeys" :data="treeData" fill-height />
           </div>
         </n-spin>
         <template #footer>
@@ -41,21 +25,14 @@
                 key-field="id"
                 label-field="name"
                 :on-update:value="handleImportSelect"
-                style="width: 300px"
+                class="role-import-select"
               />
-              <div class="mr-2"></div>
               <n-button ghost @click="showImportSelect = false"> 取消 </n-button>
             </n-input-group>
           </n-space>
 
           <n-space v-if="!showImportSelect">
             <n-button ghost @click="showImportSelect = true"> 导入权限 </n-button>
-            <n-button type="info" ghost icon-placement="left" @click="packHandle">
-              全部{{ expandedKeys.length ? '收起' : '展开' }}
-            </n-button>
-            <n-button type="info" ghost icon-placement="left" @click="checkedAllHandle">
-              全部{{ checkedAll ? '取消' : '选择' }}
-            </n-button>
 
             <n-popconfirm @positive-click="confirmForm">
               <template #trigger>
@@ -72,13 +49,14 @@
 
 <script lang="ts" setup>
   import { computed, ref } from 'vue';
-  import { GetPermissions, getRoleList, UpdatePermissions } from '@/api/system/role';
-  import { NButton, useMessage } from 'naive-ui';
-  import { adaModalWidth, getTreeKeys } from '@/utils/hotgo';
-  import { findTreeNode, getAllExpandKeys } from '@/utils';
-  import { getMenuList } from '@/api/system/menu';
-  import { SearchOutlined } from '@vicons/antd';
+  import { useMessage } from 'naive-ui';
+  import { GetGrantableMenus, GetPermissions, getRoleList, UpdatePermissions } from '@/api/system/role';
+  import { adaModalWidth } from '@/utils/hotgo';
+  import { getAppPlane } from '@/utils/plane';
+  import { findTreeNode } from '@/utils';
   import { State, newState } from '@/views/permission/role/model';
+  import PermissionMenuTree from '@/components/PermissionMenuTree/index.vue';
+  import { buildPermissionTree, normalizeCheckedKeys } from '@/utils/permissionTree';
 
   const emit = defineEmits(['reloadTable']);
   const message = useMessage();
@@ -87,12 +65,10 @@
   const formValue = ref<State>(newState(null));
   const formBtnLoading = ref(false);
   const rawRoleOption = ref<State[]>([]);
-  const checkedAll = ref(false);
-  const treeData = ref([]);
-  const expandedKeys = ref<any[]>([]);
-  const checkedKeys = ref<any[]>([]);
-  const pattern = ref('');
+  const treeData = ref<any[]>([]);
+  const checkedKeys = ref<number[]>([]);
   const showImportSelect = ref(false);
+  const isPlatformPlane = getAppPlane() === 'platform';
 
   const editRoleOption = computed<State[]>(() => {
     if (!rawRoleOption.value) {
@@ -106,7 +82,7 @@
   });
 
   const dialogWidth = computed(() => {
-    return adaModalWidth(630);
+    return adaModalWidth(860);
   });
 
   function confirmForm(e) {
@@ -129,73 +105,25 @@
       });
   }
 
-  function checkedTree(keys) {
-    checkedKeys.value = keys;
-  }
-
-  function onExpandedKeys(keys) {
-    expandedKeys.value = keys;
-  }
-
-  function packHandle() {
-    if (expandedKeys.value.length) {
-      expandedKeys.value = [];
-    } else {
-      expandedKeys.value = getAllExpandKeys(treeData) as [];
-    }
-  }
-
-  function checkedAllHandle() {
-    if (!checkedAll.value) {
-      checkedKeys.value = getTreeKeys(treeData.value);
-      checkedAll.value = true;
-    } else {
-      checkedKeys.value = [];
-      checkedAll.value = false;
-    }
-  }
-
-  // 按名称和权限搜索
-  function filterTreeNode(pattern: string, node: any) {
-    if (!pattern) return true;
-    const searchText = pattern.toLowerCase();
-
-    const label = (node.label || node.title || '').toLowerCase();
-    if (label.includes(searchText)) {
-      return true;
-    }
-
-    const permissions = node.permissions || '';
-    if (permissions) {
-      const permissionsLower = permissions.toLowerCase();
-      if (permissionsLower.includes(searchText)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
   function handleImportSelect(key: number) {
     showImportSelect.value = false;
     showModal.value = true;
     getPermissions(key);
-
-    // 默认全部展开
-    expandedKeys.value = getAllExpandKeys(treeData);
     message.success('导入成功，提交后生效');
   }
 
   async function loadMenuList() {
-    const res = await getMenuList();
-    expandedKeys.value = getAllExpandKeys(res.list) as [];
-    treeData.value = res.list;
+    // 租户面强制 scope=tenant；平台面编辑平台角色 scope=platform、编辑租户角色 scope=tenant
+    const scope =
+      isPlatformPlane ? (Number(formValue.value.tenantId) > 0 ? 'tenant' : 'platform') : 'tenant';
+    const res = await GetGrantableMenus({ scope });
+    treeData.value = res?.list ?? [];
   }
 
   async function getPermissions(id: number) {
     checkedKeys.value = [];
-    checkedAll.value = false;
     const res = await GetPermissions({ id: id });
-    checkedKeys.value = res.menuIds;
+    checkedKeys.value = normalizeCheckedKeys(buildPermissionTree(treeData.value), res.menuIds ?? []);
   }
 
   async function loadDataList() {
@@ -218,4 +146,41 @@
   });
 </script>
 
-<style lang="less" scoped></style>
+<style lang="less" scoped>
+  .menu-auth-drawer {
+    :deep(.n-drawer-body) {
+      overflow: hidden;
+    }
+
+    :deep(.n-drawer-body-content-wrapper) {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+    }
+  }
+
+  .menu-auth-spin {
+    flex: 1 1 0;
+    min-height: 0;
+    height: 100%;
+
+    :deep(.n-spin-content) {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+  }
+
+  .menu-auth-tree {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    height: 100%;
+  }
+
+  .role-import-select {
+    width: 300px;
+  }
+</style>

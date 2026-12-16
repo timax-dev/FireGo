@@ -23,6 +23,7 @@
 | UPG-A2 | [13-ai-onboarding-architecture-clarity-goal-executable.md](13-ai-onboarding-architecture-clarity-goal-executable.md) | 可执行 Goal | DONE | 新 AI 首次上手与架构心智模型清晰化：升级 `AGENTS.md` 首屏架构总览与开工 3 问、补齐薄 `CLAUDE.md`/Copilot 入口、清理过期多租户文档、增强 `inspect --json` 输出双面拓扑/C 架构/`tenantconf.OverridableKeys()`；A2-01～05 全绿留证 `evidence/a2/`（Goal ID: `FG-UPG-A2-2026Q4`） |
 | 流程规范 | [14-ai-goal-workflow-guide.md](14-ai-goal-workflow-guide.md) | 协作指南 | ACTIVE | FireGo 推荐 AI 协作工作流：规划/复核 AI + ZCode `/goal` 执行器双角色制衡、6 步闭环、极简提示词模板与零信任复核清单 |
 | UPG-UI1 | [16-deterministic-user-avatar-goal-executable.md](16-deterministic-user-avatar-goal-executable.md) | 可执行 Goal | DONE | 用户确定性默认头像升级：零依赖原生 Boring Avatars（`beam`/`marble`）SVG 引擎 + `<UserAvatar />` 自动兜底组件 + 全站 5 处用户头像位统一接入（零新增依赖、零 DB 迁移；Goal ID: `FG-UPG-UI1-2026Q4`） |
+| UPG-UX1 | [17-tenant-ops-and-menu-ux-goal-executable.md](17-tenant-ops-and-menu-ux-goal-executable.md) | 可执行 Goal | DONE | 租户运维增强、全局默认菜单配置与权限菜单树体验升级：配置管理新增全局默认菜单/外观（个人配置优先）、租户管理卡片模式与租户用户/角色运维、权限树右侧多选+父子双向联动、过滤运营平台权限与菜单页分类（Goal ID: `FG-UPG-UX1-2026Q4`） |
 | UPG-A3 | [15-ai-dev-loop-hardening-goal-executable.md](15-ai-dev-loop-hardening-goal-executable.md) | 可执行 Goal | DONE | AI 研发闭环加固：统一 `verify` 入口与 CI 同源、测试门禁自动发现/安全护栏/preflight、`doctor` 可解析状态模型与 DOC-01、`gen` 可审阅 dry-run 与副作用显式化、前端 typecheck 与黄金样板/模板修复、`inspect` 项目地图、文档纠偏与任务配方 Skill（Goal ID: `FG-UPG-A3-2026Q4`） |
 
 ---

@@ -113,8 +113,9 @@ func (s *sSysTenant) List(ctx context.Context, in *sysin.TenantListInp) (list []
 	if err != nil {
 		return
 	}
-	// 冗余填充套餐名称（平台级主数据，一次批量查询）
+	// 冗余填充套餐名称与成员/角色统计（平台级主数据，批量查询零 N+1）
 	fillTenantPackageName(ctx, list)
+	fillTenantListStats(ctx, list)
 	return
 }
 

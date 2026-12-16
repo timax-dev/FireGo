@@ -46,6 +46,16 @@ var overridableKeys = map[string]struct{}{
 	"themeAppTheme":  {},
 	"themeDarkTheme": {},
 	"themeNavTheme":  {},
+	// UPG-UX1：纯前端布局展示键（按 Scoped Goal 授权追加，仅影响租户自身界面外观）
+	"themeNavMode":          {},
+	"themeHeaderFixed":      {},
+	"themeHeaderReload":     {},
+	"themeMultiTabsShow":    {},
+	"themeMultiTabsFixed":   {},
+	"themeCrumbsShow":       {},
+	"themeCrumbsShowIcon":   {},
+	"themeIsPageAnimate":    {},
+	"themePageAnimateType":  {},
 }
 
 // IsOverridable 判断某配置键是否允许租户覆盖。

@@ -8,6 +8,9 @@ package sys
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strings"
+
 	"hotgo/internal/consts"
 	"hotgo/internal/dao"
 	"hotgo/internal/global"
@@ -24,6 +27,7 @@ import (
 	"hotgo/internal/model/input/sysin"
 	"hotgo/internal/service"
 	"hotgo/utility/simple"
+	"hotgo/utility/validate"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/database/gredis"
@@ -312,6 +316,13 @@ func (s *sSysConfig) UpdateConfigByGroup(ctx context.Context, in *sysin.UpdateCo
 		return
 	}
 
+	// UPG-UX1：theme 分组枚举/色值合法性校验与导航风格联动规范化
+	if in.Group == "theme" {
+		if err = validateThemeConfig(in.List); err != nil {
+			return
+		}
+	}
+
 	tenantId := int64(0)
 	if contexts.GetUser(ctx) != nil && !contexts.IsCompanyDept(ctx) {
 		tenantId = contexts.GetTenantId(ctx)
@@ -432,4 +443,140 @@ func (s *sSysConfig) ClusterSync(ctx context.Context, message *gredis.Message) {
 	if err := s.LoadConfig(ctx); err != nil {
 		g.Log().Errorf(ctx, "ClusterSync fail：%+v", err)
 	}
+}
+
+
+// themeNavModes / themeNavThemes / themeDarkThemes / themePageAnimateTypes 主题配置合法值白名单。
+var (
+	themeDarkThemes       = []string{"light", "dark"}
+	themeNavModes         = []string{"vertical", "horizontal", "horizontal-mix", "double-column"}
+	themeNavThemes        = []string{"dark", "light", "header-dark"}
+	themePageAnimateTypes = []string{"zoom-fade", "zoom-out", "fade-slide", "fade", "fade-bottom", "fade-scale"}
+)
+
+// themeAppThemePattern 合法 #RRGGBB 十六进制色值。
+var themeAppThemePattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+// validateThemeConfig 校验 theme 分组提交值，并在必要时就地规范化。
+//   - themeDarkTheme ∈ {light, dark}
+//   - themeNavMode ∈ {vertical, horizontal, horizontal-mix, double-column}
+//   - themeNavTheme ∈ {dark, light, header-dark}
+//   - themeAppTheme 为合法 #RRGGBB
+//   - themePageAnimateType 非空且在支持的动画类型集合内
+//   - horizontal + light 规范化为 dark（与前端顶栏模式一致）
+func validateThemeConfig(list g.Map) error {
+	if v, ok := list["themeDarkTheme"]; ok {
+		val := gconv.String(v)
+		if !validate.InSlice(themeDarkThemes, val) {
+			return gerror.Newf("默认主题[themeDarkTheme]取值不正确，可选值：%v", strings.Join(themeDarkThemes, "、"))
+		}
+	}
+	if v, ok := list["themeNavMode"]; ok {
+		val := gconv.String(v)
+		if !validate.InSlice(themeNavModes, val) {
+			return gerror.Newf("导航模式[themeNavMode]取值不正确，可选值：%v", strings.Join(themeNavModes, "、"))
+		}
+	}
+	if v, ok := list["themeNavTheme"]; ok {
+		val := gconv.String(v)
+		if !validate.InSlice(themeNavThemes, val) {
+			return gerror.Newf("导航风格[themeNavTheme]取值不正确，可选值：%v", strings.Join(themeNavThemes, "、"))
+		}
+	}
+	if v, ok := list["themeAppTheme"]; ok {
+		val := gconv.String(v)
+		if !themeAppThemePattern.MatchString(val) {
+			return gerror.Newf("系统主题色[themeAppTheme]必须为 #RRGGBB 十六进制色值，当前：%v", val)
+		}
+	}
+	if v, ok := list["themePageAnimateType"]; ok {
+		val := gconv.String(v)
+		if val == "" || !validate.InSlice(themePageAnimateTypes, val) {
+			return gerror.Newf("路由动画类型[themePageAnimateType]取值不正确，可选值：%v", strings.Join(themePageAnimateTypes, "、"))
+		}
+	}
+
+	// 导航模式联动：顶部菜单（horizontal）不支持白色侧边栏，规范化为暗色
+	if mode, ok := list["themeNavMode"]; ok && gconv.String(mode) == "horizontal" {
+		if theme, ok2 := list["themeNavTheme"]; ok2 && gconv.String(theme) == "light" {
+			list["themeNavTheme"] = "dark"
+		}
+	}
+	return nil
+}
+
+// GetThemeDefault 读取当前身份生效的全局默认菜单与外观配置。
+// 平台身份读平台默认（tenant_id=0），租户身份读租户覆盖合并后的生效值；
+// 缺失项按代码默认值兜底（不返回空字段，避免前端出现 undefined）。
+func (s *sSysConfig) GetThemeDefault(ctx context.Context) (conf *model.ThemeConfig, err error) {
+	conf = model.DefaultThemeConfig()
+	rows, err := tenantconf.EffectiveRows(ctx, "theme")
+	if err != nil {
+		return nil, gerror.Wrap(err, "获取默认菜单与外观配置失败，请稍后重试！")
+	}
+	for _, row := range rows {
+		if row == nil {
+			continue
+		}
+		val, convErr := s.ConversionType(ctx, row)
+		if convErr != nil {
+			continue
+		}
+		switch row.Key {
+		case "themeDarkTheme":
+			if v := gconv.String(val); v != "" {
+				conf.DarkTheme = v
+			}
+		case "themeAppTheme":
+			if v := gconv.String(val); v != "" {
+				conf.AppTheme = v
+			}
+		case "themeNavTheme":
+			if v := gconv.String(val); v != "" {
+				conf.NavTheme = v
+			}
+		case "themeNavMode":
+			if v := gconv.String(val); v != "" {
+				conf.NavMode = v
+			}
+		case "themeHeaderFixed":
+			conf.HeaderFixed = gconv.Bool(val)
+		case "themeHeaderReload":
+			conf.HeaderReload = gconv.Bool(val)
+		case "themeMultiTabsShow":
+			conf.MultiTabsShow = gconv.Bool(val)
+		case "themeMultiTabsFixed":
+			conf.MultiTabsFixed = gconv.Bool(val)
+		case "themeCrumbsShow":
+			conf.CrumbsShow = gconv.Bool(val)
+		case "themeCrumbsShowIcon":
+			conf.CrumbsShowIcon = gconv.Bool(val)
+		case "themeIsPageAnimate":
+			conf.IsPageAnimate = gconv.Bool(val)
+		case "themePageAnimateType":
+			if v := gconv.String(val); v != "" {
+				conf.PageAnimateType = v
+			}
+		}
+	}
+	// 兜底校验：非法/缺失值回落代码基线，保证与前端合并引擎同口径
+	if !validate.InSlice(themeDarkThemes, conf.DarkTheme) {
+		conf.DarkTheme = "light"
+	}
+	if !validate.InSlice(themeNavModes, conf.NavMode) {
+		conf.NavMode = "double-column"
+	}
+	if !validate.InSlice(themeNavThemes, conf.NavTheme) {
+		conf.NavTheme = "light"
+	}
+	if !themeAppThemePattern.MatchString(conf.AppTheme) {
+		conf.AppTheme = "#2d8cf0"
+	}
+	if !validate.InSlice(themePageAnimateTypes, conf.PageAnimateType) {
+		conf.PageAnimateType = "zoom-fade"
+	}
+	if conf.NavMode == "horizontal" && conf.NavTheme == "light" {
+		conf.NavTheme = "dark"
+	}
+	return conf, nil
 }

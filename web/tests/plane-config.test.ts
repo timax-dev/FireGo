@@ -3,16 +3,20 @@ import assert from 'node:assert/strict';
 
 const cfg = await import('../src/views/system/config/planeConfig');
 
-// T1 visibleConfigTabs：平台面 9 项、租户面仅 1 项（key=1）
+// T1 visibleConfigTabs：平台面 10 项、租户面 2 项（key=1 基本设置 + key=2 菜单与外观）
 {
   const platform = cfg.visibleConfigTabs(true);
   const tenant = cfg.visibleConfigTabs(false);
-  assert.equal(platform.length, 9, '平台面必须 9 个 Tab');
-  assert.equal(tenant.length, 1, '租户面必须仅 1 个 Tab');
-  assert.equal(tenant[0].key, 1, '租户面唯一 Tab 必须是基本设置');
+  assert.equal(platform.length, 10, '平台面必须 10 个 Tab');
+  assert.equal(tenant.length, 2, '租户面必须 2 个 Tab');
+  assert.deepEqual(
+    tenant.map((t) => t.key),
+    [1, 2],
+    '租户面 Tab 必须为 基本设置 + 菜单与外观',
+  );
   const platformKeys = platform.map((t) => t.key).sort((a, b) => a - b);
-  assert.deepEqual(platformKeys, [1, 4, 5, 6, 7, 8, 9, 10, 11], '平台面 9 Tab 键集合固定');
-  // 双向隔离：租户面不得包含任何平台专属 key
+  assert.deepEqual(platformKeys, [1, 2, 4, 5, 6, 7, 8, 9, 10, 11], '平台面 10 Tab 键集合固定');
+  // 双向隔离：租户面不得包含任何平台专属 key（4..11）
   const platformOnlyKeys = [4, 5, 6, 7, 8, 9, 10, 11];
   for (const key of platformOnlyKeys) {
     assert.ok(!tenant.some((t) => t.key === key), `租户面不应出现 key=${key}`);
@@ -26,6 +30,10 @@ const cfg = await import('../src/views/system/config/planeConfig');
   assert.equal(cfg.normalizeConfigTab('4', false), 1, '租户面 ?type=4（邮件）必须回落 1');
   assert.equal(cfg.normalizeConfigTab(undefined, false), 1, '租户面空值回落 1');
   assert.equal(cfg.normalizeConfigTab('1', false), 1, '租户面 1 保持 1');
+  assert.equal(cfg.normalizeConfigTab('2', false), 2, '租户面 2（菜单与外观）放行');
+  assert.equal(cfg.normalizeConfigTab(2, false), 2, '租户面数字 2 放行');
+  assert.equal(cfg.normalizeConfigTab('3', false), 1, '租户面 ?type=3 回落 1');
+  assert.equal(cfg.normalizeConfigTab('4', false), 1, '租户面 ?type=4（邮件）仍回落 1');
   assert.equal(cfg.normalizeConfigTab('10', true), 10, '平台面 ?type=10 保持 10');
   assert.equal(cfg.normalizeConfigTab('99', true), 1, '平台面非法值回落 1');
   assert.equal(cfg.normalizeConfigTab(undefined, true), 1, '平台面空值回落 1');
@@ -83,4 +91,4 @@ const cfg = await import('../src/views/system/config/planeConfig');
   }
 }
 
-console.log('PASS plane-config: tenant single-tab + URL fallback + payload whitelist');
+console.log('PASS plane-config: tenant basic+theme tabs + URL fallback + payload whitelist');

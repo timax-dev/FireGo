@@ -90,10 +90,12 @@ export function loadOptions() {
 
 | 场景 | 组件 |
 |------|------|
-| 表格 | `BasicTable`（基于 Naive UI） |
-| 表单 | `BasicForm` |
-| 新增/编辑/详情 | 统一右侧抽屉 `n-drawer` + `n-drawer-content`（与模板一致，不再使用旧 `n-modal` 弹窗） |
-| 按钮 | `n-button`（`primary`/`default`/`error` 等语义值） |
+| 表格（含抽屉内列表） | **必须使用 `BasicTable`**（复用 `#tableTitle` 与 `#toolbar` 插槽，自动获得斑马纹、刷新、密度、列设置与分页；禁止手写裸 `n-data-table` + 手写分页替代标准列表） |
+| 表格行操作列 | **必须统一使用 `TableAction`**（`style: 'button'`，`actions` + `dropDownActions` + `select`），与 `org/user/list.vue`、`curdDemo/index.vue` 保持同一套 `small` 按钮尺寸、语义配色与「更多 ∨」下拉；**禁止手写 `h(NButton, { size: 'tiny', secondary: true })` 拼操作列** |
+| 搜索表单 | **必须使用 `BasicForm`**（配合 `useForm` + `schemas`），禁止手写一排 `n-space` + `n-input` 拼搜索栏 |
+| 卡片模式操作区 | 与 `TableAction` 保持视觉一致：`size="small"` + 同语义 `type` + 带 `DownOutlined` 图标的「更多」按钮；视图切换器在列表模式放 `#toolbar`、卡片模式与表头工具栏同排对齐 |
+| 新增/编辑/详情 | **统一右侧抽屉 `n-drawer` + `n-drawer-content` + `:width="adaModalWidth(720~840)"`**（与 `web.edit.vue.template` 一致，不再使用旧 `n-modal` 弹窗；嵌套抽屉同样遵循本规则） |
+| 按钮 | `n-button`（`primary`/`info`/`default`/`error` 等语义值） |
 | 选择器 | `n-select`；树形 `n-tree-select` |
 | 开关 | `n-switch`，配合 Switch 接口 |
 | 输入 | `n-input` |
@@ -102,6 +104,7 @@ export function loadOptions() {
 | 文件 | `renderFile(url)` |
 | 成员信息 | `renderPopoverMemberSumma(summa)` |
 
+> **关键防坑（`<n-modal>` Teleport 宽度失效）**：Naive UI `<n-modal>` 会 Teleport 挂载到 `<body>` 外部，组件内 `<style scoped>` 的类选择器**无法命中**弹窗节点，写 `.my-modal { width: 760px }` 会彻底失效并退化成默认 446px 挤爆表单！因此表单一律优先用 `<n-drawer :width="dialogWidth">`；仅简单二次确认框才使用 `useDialog()` 或极简短弹窗。
 > 全局注册清单见 `web/src/plugins/naive.ts`；未注册组件需在 `<script setup>` 中显式 `import` 后再用，禁止假设自动注册。菜单与路由由后端 `hg_admin_menu` 驱动，禁止在前端硬编码菜单路由路径；抽屉交互规范以 `server/resource/generate/default/curd/web.edit.vue.template` / `web.view.vue.template` 为准。
 
 ## 6. 权限控制

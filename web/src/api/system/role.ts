@@ -62,3 +62,12 @@ export function DataScopeEdit(params) {
     params,
   });
 }
+
+// 获取可授权菜单树（双面可用，scope: tenant | platform）
+export function GetGrantableMenus(params?) {
+  return http.request({
+    url: '/role/grantableMenus',
+    method: 'GET',
+    params,
+  });
+}
