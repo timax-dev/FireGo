@@ -54,3 +54,13 @@ func (c *cInstance) Cancel(ctx context.Context, req *instance.CancelReq) (res *i
 	err = service.SysInstance().Cancel(ctx, &req.InstanceCancelInp)
 	return
 }
+
+func (c *cInstance) Recall(ctx context.Context, req *instance.RecallReq) (res *instance.RecallRes, err error) {
+	err = service.SysInstance().Recall(ctx, &req.InstanceRecallInp)
+	return
+}
+
+func (c *cInstance) Urge(ctx context.Context, req *instance.UrgeReq) (res *instance.UrgeRes, err error) {
+	err = service.SysInstance().Urge(ctx, &req.InstanceUrgeInp)
+	return
+}

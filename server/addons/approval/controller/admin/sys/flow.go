@@ -77,3 +77,63 @@ func (c *cFlow) ApproverOptions(ctx context.Context, req *flow.ApproverOptionsRe
 	res.ApproverOptionsModel = data
 	return
 }
+
+func (c *cFlow) SaveDraft(ctx context.Context, req *flow.SaveDraftReq) (res *flow.SaveDraftRes, err error) {
+	data, err := service.SysFlow().SaveDraft(ctx, &req.FlowSaveInp)
+	if err != nil {
+		return
+	}
+	res = new(flow.SaveDraftRes)
+	res.FlowListModel = data
+	return
+}
+
+func (c *cFlow) Publish(ctx context.Context, req *flow.PublishReq) (res *flow.PublishRes, err error) {
+	data, err := service.SysFlow().Publish(ctx, &req.FlowSaveInp)
+	if err != nil {
+		return
+	}
+	res = new(flow.PublishRes)
+	res.FlowListModel = data
+	return
+}
+
+func (c *cFlow) Versions(ctx context.Context, req *flow.VersionsReq) (res *flow.VersionsRes, err error) {
+	data, err := service.SysFlow().Versions(ctx, &req.FlowVersionsInp)
+	if err != nil {
+		return
+	}
+	res = new(flow.VersionsRes)
+	res.FlowVersionsModel = data
+	return
+}
+
+func (c *cFlow) Copy(ctx context.Context, req *flow.CopyReq) (res *flow.CopyRes, err error) {
+	data, err := service.SysFlow().Copy(ctx, &req.FlowCopyInp)
+	if err != nil {
+		return
+	}
+	res = new(flow.CopyRes)
+	res.FlowListModel = data
+	return
+}
+
+func (c *cFlow) Export(ctx context.Context, req *flow.ExportReq) (res *flow.ExportRes, err error) {
+	data, err := service.SysFlow().Export(ctx, &req.FlowViewInp)
+	if err != nil {
+		return
+	}
+	res = new(flow.ExportRes)
+	res.FlowExportModel = data
+	return
+}
+
+func (c *cFlow) Import(ctx context.Context, req *flow.ImportReq) (res *flow.ImportRes, err error) {
+	data, err := service.SysFlow().Import(ctx, &req.FlowImportInp)
+	if err != nil {
+		return
+	}
+	res = new(flow.ImportRes)
+	res.FlowListModel = data
+	return
+}

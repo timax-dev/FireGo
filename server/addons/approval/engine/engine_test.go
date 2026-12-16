@@ -359,3 +359,264 @@ func TestApprovalEngine(t *testing.T) {
 		}
 	})
 }
+
+func deployTreeFlow(t *testing.T, e *Engine, flowKey, name, treeJSON, advancedJSON string) {
+	t.Helper()
+	dsl, err := CompileTree(flowKey, name, "engine v2 test flow", treeJSON, advancedJSON, "[]", "")
+	if err != nil {
+		t.Fatalf("编译树形 DSL 失败: %v", err)
+	}
+	if err = ValidateDSL(dsl); err != nil {
+		t.Fatalf("校验树形 DSL 失败: %v", err)
+	}
+	actor := gflowservice.Actor{UserID: "8", UserName: "ameng", TenantID: "8", WorkflowAdmin: true}
+	category := "test"
+	description := "engine v2 test flow"
+	proc := &model.WfProcess{
+		ProcessKey: flowKey, Name: name, Category: &category, Description: &description,
+		DefinitionJSON: dsl, Status: string(enums.ProcessStatusActive), TenantID: "8", CreatedBy: "8",
+	}
+	if _, err = e.WF.GetProcessService().Deploy(context.Background(), actor, proc, true); err != nil {
+		t.Fatalf("部署树形流程失败: %v", err)
+	}
+}
+
+func TestApprovalEngineV2(t *testing.T) {
+	requireVerifyDB(t)
+	ctx := context.Background()
+	e, err := EnsureEngine(ctx)
+	if err != nil {
+		t.Fatalf("初始化 gflow-engine 失败: %v", err)
+	}
+	ts := e.WF.GetTaskService()
+	rs := e.WF.GetRuntimeService()
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	advanced := `{"starterScope":{"type":"all"},"actionPermissions":{"withdraw":true,"suspend":true,"urge":true,"terminate":true,"resubmit":true,"recall":true,"recallWindowDays":7,"proxyAudit":true}}`
+
+	t.Run("条件分支与抄送节点", func(t *testing.T) {
+		flowKey := "eng_v2_branch_" + suffix
+		tree := `{"nodes":[{"id":"route_amount","type":"conditionGroup","name":"金额分支","branches":[` +
+			`{"key":"low","name":"低额","expression":"msg.amount < 1000","nodes":[` +
+			`{"id":"node_low","type":"approver","name":"低额审核","approver":{"type":"user","userIds":["8"],"approveMode":"single"},"nodes":[` +
+			`{"id":"node_cc","type":"cc","name":"抄送通知","cc":{"userIds":["11"]}}]}]},` +
+			`{"key":"high","name":"高额","isDefault":true,"nodes":[` +
+			`{"id":"node_high","type":"approver","name":"高额审核","approver":{"type":"user","userIds":["11"],"approveMode":"single"}}]}]}]}`
+		deployTreeFlow(t, e, flowKey, "V2条件分支", tree, advanced)
+
+		instLow, err := rs.StartProcessInstanceByKey(ctx, gflowservice.Actor{UserID: "13", UserName: "asong", TenantID: "8"}, flowKey, "v2_low_"+suffix, map[string]interface{}{"amount": 500})
+		if err != nil {
+			t.Fatalf("发起低额分支失败: %v", err)
+		}
+		lowTask := waitTask(t, ts, "8", "8", instLow, 10*time.Second)
+		if err = ts.Approve(ctx, gflowservice.Actor{UserID: "8", TenantID: "8"}, lowTask.ID, "低额通过", nil); err != nil {
+			t.Fatalf("低额审批失败: %v", err)
+		}
+		// 等待抄送任务可见（ccTask 创建即完成，进入 Cc 收件箱）
+		deadline := time.Now().Add(5 * time.Second)
+		ccSeen := false
+		for !ccSeen && time.Now().Before(deadline) {
+			list, _, cerr := rs.GetCcProcessInstanceList(ctx, gflowservice.Actor{UserID: "11", TenantID: "8"}, 1, 50, "", nil, "created_at", true)
+			if cerr == nil {
+				for _, inst := range list {
+					if inst != nil && inst.ID == instLow {
+						ccSeen = true
+					}
+				}
+			}
+			if !ccSeen {
+				time.Sleep(80 * time.Millisecond)
+			}
+		}
+		if !ccSeen {
+			t.Fatal("低额抄送节点未在抄送人 Cc 收件箱出现")
+		}
+
+		instHigh, err := rs.StartProcessInstanceByKey(ctx, gflowservice.Actor{UserID: "13", UserName: "asong", TenantID: "8"}, flowKey, "v2_high_"+suffix, map[string]interface{}{"amount": 1500})
+		if err != nil {
+			t.Fatalf("发起高额分支失败: %v", err)
+		}
+		highTask := waitTask(t, ts, "8", "11", instHigh, 10*time.Second)
+		if err = ts.Approve(ctx, gflowservice.Actor{UserID: "11", TenantID: "8"}, highTask.ID, "高额通过", nil); err != nil {
+			t.Fatalf("高额审批失败: %v", err)
+		}
+	})
+
+	t.Run("票签按阈值通过", func(t *testing.T) {
+		flowKey := "eng_v2_vote_" + suffix
+		tree := `{"nodes":[{"id":"vote_node","type":"approver","name":"票签审核","approver":{"type":"user","userIds":["8","11","12"],"approveMode":"vote","voteRule":{"type":"count","value":2}}}]}`
+		deployTreeFlow(t, e, flowKey, "V2票签", tree, advanced)
+		inst, err := rs.StartProcessInstanceByKey(ctx, gflowservice.Actor{UserID: "13", TenantID: "8"}, flowKey, "v2_vote_"+suffix, nil)
+		if err != nil {
+			t.Fatalf("发起票签流程失败: %v", err)
+		}
+		task8 := waitTask(t, ts, "8", "8", inst, 10*time.Second)
+		task11 := waitTask(t, ts, "8", "11", inst, 10*time.Second)
+		if err = ts.Approve(ctx, gflowservice.Actor{UserID: "8", TenantID: "8"}, task8.ID, "票1", nil); err != nil {
+			t.Fatalf("第一票失败: %v", err)
+		}
+		if err = ts.Approve(ctx, gflowservice.Actor{UserID: "11", TenantID: "8"}, task11.ID, "票2", nil); err != nil {
+			t.Fatalf("第二票失败: %v", err)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		completed := false
+		for !completed && time.Now().Before(deadline) {
+			instRow, gerr := rs.GetProcessInstance(ctx, gflowservice.Actor{UserID: "8", TenantID: "8"}, inst)
+			if gerr == nil && instRow != nil && instRow.Status == string(enums.InstanceStatusCompleted) {
+				completed = true
+				break
+			}
+			time.Sleep(80 * time.Millisecond)
+		}
+		if !completed {
+			t.Fatal("票签达到阈值后流程未完成")
+		}
+	})
+
+	t.Run("自审策略跳过发起人", func(t *testing.T) {
+		flowKey := "eng_v2_self_" + suffix
+		tree := `{"nodes":[{"id":"self_node","type":"approver","name":"自审节点","approver":{"type":"user","userIds":["13"],"approveMode":"single","selfApproval":"skip","emptyApproverPolicy":"tenant_admin"}}]}`
+		deployTreeFlow(t, e, flowKey, "V2自审", tree, advanced)
+		inst, err := rs.StartProcessInstanceByKey(ctx, gflowservice.Actor{UserID: "13", TenantID: "8"}, flowKey, "v2_self_"+suffix, nil)
+		if err != nil {
+			t.Fatalf("发起自审流程失败: %v", err)
+		}
+		// skip 移除发起人后按空审批人策略转交租户管理员（成员 8）
+		taskAdmin := waitTask(t, ts, "8", "8", inst, 10*time.Second)
+		selfTasks, _, lerr := ts.GetTaskList(ctx, gflowservice.Actor{UserID: "8", TenantID: "8"}, &dto.TaskQuery{
+			InstanceID: &inst, Assignee: "13", PageRequest: dto.PageRequest{Page: 1, PageSize: 20},
+		})
+		if lerr != nil || len(selfTasks) > 0 {
+			t.Fatalf("自审跳过发起人失败：仍为发起人生成任务 len=%d err=%v", len(selfTasks), lerr)
+		}
+		if err = ts.Approve(ctx, gflowservice.Actor{UserID: "8", TenantID: "8"}, taskAdmin.ID, "管理员兜底通过", nil); err != nil {
+			t.Fatalf("管理员兜底审批失败: %v", err)
+		}
+	})
+
+	t.Run("回退与收回", func(t *testing.T) {
+		flowKey := "eng_v2_return_recall_" + suffix
+		tree := `{"nodes":[{"id":"first_node","type":"approver","name":"初审","approver":{"type":"user","userIds":["8"],"approveMode":"single"},"nodes":[{"id":"final_node","type":"approver","name":"终审","approver":{"type":"user","userIds":["11"],"approveMode":"single"}}]}]}`
+		deployTreeFlow(t, e, flowKey, "V2回退收回", tree, advanced)
+		inst, err := rs.StartProcessInstanceByKey(ctx, gflowservice.Actor{UserID: "13", TenantID: "8"}, flowKey, "v2_rr_"+suffix, nil)
+		if err != nil {
+			t.Fatalf("发起回退收回流程失败: %v", err)
+		}
+		t1 := waitTask(t, ts, "8", "8", inst, 10*time.Second)
+		if err = ts.Approve(ctx, gflowservice.Actor{UserID: "8", TenantID: "8"}, t1.ID, "初审通过", nil); err != nil {
+			t.Fatalf("初审失败: %v", err)
+		}
+		t2 := waitTask(t, ts, "8", "11", inst, 10*time.Second)
+		if err = ts.Return(ctx, gflowservice.Actor{UserID: "11", TenantID: "8"}, t2.ID, "first_node", "退回初审"); err != nil {
+			t.Fatalf("回退失败: %v", err)
+		}
+		t1b := waitTask(t, ts, "8", "8", inst, 10*time.Second)
+		if t1b.Name != "初审" {
+			t.Fatalf("回退后节点异常: %s", t1b.Name)
+		}
+		if err = ts.Approve(ctx, gflowservice.Actor{UserID: "8", TenantID: "8"}, t1b.ID, "初审再次通过", nil); err != nil {
+			t.Fatalf("回退后初审失败: %v", err)
+		}
+		t2b := waitTask(t, ts, "8", "11", inst, 10*time.Second)
+		// 在途收回：初审审批人收回自己最近投票
+		if err = ts.Recall(ctx, gflowservice.Actor{UserID: "8", TenantID: "8"}, inst, "收回初审"); err != nil {
+			t.Fatalf("在途收回失败: %v", err)
+		}
+		_ = t2b
+		reCalled := waitTask(t, ts, "8", "8", inst, 10*time.Second)
+		if reCalled.Name != "初审" {
+			t.Fatalf("收回后节点异常: %s", reCalled.Name)
+		}
+	})
+
+	t.Run("终态窗口期收回", func(t *testing.T) {
+		flowKey := "eng_v2_terminal_recall_" + suffix
+		tree := `{"nodes":[{"id":"only_node","type":"approver","name":"终审","approver":{"type":"user","userIds":["11"],"approveMode":"single"}}]}`
+		deployTreeFlow(t, e, flowKey, "V2终态收回", tree, advanced)
+		inst, err := rs.StartProcessInstanceByKey(ctx, gflowservice.Actor{UserID: "13", TenantID: "8"}, flowKey, "v2_term_"+suffix, nil)
+		if err != nil {
+			t.Fatalf("发起终态收回流程失败: %v", err)
+		}
+		t1 := waitTask(t, ts, "8", "11", inst, 10*time.Second)
+		if err = ts.Approve(ctx, gflowservice.Actor{UserID: "11", TenantID: "8"}, t1.ID, "同意办结", nil); err != nil {
+			t.Fatalf("终审失败: %v", err)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		completed := false
+		for !completed && time.Now().Before(deadline) {
+			instRow, gerr := rs.GetProcessInstance(ctx, gflowservice.Actor{UserID: "11", TenantID: "8"}, inst)
+			if gerr == nil && instRow != nil && instRow.Status == string(enums.InstanceStatusCompleted) {
+				completed = true
+				break
+			}
+			time.Sleep(80 * time.Millisecond)
+		}
+		if !completed {
+			t.Fatal("单级流程审批后未完成")
+		}
+		if err = ts.Recall(ctx, gflowservice.Actor{UserID: "11", TenantID: "8"}, inst, "终态收回"); err != nil {
+			t.Fatalf("终态收回失败: %v", err)
+		}
+		reItem := waitTask(t, ts, "8", "11", inst, 10*time.Second)
+		if reItem.Name != "终审" {
+			t.Fatalf("终态收回重开节点异常: %s", reItem.Name)
+		}
+	})
+
+	t.Run("条件分支后汇聚节点与复合括号表达式预览", func(t *testing.T) {
+		tree := `{
+			"nodes": [
+				{
+					"id": "route_merge",
+					"type": "conditionGroup",
+					"name": "复合条件分支",
+					"branches": [
+						{
+							"key": "branch_match",
+							"name": "差旅小额",
+							"expression": "(msg.amount < 1000) && (msg.expenseType == 'travel')",
+							"isDefault": false,
+							"nodes": [{"id": "n_low", "type": "approver", "name": "部门主管", "approver": {"type": "user", "userIds": ["8"], "approveMode": "single"}}]
+						},
+						{
+							"key": "branch_def",
+							"name": "默认",
+							"expression": "",
+							"isDefault": true,
+							"nodes": [{"id": "n_high", "type": "approver", "name": "财务审核", "approver": {"type": "user", "userIds": ["11"], "approveMode": "single"}}]
+						}
+					],
+					"nodes": [{"id": "n_merge_cc", "type": "cc", "name": "汇聚抄送", "cc": {"userIds": ["12"]}}]
+				}
+			]
+		}`
+		dsl, cerr := CompileTree("eng_v2_merge_"+suffix, "条件汇聚验证", "条件汇聚", tree, advanced, "[]", "")
+		if cerr != nil {
+			t.Fatalf("编译带汇聚节点的条件树失败: %v", cerr)
+		}
+		if err := ValidateDSL(dsl); err != nil {
+			t.Fatalf("校验带汇聚节点的条件树失败: %v", err)
+		}
+		// 两条分支末端都必须连向汇聚节点 n_merge_cc，而非直接跳过连向 end。
+		if !strings.Contains(dsl, `"fromId":"n_low","toId":"n_merge_cc"`) || !strings.Contains(dsl, `"fromId":"n_high","toId":"n_merge_cc"`) {
+			t.Fatalf("条件分支未汇聚到后续节点 n_merge_cc，dsl=%s", dsl)
+		}
+		// 复合括号表达式预览必须正确求值。
+		preview, perr := PreviewFlowPath(tree, map[string]interface{}{"amount": float64(500), "expenseType": "travel"})
+		if perr != nil {
+			t.Fatalf("复合括号表达式预览失败: %v", perr)
+		}
+		matchedBranch := ""
+		hasMerge := false
+		for _, pn := range preview {
+			if pn.NodeId == "route_merge" {
+				matchedBranch = pn.BranchKey
+			}
+			if pn.NodeId == "n_merge_cc" {
+				hasMerge = true
+			}
+		}
+		if matchedBranch != "branch_match" || !hasMerge {
+			t.Fatalf("复合括号表达式预览结果异常: matchedBranch=%s hasMerge=%v", matchedBranch, hasMerge)
+		}
+	})
+}

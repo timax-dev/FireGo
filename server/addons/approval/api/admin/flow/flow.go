@@ -63,3 +63,51 @@ type ApproverOptionsReq struct {
 type ApproverOptionsRes struct {
 	*sysin.ApproverOptionsModel
 }
+
+type SaveDraftReq struct {
+	g.Meta `path:"/flow/saveDraft" method:"post" tags:"审批流程" summary:"保存流程草稿"`
+	sysin.FlowSaveInp
+}
+type SaveDraftRes struct {
+	*sysin.FlowListModel
+}
+
+type PublishReq struct {
+	g.Meta `path:"/flow/publish" method:"post" tags:"审批流程" summary:"发布流程上线"`
+	sysin.FlowSaveInp
+}
+type PublishRes struct {
+	*sysin.FlowListModel
+}
+
+type VersionsReq struct {
+	g.Meta `path:"/flow/versions" method:"get" tags:"审批流程" summary:"查看流程历史版本"`
+	sysin.FlowVersionsInp
+}
+type VersionsRes struct {
+	*sysin.FlowVersionsModel
+}
+
+type CopyReq struct {
+	g.Meta `path:"/flow/copy" method:"post" tags:"审批流程" summary:"复制流程为新草稿"`
+	sysin.FlowCopyInp
+}
+type CopyRes struct {
+	*sysin.FlowListModel
+}
+
+type ExportReq struct {
+	g.Meta `path:"/flow/export" method:"get" tags:"审批流程" summary:"导出流程 JSON"`
+	sysin.FlowViewInp
+}
+type ExportRes struct {
+	*sysin.FlowExportModel
+}
+
+type ImportReq struct {
+	g.Meta `path:"/flow/import" method:"post" tags:"审批流程" summary:"导入流程 JSON"`
+	sysin.FlowImportInp
+}
+type ImportRes struct {
+	*sysin.FlowListModel
+}

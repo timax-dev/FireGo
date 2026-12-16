@@ -1,10 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="流程定义">
-        管理本租户的审批流程定义，审批环节将编译为 gflow-engine 规则链 DSL
-      </n-card>
-    </div>
     <n-card :bordered="false" class="proCard">
       <BasicForm
         ref="searchFormRef"
@@ -15,7 +10,7 @@
       />
       <BasicTable
         ref="actionRef"
-        :columns="columns"
+        :columns="flowColumns"
         :request="loadDataTable"
         :row-key="(row) => row.id"
         :actionColumn="actionColumn"
@@ -23,23 +18,51 @@
         :resizeHeightOffset="-10000"
       >
         <template #tableTitle>
-          <n-button
-            v-if="hasPermission(['/approval/flow/edit'])"
-            type="primary"
-            class="min-left-space"
-            @click="addFlow"
-          >
-            <template #icon>
-              <n-icon>
-                <PlusOutlined />
-              </n-icon>
-            </template>
-            添加流程
-          </n-button>
+          <n-space>
+            <n-button
+              v-if="hasPermission(['/approval/flow/edit'])"
+              type="primary"
+              class="min-left-space"
+              @click="addFlow"
+            >
+              <template #icon>
+                <n-icon><PlusOutlined /></n-icon>
+              </template>
+              添加流程
+            </n-button>
+            <n-button
+              v-if="hasPermission(['/approval/flow/import'])"
+              type="info"
+              @click="openImport"
+            >
+              导入 JSON
+            </n-button>
+          </n-space>
         </template>
       </BasicTable>
     </n-card>
-    <Edit ref="editRef" @reloadTable="reloadTable" />
+    <Wizard ref="wizardRef" @reloadTable="reloadTable" />
+    <VersionsDrawer v-model:show="versionsVisible" :flow-key="versionsFlowKey" />
+    <n-drawer v-model:show="importVisible" :width="importWidth" placement="right">
+      <n-drawer-content title="导入流程 JSON" closable :native-scrollbar="false">
+        <n-form label-placement="top">
+          <n-form-item label="JSON 数据">
+            <n-input
+              v-model:value="importData"
+              type="textarea"
+              :autosize="{ minRows: 12, maxRows: 24 }"
+              placeholder="粘贴导出的流程 JSON"
+            />
+          </n-form-item>
+        </n-form>
+        <template #footer>
+          <n-space>
+            <n-button @click="importVisible = false">取消</n-button>
+            <n-button type="primary" :loading="importing" @click="submitImport">导入</n-button>
+          </n-space>
+        </template>
+      </n-drawer-content>
+    </n-drawer>
   </div>
 </template>
 
@@ -50,45 +73,72 @@
   import { BasicForm, useForm } from '@/components/Form/index';
   import { usePermission } from '@/hooks/web/usePermission';
   import { PlusOutlined } from '@vicons/antd';
-  import { FlowList, FlowDelete, FlowStatus } from '@/api/addons/approval';
-  import { columns, schemas, loadOptions, State } from './model';
-  import { adaTableScrollX } from '@/utils/hotgo';
-  import Edit from './edit.vue';
+  import {
+    FlowList,
+    FlowDelete,
+    FlowStatus,
+    FlowCopy,
+    FlowExport,
+    FlowImport,
+  } from '@/api/addons/approval';
+  import { adaModalWidth, adaTableScrollX } from '@/utils/hotgo';
+  import {
+    flowColumns,
+    flowSchemas,
+    loadFlowOptions,
+    type FlowState,
+  } from './model';
+  import Wizard from './wizard.vue';
+  import VersionsDrawer from './VersionsDrawer.vue';
 
   const dialog = useDialog();
   const message = useMessage();
   const { hasPermission } = usePermission();
   const actionRef = ref();
   const searchFormRef = ref<any>({});
-  const editRef = ref();
+  const wizardRef = ref();
+  const versionsVisible = ref(false);
+  const versionsFlowKey = ref('');
+  const importVisible = ref(false);
+  const importing = ref(false);
+  const importData = ref('');
+  const importWidth = computed(() => adaModalWidth(760));
 
   const actionColumn = reactive({
-    width: 210,
+    width: 220,
     title: '操作',
     key: 'action',
     fixed: 'right',
-    render(record: State) {
+    render(record: FlowState) {
       return h(TableAction as any, {
         style: 'button',
         actions: [
           {
-            label: '编辑',
+            label: '设计',
             onClick: handleEdit.bind(null, record),
             auth: ['/approval/flow/edit'],
           },
         ],
         dropDownActions: [
           {
-            label: '启用',
-            key: 'enable',
-            ifShow: () => record.status !== 1,
+            label: record.status === 1 ? '停用' : '启用',
+            key: 'toggle',
             auth: ['/approval/flow/status'],
           },
           {
-            label: '停用',
-            key: 'disable',
-            ifShow: () => record.status === 1,
-            auth: ['/approval/flow/status'],
+            label: '复制',
+            key: 'copy',
+            auth: ['/approval/flow/copy'],
+          },
+          {
+            label: '版本历史',
+            key: 'versions',
+            auth: ['/approval/flow/versions'],
+          },
+          {
+            label: '导出 JSON',
+            key: 'export',
+            auth: ['/approval/flow/export'],
           },
           {
             label: '删除',
@@ -101,25 +151,15 @@
     },
   });
 
-  function handleDropdownSelect(key: string, record: State) {
-    if (key === 'enable') {
-      handleStatus(record, 1);
-    } else if (key === 'disable') {
-      handleStatus(record, 2);
-    } else if (key === 'delete') {
-      handleDelete(record);
-    }
-  }
-
-  const scrollX = computed(() => adaTableScrollX(columns, actionColumn.width));
+  const scrollX = computed(() => adaTableScrollX(flowColumns, actionColumn.width));
 
   const [register] = useForm({
     gridProps: { cols: '1 s:1 m:2 l:3 xl:4 2xl:4' },
     labelWidth: 80,
-    schemas,
+    schemas: flowSchemas,
   });
 
-  const loadDataTable = async (res) => {
+  const loadDataTable = async (res: any) => {
     return await FlowList({ ...(searchFormRef.value?.formModel ?? {}), ...res });
   };
 
@@ -128,37 +168,85 @@
   }
 
   function addFlow() {
-    editRef.value?.openModal(null);
+    wizardRef.value?.openModal(null);
   }
 
-  function handleEdit(record: State) {
-    editRef.value?.openModal(record);
+  function handleEdit(record: FlowState) {
+    wizardRef.value?.openModal({ ...record });
   }
 
-  function handleStatus(record: State, status: number) {
-    FlowStatus({ id: record.id, status }).then(() => {
-      message.success('操作成功');
-      reloadTable();
-    });
+  function handleDropdownSelect(key: string, record: FlowState) {
+    if (key === 'toggle') {
+      const nextStatus = record.status === 1 ? 2 : 1;
+      FlowStatus({ id: record.id, status: nextStatus }).then(() => {
+        message.success('操作成功');
+        reloadTable();
+      });
+    } else if (key === 'copy') {
+      FlowCopy({ id: record.id }).then(() => {
+        message.success('复制成功，已生成新草稿');
+        reloadTable();
+      });
+    } else if (key === 'versions') {
+      versionsFlowKey.value = record.flowKey;
+      versionsVisible.value = true;
+    } else if (key === 'export') {
+      FlowExport({ id: record.id }).then((data) => {
+        downloadJson(`${record.flowKey || 'flow'}.json`, data);
+        message.success('已导出 JSON');
+      });
+    } else if (key === 'delete') {
+      dialog.warning({
+        title: '警告',
+        content: `确定删除流程「${record.name}」吗？`,
+        positiveText: '确定',
+        negativeText: '取消',
+        onPositiveClick: () => {
+          FlowDelete({ id: record.id }).then(() => {
+            message.success('删除成功');
+            reloadTable();
+          });
+        },
+      });
+    }
   }
 
-  function handleDelete(record: State) {
-    dialog.warning({
-      title: '警告',
-      content: `确定删除流程「${record.name}」吗？`,
-      positiveText: '确定',
-      negativeText: '取消',
-      onPositiveClick: () => {
-        FlowDelete({ id: record.id }).then(() => {
-          message.success('删除成功');
-          reloadTable();
-        });
-      },
-    });
+  function downloadJson(filename: string, data: any) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
+  function openImport() {
+    importData.value = '';
+    importVisible.value = true;
+  }
+
+  function submitImport() {
+    if (!importData.value.trim()) {
+      message.error('请粘贴 JSON 数据');
+      return;
+    }
+    importing.value = true;
+    FlowImport({ data: importData.value })
+      .then(() => {
+        message.success('导入成功，已保存为草稿');
+        importVisible.value = false;
+        reloadTable();
+      })
+      .finally(() => {
+        importing.value = false;
+      });
   }
 
   onMounted(() => {
-    loadOptions();
+    loadFlowOptions();
   });
 </script>
 

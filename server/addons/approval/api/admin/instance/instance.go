@@ -42,3 +42,15 @@ type CancelReq struct {
 }
 
 type CancelRes struct{}
+
+type RecallReq struct {
+	g.Meta `path:"/instance/recall" method:"post" tags:"审批实例" summary:"收回审批（含终态窗口期收回）"`
+	sysin.InstanceRecallInp
+}
+type RecallRes struct{}
+
+type UrgeReq struct {
+	g.Meta `path:"/instance/urge" method:"post" tags:"审批实例" summary:"催办审批"`
+	sysin.InstanceUrgeInp
+}
+type UrgeRes struct{}

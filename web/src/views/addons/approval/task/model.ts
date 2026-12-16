@@ -1,22 +1,73 @@
 import { h, ref } from 'vue';
 import { NTag } from 'naive-ui';
-import type { FormSchema } from '@/components/Form';
 import { useDictStore } from '@/store/modules/dict';
 
 const dict = useDictStore();
 
-export const schemas = ref<FormSchema[]>([
-  {
-    field: 'keyword',
-    component: 'NInput',
-    label: '关键字',
-    componentProps: {
-      placeholder: '单据标题/流程名称/实例ID',
-    },
-  },
-]);
+export type InboxTab = 'todo' | 'my' | 'done' | 'cc';
 
-function statusTag(type: string, value: any) {
+export interface InboxTabConfig {
+  key: InboxTab;
+  label: string;
+  countKey: string;
+}
+
+export const inboxTabs: InboxTabConfig[] = [
+  { key: 'todo', label: '待我审批', countKey: 'todoCount' },
+  { key: 'my', label: '我的申请', countKey: 'myApplicationCount' },
+  { key: 'done', label: '已审批', countKey: 'doneCount' },
+  { key: 'cc', label: '抄送给我', countKey: 'ccCount' },
+];
+
+export interface BucketOption {
+  key: string;
+  label: string;
+  bucket?: string;
+  claimableOnly?: boolean;
+  overdueOnly?: boolean;
+}
+
+export function bucketOptionsForTab(tab: InboxTab): BucketOption[] {
+  if (tab === 'todo') {
+    return [
+      { key: 'all', label: '全部' },
+      { key: 'claimable', label: '待签收', claimableOnly: true },
+      { key: 'overdue', label: '超48h滞留', overdueOnly: true },
+    ];
+  }
+  if (tab === 'my' || tab === 'done') {
+    return [
+      { key: 'all', label: '全部' },
+      { key: 'active', label: '审批中', bucket: 'active' },
+      { key: 'completed', label: '已通过', bucket: 'completed' },
+      { key: 'rejected', label: '已驳回', bucket: 'rejected' },
+      { key: 'withdrawn', label: '已撤回', bucket: 'withdrawn' },
+    ];
+  }
+  return [{ key: 'all', label: '全部' }];
+}
+
+export const quickComments = [
+  '同意',
+  '情况属实，同意办理',
+  '已核实，同意',
+  '材料不全，请补充后重新提交',
+  '不符合相关规定，予以驳回',
+];
+
+export function relativeTime(value: any): string {
+  if (!value) return '-';
+  const t = new Date(String(value).replace(' ', 'T')).getTime();
+  if (!t || Number.isNaN(t)) return String(value);
+  const diff = Date.now() - t;
+  if (diff < 60 * 1000) return '刚刚';
+  if (diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)} 分钟前`;
+  if (diff < 24 * 60 * 60 * 1000) return `${Math.floor(diff / 3600000)} 小时前`;
+  if (diff < 7 * 24 * 60 * 60 * 1000) return `${Math.floor(diff / 86400000)} 天前`;
+  return String(value).slice(0, 16);
+}
+
+export function dictTag(type: string, value: any) {
   const tagType = dict.getType(type, value) as any;
   return h(
     NTag as any,
@@ -25,61 +76,25 @@ function statusTag(type: string, value: any) {
   );
 }
 
-export const taskColumns = [
-  { title: '任务节点', key: 'nodeName', align: 'left', width: 160 },
-  { title: '单据标题', key: 'bizTitle', align: 'left', width: 240 },
-  { title: '业务类型', key: 'bizType', align: 'left', width: 130, render(row) { return statusTag('approvalBizType', row.bizType); } },
-  { title: '流程名称', key: 'flowName', align: 'left', width: 180 },
-  { title: '办理人', key: 'assigneeName', align: 'left', width: 110 },
-  {
-    title: '任务状态',
-    key: 'taskStatus',
-    align: 'left',
-    width: 120,
-    render(row) {
-      return row.taskStatus ? statusTag('approvalTaskStatus', row.taskStatus) : '-';
-    },
-  },
-  {
-    title: '实例状态',
-    key: 'instanceStatus',
-    align: 'left',
-    width: 110,
-    render(row) {
-      return row.instanceStatus ? statusTag('approvalInstanceStatus', row.instanceStatus) : '-';
-    },
-  },
-  { title: '创建时间', key: 'createdAt', align: 'left', width: 180 },
-];
-
-export const instanceColumns = [
-  { title: '单据标题', key: 'bizTitle', align: 'left', width: 240 },
-  { title: '流程名称', key: 'flowName', align: 'left', width: 180 },
-  { title: '业务类型', key: 'bizType', align: 'left', width: 130, render(row) { return statusTag('approvalBizType', row.bizType); } },
-  { title: '发起人', key: 'submitterName', align: 'left', width: 110 },
-  { title: '当前节点', key: 'currentNode', align: 'left', width: 150 },
-  {
-    title: '实例状态',
-    key: 'status',
-    align: 'left',
-    width: 110,
-    render(row) {
-      return statusTag('approvalInstanceStatus', row.status);
-    },
-  },
-  { title: '发起时间', key: 'createdAt', align: 'left', width: 180 },
-  { title: '完成时间', key: 'finishedAt', align: 'left', width: 180 },
-];
+export const transferUsers = ref<Array<Record<string, any>>>([]);
 
 export function loadOptions() {
   dict.loadOptions([
     'approvalFlowStatus',
     'approvalInstanceStatus',
     'approvalSignMode',
+    'approvalApproveMode',
     'approvalBizType',
     'approvalApproverType',
     'approvalTaskStatus',
     'approvalNodeStatus',
+    'approvalSelfApproval',
+    'approvalEmptyPolicy',
+    'approvalRejectStrategy',
+    'approvalCategory',
+    'approvalDelegateStatus',
+    'approvalFormStatus',
+    'approvalPublishStatus',
     'sys_normal_disable',
   ]);
 }

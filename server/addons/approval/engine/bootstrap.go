@@ -45,6 +45,7 @@ func EnsureEngine(ctx context.Context) (*Engine, error) {
 		SetIdentityService(NewFireGoIdentityService()).
 		SetIDGenerator(service.NewIDGenerator()).
 		SetTaskEventListener(NewTaskEventListener()).
+		SetCCTaskCreatedListener(NewCCTaskCreatedListener()).
 		RequireIdentityService()
 
 	engine, err := builder.Build()

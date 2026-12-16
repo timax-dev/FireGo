@@ -7,6 +7,7 @@ import (
 	"github.com/gogf/gf/v2/os/gtime"
 
 	"hotgo/addons/approval/engine"
+	"hotgo/internal/model"
 	"hotgo/internal/model/input/form"
 	"hotgo/internal/model/input/sysin"
 )
@@ -23,18 +24,24 @@ type FlowListInp struct {
 func (in *FlowListInp) Filter(ctx context.Context) error { return nil }
 
 type FlowListModel struct {
-	Id          int64       `json:"id"          dc:"ID"`
-	FlowKey     string      `json:"flowKey"     dc:"流程标识"`
-	Name        string      `json:"name"        dc:"流程名称"`
-	Category    string      `json:"category"    dc:"分类"`
-	Description string      `json:"description" dc:"描述"`
-	NodesJson   string      `json:"nodesJson"   dc:"审批环节配置"`
-	DslJson     string      `json:"dslJson"     dc:"编译后的 DSL"`
-	Version     int         `json:"version"     dc:"版本"`
-	Status      int         `json:"status"      dc:"状态"`
-	Sort        int         `json:"sort"        dc:"排序"`
-	CreatedAt   *gtime.Time `json:"createdAt"   dc:"创建时间"`
-	UpdatedAt   *gtime.Time `json:"updatedAt"   dc:"更新时间"`
+	Id             int64       `json:"id"             dc:"ID"`
+	FlowKey        string      `json:"flowKey"        dc:"流程标识"`
+	Name           string      `json:"name"           dc:"流程名称"`
+	Category       string      `json:"category"       dc:"分类"`
+	Description    string      `json:"description"    dc:"描述"`
+	NodesJson      string      `json:"nodesJson"      dc:"审批环节配置"`
+	DslJson        string      `json:"dslJson"        dc:"编译后的 DSL"`
+	TreeJson       string      `json:"treeJson"       dc:"树形流程 JSON"`
+	AdvancedJson   string      `json:"advancedJson"   dc:"流程高级设置 JSON"`
+	FormSchemaJson string      `json:"formSchemaJson" dc:"表单 Schema JSON"`
+	Icon           string      `json:"icon"           dc:"模板图标"`
+	FormId         int64       `json:"formId"         dc:"关联表单模板ID"`
+	PublishStatus  string      `json:"publishStatus"  dc:"发布状态"`
+	Version        int         `json:"version"        dc:"版本"`
+	Status         int         `json:"status"         dc:"状态"`
+	Sort           int         `json:"sort"           dc:"排序"`
+	CreatedAt      *gtime.Time `json:"createdAt"      dc:"创建时间"`
+	UpdatedAt      *gtime.Time `json:"updatedAt"      dc:"更新时间"`
 }
 
 type FlowViewInp struct {
@@ -46,14 +53,20 @@ func (in *FlowViewInp) Filter(ctx context.Context) error { return nil }
 type FlowViewModel = FlowListModel
 
 type FlowEditInp struct {
-	Id          int64              `json:"id"          dc:"ID（大于0为编辑）"`
-	FlowKey     string             `json:"flowKey"     v:"required#流程标识不能为空" dc:"流程标识"`
-	Name        string             `json:"name"        v:"required#流程名称不能为空" dc:"流程名称"`
-	Category    string             `json:"category"    dc:"分类"`
-	Description string             `json:"description" dc:"描述"`
-	Nodes       []*engine.NodeSpec `json:"nodes"       v:"required#审批环节不能为空" dc:"审批环节"`
-	Status      int                `json:"status"      dc:"状态"`
-	Sort        int                `json:"sort"        dc:"排序"`
+	Id             int64              `json:"id"             dc:"ID（大于0为编辑）"`
+	FlowKey        string             `json:"flowKey"        v:"required#流程标识不能为空" dc:"流程标识"`
+	Name           string             `json:"name"           v:"required#流程名称不能为空" dc:"流程名称"`
+	Category       string             `json:"category"       dc:"分类"`
+	Description    string             `json:"description"    dc:"描述"`
+	Icon           string             `json:"icon"           dc:"模板图标"`
+	FormId         int64              `json:"formId"         dc:"关联表单模板ID"`
+	FormSchemaJson string             `json:"formSchemaJson" dc:"表单 Schema JSON"`
+	TreeJson       string             `json:"treeJson"       dc:"树形流程 JSON"`
+	AdvancedJson   string             `json:"advancedJson"   dc:"流程高级设置 JSON"`
+	Nodes          []*engine.NodeSpec `json:"nodes"          dc:"审批环节（1.0 兼容）"`
+	PublishStatus  string             `json:"publishStatus"  dc:"发布状态"`
+	Status         int                `json:"status"         dc:"状态"`
+	Sort           int                `json:"sort"           dc:"排序"`
 }
 
 func (in *FlowEditInp) Filter(ctx context.Context) error { return nil }
@@ -96,9 +109,23 @@ type ApproverRoleModel struct {
 	Key  string `json:"key"  dc:"角色标识"`
 }
 
+type ApproverDeptModel struct {
+	Id   int64  `json:"id"   dc:"部门ID"`
+	Pid  int64  `json:"pid"  dc:"父部门ID"`
+	Name string `json:"name" dc:"部门名称"`
+}
+
+type ApproverDictModel struct {
+	Key     string          `json:"key"     dc:"字典标识"`
+	Label   string          `json:"label"   dc:"字典名称"`
+	Options []*model.Option `json:"options" dc:"字典选项"`
+}
+
 type ApproverOptionsModel struct {
 	Users []*ApproverUserModel `json:"users" dc:"可选审批人"`
 	Roles []*ApproverRoleModel `json:"roles" dc:"可选审批角色"`
+	Depts []*ApproverDeptModel `json:"depts" dc:"可选审批部门"`
+	Dicts []*ApproverDictModel `json:"dicts" dc:"系统字典列表"`
 }
 
 type TransferOptionsModel struct {
@@ -205,9 +232,18 @@ type InstanceNodeProgress struct {
 
 type InstanceDetailModel struct {
 	InstanceListModel
-	ActionableTaskId string                          `json:"actionableTaskId" dc:"当前用户可处理的任务ID（含已分配与角色候选池待认领任务）"`
-	Nodes            []*InstanceNodeProgress         `json:"nodes"            dc:"节点进度"`
-	History          []*sysin.BizApprovalHistoryItem `json:"history"          dc:"审批历史时间线"`
+	ActionableTaskId        string                          `json:"actionableTaskId"        dc:"当前用户可处理的任务ID（含已分配与角色候选池待认领任务）"`
+	Nodes                   []*InstanceNodeProgress         `json:"nodes"                   dc:"节点进度"`
+	History                 []*sysin.BizApprovalHistoryItem `json:"history"                 dc:"审批历史时间线"`
+	EngineDetail            interface{}                     `json:"engineDetail"            dc:"gflow-engine 原生实例详情"`
+	ActionPermissions       map[string]interface{}          `json:"actionPermissions"       dc:"当前用户可执行动作权限"`
+	ReturnableNodes         interface{}                     `json:"returnableNodes"         dc:"可回退节点"`
+	CurrentUserActivityTask interface{}                     `json:"currentUserActivityTask" dc:"当前用户活动任务"`
+	FormSchemaJson          string                          `json:"formSchemaJson"          dc:"表单 Schema JSON"`
+	Variables               map[string]interface{}          `json:"variables"               dc:"流程变量/表单数据"`
+	Upcoming                interface{}                     `json:"upcoming"                dc:"后续待审节点预测"`
+	Comments                []*TaskCommentModel             `json:"comments"                dc:"任务评论列表"`
+	DelegateSource          string                          `json:"delegateSource"          dc:"离岗代审来源提示"`
 }
 
 type InstanceCancelInp struct {

@@ -2,12 +2,16 @@ package sys
 
 import (
 	"context"
+	"encoding/json"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/os/gtime"
 	"github.com/rulego/gflow-engine/types/constants"
 	"github.com/rulego/gflow-engine/types/dto"
 	"github.com/rulego/gflow-engine/types/enums"
@@ -16,7 +20,6 @@ import (
 	"hotgo/addons/approval/engine"
 	"hotgo/addons/approval/model/input/sysin"
 	"hotgo/addons/approval/service"
-	mainconsts "hotgo/internal/consts"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/hgorm/handler"
 )
@@ -88,11 +91,11 @@ func (s *sSysInstance) listByFilter(ctx context.Context, in *sysin.InstanceListI
 	}
 	page := in.Page
 	if page <= 0 {
-		page = mainconsts.DefaultPage
+		page = 1
 	}
 	perPage := in.PerPage
 	if perPage <= 0 {
-		perPage = mainconsts.DefaultPageSize
+		perPage = 20
 	}
 	var rows []*engine.BizRecord
 	if err = mod.Page(page, perPage).OrderDesc("id").ScanAndCount(&rows, &totalCount, false); err != nil {
@@ -192,7 +195,256 @@ func (s *sSysInstance) Detail(ctx context.Context, in *sysin.InstanceDetailInp) 
 			Status:   step.Status,
 		})
 	}
+	// 整合 gflow-engine 原生实例详情（executions/upcoming/actionPermissions/returnableNodes/formPermissions/comments）
+	// 严格 fail-closed：非参与人且非租户管理员不得借台账绕过引擎可见性校验，租户管理员开启 WorkflowAdmin 以支持监控详情查看。
+	if e, eerr := engine.EnsureEngine(ctx); eerr == nil && e.WF != nil {
+		actor := actorFromCtx(ctx, isTenantAdmin(ctx))
+		detail, derr := e.WF.GetRuntimeService().GetProcessInstanceDetail(ctx, actor, instanceId)
+		if derr != nil {
+			return nil, gerror.Wrap(derr, "无权查看该审批实例或实例不存在")
+		}
+		if detail != nil {
+			res.EngineDetail = detail
+			res.ActionPermissions = detail.ActionPermissions
+			if res.ActionPermissions == nil {
+				res.ActionPermissions = map[string]interface{}{}
+			}
+			res.ReturnableNodes = detail.ReturnableNodes
+			res.CurrentUserActivityTask = detail.CurrentUserActivityTask
+			res.Upcoming = detail.Upcoming
+			if strings.TrimSpace(detail.FormSchemaJSON) != "" && detail.FormSchemaJSON != "{}" {
+				res.FormSchemaJson = detail.FormSchemaJSON
+			}
+			if detail.Variables != nil {
+				res.Variables = detail.Variables
+			}
+			// 离岗代审来源提示
+			if detail.CurrentUserActivityTask.Variables != nil {
+				if reason, ok := detail.CurrentUserActivityTask.Variables[constants.VarsTransferReason].(string); ok && strings.Contains(reason, "[离岗代审]") {
+					res.DelegateSource = reason
+				}
+			}
+			// 收集实例任务及加签子任务评论
+			taskIDs := make([]string, 0)
+			seenTask := map[string]bool{}
+			addTaskID := func(id string) {
+				if id != "" && !seenTask[id] {
+					seenTask[id] = true
+					taskIDs = append(taskIDs, id)
+				}
+			}
+			for _, ex := range detail.Executions {
+				addTaskID(ex.TaskID)
+				for _, sub := range ex.SubExecutions {
+					addTaskID(sub.TaskID)
+				}
+			}
+			ts := e.WF.GetTaskService()
+			type commentAgg struct {
+				item *sysin.TaskCommentModel
+				ts   time.Time
+			}
+			agg := make([]commentAgg, 0)
+			for _, taskId := range taskIDs {
+				rows, cerr := ts.GetTaskComments(ctx, actor, taskId)
+				if cerr != nil {
+					continue
+				}
+				for _, row := range rows {
+					if row == nil {
+						continue
+					}
+					item := &sysin.TaskCommentModel{
+						Id: row.ID, TaskId: row.TaskID, UserId: row.UserID,
+						UserName: row.UserName, Content: row.Content,
+					}
+					if !row.CreatedAt.IsZero() {
+						item.CreatedAt = gtime.New(row.CreatedAt)
+					}
+					agg = append(agg, commentAgg{item: item, ts: row.CreatedAt})
+				}
+			}
+			sort.SliceStable(agg, func(i, j int) bool { return agg[i].ts.Before(agg[j].ts) })
+			res.Comments = make([]*sysin.TaskCommentModel, 0, len(agg))
+			for _, a := range agg {
+				res.Comments = append(res.Comments, a.item)
+			}
+		}
+	}
+	if res.ActionPermissions == nil {
+		res.ActionPermissions = map[string]interface{}{}
+	}
+	if strings.TrimSpace(res.FormSchemaJson) == "" || res.FormSchemaJson == "{}" {
+		if def, lerr := loadFlowDefByKey(ctx, rec.FlowKey); lerr == nil && def != nil {
+			_, schema := flowFormInfo(ctx, def)
+			res.FormSchemaJson = schema
+		}
+	}
+	if res.Variables == nil {
+		res.Variables = map[string]interface{}{}
+	}
 	return res, nil
+}
+
+// Recall 收回自己最近一次通过的审批（含终态窗口期内整单重开）。
+func (s *sSysInstance) Recall(ctx context.Context, in *sysin.InstanceRecallInp) (err error) {
+	if err = requireApprovalModule(ctx); err != nil {
+		return
+	}
+	tenantId, _, err := requireTenantIdentity(ctx)
+	if err != nil {
+		return
+	}
+	if in == nil || strings.TrimSpace(in.InstanceId) == "" {
+		return gerror.New("实例ID不能为空")
+	}
+	instanceId := strings.TrimSpace(in.InstanceId)
+	rec, rerr := engine.FindBizRecordByInstance(systemTenantCtx(tenantId, "approval-instance-recall"), tenantId, instanceId)
+	if rerr != nil {
+		return gerror.Wrap(rerr, "读取审批台账失败")
+	}
+	if rec == nil {
+		return gerror.New("审批实例不存在")
+	}
+	e, eerr := engine.EnsureEngine(ctx)
+	if eerr != nil {
+		return eerr
+	}
+	reason := strings.TrimSpace(in.Reason)
+	if reason == "" {
+		reason = "审批人收回"
+	}
+	if err = e.WF.GetTaskService().Recall(ctx, actorFromCtx(ctx, false), instanceId, reason); err != nil {
+		return gerror.Wrap(err, "收回审批失败")
+	}
+	// 同步台账（监听器异步补全，这里保证调用返回后立即可见）
+	_, _ = approvalRecordModel(systemTenantCtx(tenantId, "approval-instance-recall")).Where("id", rec.Id).Data(g.Map{
+		"status": consts.InstanceStatusActive, "finished_at": nil, "last_comment": reason, "updated_at": gtime.Now(),
+	}).Update()
+	return nil
+}
+
+// Urge 发起人催办：校验动作权限 + 同实例 10 分钟限流 + 写入催办记录与站内通知。
+func (s *sSysInstance) Urge(ctx context.Context, in *sysin.InstanceUrgeInp) (err error) {
+	if err = requireApprovalModule(ctx); err != nil {
+		return
+	}
+	tenantId, userId, err := requireTenantIdentity(ctx)
+	if err != nil {
+		return
+	}
+	if in == nil || strings.TrimSpace(in.InstanceId) == "" {
+		return gerror.New("实例ID不能为空")
+	}
+	instanceId := strings.TrimSpace(in.InstanceId)
+	sysCtx := systemTenantCtx(tenantId, "approval-instance-urge")
+	rec, rerr := engine.FindBizRecordByInstance(sysCtx, tenantId, instanceId)
+	if rerr != nil {
+		return gerror.Wrap(rerr, "读取审批台账失败")
+	}
+	if rec == nil {
+		return gerror.New("审批实例不存在")
+	}
+	if rec.Status != consts.InstanceStatusActive {
+		return gerror.New("审批已结束，无法催办")
+	}
+	e, eerr := engine.EnsureEngine(ctx)
+	if eerr != nil {
+		return eerr
+	}
+	actor := actorFromCtx(ctx, false)
+	detail, derr := e.WF.GetRuntimeService().GetProcessInstanceDetail(ctx, actor, instanceId)
+	if derr != nil || detail == nil {
+		return gerror.New("无权催办该审批")
+	}
+	if allowed, ok := detail.ActionPermissions["urge"].(bool); !ok || !allowed {
+		return gerror.New("当前流程未开启催办或您无权催办")
+	}
+	// 10 分钟限流
+	cnt, cerr := g.DB().Model(consts.TableUrgeLog).Ctx(sysCtx).
+		Where("tenant_id", tenantId).Where("instance_id", instanceId).
+		Where("created_at > ?", time.Now().Add(-10*time.Minute)).Count()
+	if cerr != nil {
+		return gerror.Wrap(cerr, "校验催办频率失败")
+	}
+	if cnt > 0 {
+		return gerror.New("催办过于频繁，同一审批单 10 分钟内仅可催办一次")
+	}
+	tasks, _, terr := e.WF.GetTaskService().GetTaskList(ctx, actor, &dto.TaskQuery{
+		InstanceID: &instanceId,
+		TaskTypes:  []string{constants.TaskTypeUserTask},
+		PageRequest: dto.PageRequest{
+			Page: 1, PageSize: 100,
+			Status: []string{string(enums.TaskStatusPending), string(enums.TaskStatusActive), string(enums.TaskStatusAssigned), string(enums.TaskStatusCreated)},
+		},
+	})
+	if terr != nil {
+		return gerror.Wrap(terr, "查询当前审批人失败")
+	}
+	targetIds := make([]int64, 0)
+	seen := map[int64]bool{}
+	addUid := func(raw string) {
+		uid, perr := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+		if perr == nil && uid > 0 && !seen[uid] {
+			seen[uid] = true
+			targetIds = append(targetIds, uid)
+		}
+	}
+	tenantStr := strconv.FormatInt(tenantId, 10)
+	idSvc := e.WF.GetIdentityService()
+	ts := e.WF.GetTaskService()
+	for _, t := range tasks {
+		if t == nil {
+			continue
+		}
+		if t.Assignee != nil && strings.TrimSpace(*t.Assignee) != "" {
+			addUid(*t.Assignee)
+			continue
+		}
+		// 兼容未认领候选池任务：通过引擎 GetTaskCandidates 展开待催办成员
+		cands, cerr := ts.GetTaskCandidates(ctx, actor, instanceId, t.TaskDefKey)
+		if cerr != nil {
+			continue
+		}
+		for _, c := range cands {
+			if c == nil || strings.TrimSpace(c.EntityID) == "" {
+				continue
+			}
+			switch strings.ToLower(strings.TrimSpace(c.EntityType)) {
+			case "person", "user":
+				addUid(c.EntityID)
+			case "role":
+				if uids, rerr := idSvc.GetUserIDsByRoleID(ctx, tenantStr, strings.TrimSpace(c.EntityID)); rerr == nil {
+					for _, u := range uids {
+						addUid(u)
+					}
+				}
+			case "department", "dept":
+				if uids, derr2 := idSvc.GetUserIDsByDepartmentID(ctx, tenantStr, strings.TrimSpace(c.EntityID)); derr2 == nil {
+					for _, u := range uids {
+						addUid(u)
+					}
+				}
+			}
+		}
+	}
+	if len(targetIds) == 0 {
+		return gerror.New("当前没有可催办的审批人")
+	}
+	msg := strings.TrimSpace(in.Message)
+	if msg == "" {
+		msg = "请尽快处理审批单据"
+	}
+	rawTargets, _ := json.Marshal(targetIds)
+	if _, ierr := g.DB().Model(consts.TableUrgeLog).Ctx(sysCtx).Data(g.Map{
+		"tenant_id": tenantId, "instance_id": instanceId, "urged_by": userId,
+		"target_user_ids": string(rawTargets), "message": msg, "created_at": gtime.Now(),
+	}).Insert(); ierr != nil {
+		return gerror.Wrap(ierr, "写入催办记录失败")
+	}
+	_ = engine.NotifyUsers(sysCtx, tenantId, targetIds, "审批催办通知",
+		"您有审批单据待处理："+rec.BizTitle+"（催办："+msg+"）", "approval_urge")
+	return nil
 }
 
 func (s *sSysInstance) Cancel(ctx context.Context, in *sysin.InstanceCancelInp) (err error) {

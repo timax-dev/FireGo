@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/gogf/gf/v2/errors/gerror"
+	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/os/gtime"
 
 	"hotgo/addons/approval/consts"
 	"hotgo/addons/approval/engine"
@@ -42,7 +44,7 @@ func (s *sBizApproval) ListEnabledFlows(ctx context.Context, category string) ([
 	if _, _, err := requireTenantIdentity(ctx); err != nil {
 		return nil, err
 	}
-	mod := flowDefModel(ctx).Where("status", consts.FlowStatusEnabled)
+	mod := flowDefModel(ctx).Where("status", consts.FlowStatusEnabled).WhereNot("publish_status", consts.PublishStatusDraft)
 	if strings.TrimSpace(category) != "" {
 		mod = mod.Where("category", category)
 	}
@@ -95,6 +97,9 @@ func (s *sBizApproval) SubmitApproval(ctx context.Context, in *mainsysin.BizAppr
 	}
 	if def.Status != consts.FlowStatusEnabled {
 		return nil, gerror.Newf("审批流「%s」已停用", flowKey)
+	}
+	if strings.EqualFold(def.PublishStatus, consts.PublishStatusDraft) {
+		return nil, gerror.Newf("审批流「%s」处于草稿状态，请先发布后再发起", flowKey)
 	}
 	if err = ensureFlowDeployed(ctx, def); err != nil {
 		return nil, err
@@ -153,10 +158,23 @@ func (s *sBizApproval) SubmitApproval(ctx context.Context, in *mainsysin.BizAppr
 	if _, err = engine.InsertBizRecord(systemTenantCtx(tenantId, "approval-submit-record"), rec); err != nil {
 		return nil, gerror.Wrap(err, "写入审批台账失败")
 	}
+	finalStatus := consts.InstanceStatusActive
+	if inst, gerr := e.WF.GetRuntimeService().GetProcessInstance(ctx, actor, instanceId); gerr == nil && inst != nil {
+		mapped := mapEngineStatusToBiz(inst.Status)
+		if mapped != "" && mapped != consts.InstanceStatusActive {
+			finalStatus = mapped
+			now := gtime.Now()
+			_ = engine.UpdateBizRecordByInstance(systemTenantCtx(tenantId, "approval-submit-sync"), tenantId, instanceId, g.Map{
+				"status":      finalStatus,
+				"finished_at": now,
+				"updated_at":  now,
+			})
+		}
+	}
 	return &mainsysin.BizApprovalSubmitModel{
 		InstanceId:  instanceId,
 		CurrentNode: currentNode,
-		Status:      consts.InstanceStatusActive,
+		Status:      finalStatus,
 	}, nil
 }
 

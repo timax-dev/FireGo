@@ -17,7 +17,6 @@ import (
 	"hotgo/addons/approval/engine"
 	"hotgo/addons/approval/model/input/sysin"
 	"hotgo/addons/approval/service"
-	mainconsts "hotgo/internal/consts"
 	"hotgo/internal/library/hgorm/handler"
 )
 
@@ -288,7 +287,7 @@ func (s *sSysTask) TransferOptions(ctx context.Context) (res *sysin.TransferOpti
 }
 
 func normalizePage(in *sysin.TaskListInp) (page, perPage int) {
-	page, perPage = mainconsts.DefaultPage, mainconsts.DefaultPageSize
+	page, perPage = 1, 20
 	if in != nil {
 		if in.Page > 0 {
 			page = in.Page

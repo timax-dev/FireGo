@@ -23,15 +23,39 @@ import (
 
 // FlowDefRow hg_approval_flow_def 行结构。
 type FlowDefRow struct {
+	Id             int64       `json:"id"                orm:"id"`
+	TenantId       int64       `json:"tenant_id"         orm:"tenant_id"`
+	FlowKey        string      `json:"flow_key"          orm:"flow_key"`
+	Name           string      `json:"name"              orm:"name"`
+	Category       string      `json:"category"          orm:"category"`
+	Description    string      `json:"description"       orm:"description"`
+	NodesJson      string      `json:"nodes_json"        orm:"nodes_json"`
+	DslJson        string      `json:"dsl_json"          orm:"dsl_json"`
+	Version        int         `json:"version"           orm:"version"`
+	Status         int         `json:"status"            orm:"status"`
+	Sort           int         `json:"sort"              orm:"sort"`
+	Icon           string      `json:"icon"              orm:"icon"`
+	FormId         int64       `json:"form_id"           orm:"form_id"`
+	FormSchemaJson string      `json:"form_schema_json"  orm:"form_schema_json"`
+	TreeJson       string      `json:"tree_json"         orm:"tree_json"`
+	AdvancedJson   string      `json:"advanced_json"     orm:"advanced_json"`
+	PublishStatus  string      `json:"publish_status"    orm:"publish_status"`
+	CreatedBy      int64       `json:"created_by"        orm:"created_by"`
+	UpdatedBy      int64       `json:"updated_by"        orm:"updated_by"`
+	CreatedAt      *gtime.Time `json:"created_at"        orm:"created_at"`
+	UpdatedAt      *gtime.Time `json:"updated_at"        orm:"updated_at"`
+	DeletedAt      *gtime.Time `json:"deleted_at"        orm:"deleted_at"`
+}
+
+// FormDefRow hg_approval_form_def 行结构。
+type FormDefRow struct {
 	Id          int64       `json:"id"          orm:"id"`
 	TenantId    int64       `json:"tenant_id"   orm:"tenant_id"`
-	FlowKey     string      `json:"flow_key"    orm:"flow_key"`
+	FormKey     string      `json:"form_key"    orm:"form_key"`
 	Name        string      `json:"name"        orm:"name"`
 	Category    string      `json:"category"    orm:"category"`
 	Description string      `json:"description" orm:"description"`
-	NodesJson   string      `json:"nodes_json"  orm:"nodes_json"`
-	DslJson     string      `json:"dsl_json"    orm:"dsl_json"`
-	Version     int         `json:"version"     orm:"version"`
+	SchemaJson  string      `json:"schema_json" orm:"schema_json"`
 	Status      int         `json:"status"      orm:"status"`
 	Sort        int         `json:"sort"        orm:"sort"`
 	CreatedBy   int64       `json:"created_by"  orm:"created_by"`
@@ -122,17 +146,28 @@ func requireApprovalModule(ctx context.Context) error {
 	return addons.RequireModuleEnabled(ctx, "approval")
 }
 
+func requireTenantAdmin(ctx context.Context) (int64, int64, error) {
+	tenantId, userId, err := requireTenantIdentity(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	if !isTenantAdmin(ctx) {
+		return 0, 0, gerror.New("无权访问：仅租户管理员可操作")
+	}
+	return tenantId, userId, nil
+}
+
 // ensureFlowDeployed 确保流程定义已以最新 DSL 部署到 gflow-engine。
 func ensureFlowDeployed(ctx context.Context, def *FlowDefRow) error {
 	if def == nil {
 		return gerror.New("审批流不存在")
 	}
-	if err := engine.ValidateDSL(def.DslJson); err != nil {
-		return gerror.Wrap(err, "审批流 DSL 非法")
-	}
 	e, err := engine.EnsureEngine(ctx)
 	if err != nil {
 		return err
+	}
+	if err := engine.ValidateDSL(def.DslJson); err != nil {
+		return gerror.Wrap(err, "审批流 DSL 非法")
 	}
 	tenantStr := strconv.FormatInt(def.TenantId, 10)
 	userStr := strconv.FormatInt(def.UpdatedBy, 10)
@@ -151,6 +186,9 @@ func ensureFlowDeployed(ctx context.Context, def *FlowDefRow) error {
 	mgr := e.WF.GetProcessService()
 	existing, _ := mgr.GetByKey(ctx, tenantStr, def.FlowKey)
 	if existing != nil && existing.Status == string(enums.ProcessStatusActive) && existing.DefinitionJSON == def.DslJson {
+		if def.Id > 0 && existing.Version > 0 && existing.Version != int32(def.Version) {
+			_, _ = flowDefModel(ctx).Where("id", def.Id).Data(g.Map{"version": existing.Version, "updated_at": gtime.Now()}).Update()
+		}
 		return nil
 	}
 	var category, description *string
@@ -178,6 +216,22 @@ func ensureFlowDeployed(ctx context.Context, def *FlowDefRow) error {
 		_, _ = flowDefModel(ctx).Where("id", def.Id).Data(g.Map{"version": deployed.Version, "updated_at": gtime.Now()}).Update()
 	}
 	return nil
+}
+
+// mapEngineStatusToBiz 将 gflow-engine 实例状态映射为业务台账状态。
+func mapEngineStatusToBiz(engineStatus string) string {
+	switch strings.ToLower(strings.TrimSpace(engineStatus)) {
+	case string(enums.InstanceStatusCompleted):
+		return consts.InstanceStatusApproved
+	case string(enums.InstanceStatusTerminated):
+		return consts.InstanceStatusRejected
+	case string(enums.InstanceStatusCancelled):
+		return consts.InstanceStatusCanceled
+	case string(enums.InstanceStatusActive), string(enums.InstanceStatusSuspended):
+		return consts.InstanceStatusActive
+	default:
+		return ""
+	}
 }
 
 // retireFlowKey 停用引擎侧流程定义（不存在时静默忽略）。

@@ -24,7 +24,7 @@ func Admin(ctx context.Context, group *ghttp.RouterGroup) {
 	}
 	group.Group(addons.PlaneRouterPrefix(ctx, skeleton.Scope, skeleton.Name), func(group *ghttp.RouterGroup) {
 		group.Middleware(planeAuth)
-		group.Bind(sys.Flow, sys.Task, sys.Instance)
+		group.Bind(sys.Flow, sys.Form, sys.Apply, sys.Task, sys.Instance, sys.Stats, sys.Delegate, sys.Monitor)
 	})
 	genrouter.RegisterPlane(ctx, group, skeleton.Scope)
 
@@ -34,7 +34,7 @@ func Admin(ctx context.Context, group *ghttp.RouterGroup) {
 	prefix := addons.RouterPrefix(ctx, consts.AppAdmin, skeleton.Name)
 	group.Group(prefix, func(group *ghttp.RouterGroup) {
 		group.Middleware(service.Middleware().AdminAuth)
-		group.Bind(sys.Flow, sys.Task, sys.Instance)
+		group.Bind(sys.Flow, sys.Form, sys.Apply, sys.Task, sys.Instance, sys.Stats, sys.Delegate, sys.Monitor)
 	})
 	genrouter.Register(ctx, group)
 }

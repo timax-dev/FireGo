@@ -2,15 +2,22 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gtime"
 	gflowservice "github.com/rulego/gflow-engine/service"
+	"github.com/rulego/gflow-engine/types/constants"
+	"github.com/rulego/gflow-engine/types/enums"
 
 	"hotgo/addons/approval/consts"
 	"hotgo/internal/library/contexts"
+	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/model/input/sysin"
 	isc "hotgo/internal/service"
 )
@@ -26,6 +33,165 @@ func NewTaskEventListener() gflowservice.TaskEventListener {
 	}
 }
 
+// UpdateBizRecordByInstance 按租户和实例ID更新审批业务台账（用于同步终态补写）。
+func UpdateBizRecordByInstance(ctx context.Context, tenantId int64, instanceId string, data g.Map) error {
+	if tenantId <= 0 || strings.TrimSpace(instanceId) == "" || len(data) == 0 {
+		return nil
+	}
+	_, err := handler.Model(g.DB().Model(consts.TableBizRecord).Ctx(ctx), &handler.Option{FilterAuth: false}).
+		Where("tenant_id", tenantId).Where("instance_id", instanceId).Data(data).Update()
+	return err
+}
+
+// NewCCTaskCreatedListener 创建抄送任务创建监听器：写入租户站内通知（hg_admin_notice 私信）。
+func NewCCTaskCreatedListener() gflowservice.CCTaskCreatedListener {
+	return func(ctx context.Context, evt gflowservice.CCEvent) {
+		if evt.TenantID == "" || evt.AssigneeUserID == "" {
+			return
+		}
+		tid, err := strconv.ParseInt(evt.TenantID, 10, 64)
+		if err != nil || tid <= 0 {
+			return
+		}
+		uid, err := strconv.ParseInt(evt.AssigneeUserID, 10, 64)
+		if err != nil || uid <= 0 {
+			return
+		}
+		sysCtx := contexts.WithSystemScope(context.Background(), contexts.NewTenantScope(tid, "gflow-cc-listener"))
+		title := "审批抄送通知"
+		content := fmt.Sprintf("您收到一条审批抄送：%s（实例 %s）", evt.TaskName, evt.ProcessInstanceID)
+		if rec, _ := findRecordByInstance(sysCtx, tid, evt.ProcessInstanceID); rec != nil && rec.BizTitle != "" {
+			content = fmt.Sprintf("您收到一条审批抄送：%s（流程：%s，实例 %s）", rec.BizTitle, rec.FlowName, rec.InstanceId)
+		}
+		if err := notifyUsers(sysCtx, tid, []int64{uid}, title, content, "approval_cc"); err != nil {
+			g.Log().Warningf(sysCtx, "写入抄送站内通知失败 instance=%s err=%v", evt.ProcessInstanceID, err)
+		}
+	}
+}
+
+// notifyUsers 向指定租户成员写入站内私信通知（hg_admin_notice type=3 私信）。
+func notifyUsers(ctx context.Context, tenantId int64, userIds []int64, title, content, remark string) error {
+	if tenantId <= 0 || len(userIds) == 0 {
+		return nil
+	}
+	now := gtime.Now()
+	for _, uid := range userIds {
+		if uid <= 0 {
+			continue
+		}
+		receiver, _ := json.Marshal([]int64{uid})
+		if _, err := g.DB().Model("hg_admin_notice").Ctx(ctx).Data(g.Map{
+			"title":      title,
+			"type":       3,
+			"tag":        0,
+			"content":    content,
+			"receiver":   string(receiver),
+			"remark":     remark,
+			"sort":       0,
+			"status":     1,
+			"created_by": 0,
+			"updated_by": 0,
+			"created_at": now,
+			"updated_at": now,
+			"tenant_id":  tenantId,
+		}).Insert(); err != nil {
+			g.Log().Warningf(ctx, "写入站内通知失败 tenant=%d uid=%d err=%v", tenantId, uid, err)
+		}
+	}
+	return nil
+}
+
+// NotifyUsers 对业务层暴露站内通知写入能力。
+func NotifyUsers(ctx context.Context, tenantId int64, userIds []int64, title, content, remark string) error {
+	return notifyUsers(ctx, tenantId, userIds, title, content, remark)
+}
+
+// DelegateTarget 查找当前生效的离岗代审规则目标；无规则返回 0。
+func DelegateTarget(ctx context.Context, tenantId, delegatorId int64) int64 {
+	if tenantId <= 0 || delegatorId <= 0 {
+		return 0
+	}
+	var row struct {
+		DelegateeId int64 `orm:"delegatee_id"`
+	}
+	now := time.Now()
+	err := g.DB().Model(consts.TableDelegate).Ctx(ctx).
+		Fields("delegatee_id").
+		Where("tenant_id", tenantId).
+		Where("delegator_id", delegatorId).
+		Where("status", consts.DelegateStatusActive).
+		WhereNull("deleted_at").
+		Where("start_time <= ?", now).
+		Where("(end_time IS NULL OR end_time > ?)", now).
+		OrderDesc("id").
+		Limit(1).
+		Scan(&row)
+	if err != nil || row.DelegateeId <= 0 || row.DelegateeId == delegatorId {
+		return 0
+	}
+	return row.DelegateeId
+}
+
+// autoRouteDelegate 任务分配到离岗成员时自动转交给代理人（防循环转交）。
+func autoRouteDelegate(sysCtx context.Context, tid int64, evt gflowservice.TaskEvent) {
+	if len(evt.ToUsers) == 0 || evt.TaskID == "" {
+		return
+	}
+	assignee := strings.TrimSpace(evt.ToUsers[0])
+	if assignee == "" {
+		return
+	}
+	uid, err := strconv.ParseInt(assignee, 10, 64)
+	if err != nil || uid <= 0 {
+		return
+	}
+	delegateeId := DelegateTarget(sysCtx, tid, uid)
+	if delegateeId <= 0 {
+		return
+	}
+	engineMu.Lock()
+	inst := engineInst
+	engineMu.Unlock()
+	if inst == nil || inst.WF == nil {
+		return
+	}
+	ts := inst.WF.GetTaskService()
+	actor := gflowservice.Actor{
+		UserID: assignee, UserName: "system", TenantID: strconv.FormatInt(tid, 10), WorkflowAdmin: true,
+	}
+	task, terr := ts.GetTask(sysCtx, actor, evt.TaskID)
+	if terr != nil || task == nil {
+		return
+	}
+	if task.TaskType != constants.TaskTypeUserTask {
+		return
+	}
+	if task.Assignee == nil || strings.TrimSpace(*task.Assignee) != assignee {
+		return
+	}
+	if task.Status != string(enums.TaskStatusActive) {
+		return
+	}
+	// 已由代审转交过的任务不再重复转交（防循环）。
+	if task.Variables != nil && strings.Contains(*task.Variables, "[离岗代审]") {
+		return
+	}
+	// 代理人同期不能再有生效委托规则时，跳过串联转交（防 A→B→C 串联）。
+	if DelegateTarget(sysCtx, tid, delegateeId) > 0 {
+		return
+	}
+	reason := "[离岗代审] 委托人离岗自动转交"
+	if err := ts.Transfer(sysCtx, actor, evt.TaskID, strconv.FormatInt(delegateeId, 10), reason); err != nil {
+		if _, rerr := ts.Reassign(sysCtx, actor, evt.TaskID, strconv.FormatInt(delegateeId, 10), reason); rerr != nil {
+			g.Log().Warningf(sysCtx, "离岗代审自动转交失败 task=%s assignee=%s delegatee=%d transferErr=%v reassignErr=%v",
+				evt.TaskID, assignee, delegateeId, err, rerr)
+			return
+		}
+	}
+	_ = notifyUsers(sysCtx, tid, []int64{delegateeId}, "离岗代审转交通知",
+		fmt.Sprintf("您有新的离岗代审待办任务（任务 %s）", evt.TaskName), "approval_delegate")
+}
+
 func handleTaskEvent(ctx context.Context, evt gflowservice.TaskEvent) {
 	if evt.TenantID == "" || evt.InstanceID == "" {
 		return
@@ -39,6 +205,10 @@ func handleTaskEvent(ctx context.Context, evt gflowservice.TaskEvent) {
 	defer listenerMu.Unlock()
 
 	sysCtx := contexts.WithSystemScope(context.Background(), contexts.NewTenantScope(tid, "gflow-task-listener"))
+	// 离岗代审自动路由不依赖业务台账是否已落库（任务分配到人即触发）。
+	if evt.Type == gflowservice.TaskEventAssigned {
+		autoRouteDelegate(sysCtx, tid, evt)
+	}
 	rec, err := findRecordByInstance(sysCtx, tid, evt.InstanceID)
 	if err != nil {
 		g.Log().Warningf(sysCtx, "审批事件读取业务台账失败 instance=%s err=%v", evt.InstanceID, err)
@@ -50,7 +220,8 @@ func handleTaskEvent(ctx context.Context, evt gflowservice.TaskEvent) {
 
 	switch evt.Type {
 	case gflowservice.TaskEventAssigned, gflowservice.TaskEventCandidateCreated,
-		gflowservice.TaskEventClaimed, gflowservice.TaskEventForwarded, gflowservice.TaskEventAddSign:
+		gflowservice.TaskEventClaimed, gflowservice.TaskEventForwarded, gflowservice.TaskEventAddSign,
+		gflowservice.TaskEventReduceSign, gflowservice.TaskEventResolved:
 		if rec.Status == consts.InstanceStatusActive && evt.TaskName != "" && rec.CurrentNode != evt.TaskName {
 			if err = updateBizRecord(sysCtx, rec.Id, g.Map{"current_node": evt.TaskName}); err != nil {
 				g.Log().Warningf(sysCtx, "审批事件更新当前节点失败 instance=%s err=%v", evt.InstanceID, err)
@@ -90,6 +261,37 @@ func handleTaskEvent(ctx context.Context, evt gflowservice.TaskEvent) {
 
 	case gflowservice.TaskEventWithdrawn:
 		finalizeRecord(sysCtx, rec, consts.InstanceStatusCanceled, evt.Reason, evt, consts.EventCanceled)
+
+	case gflowservice.TaskEventRecalled:
+		// 收回（含终态 7 天内收回重开）：台账恢复 active 并清空完成时间。
+		data := g.Map{"status": consts.InstanceStatusActive, "finished_at": nil}
+		if evt.TaskName != "" {
+			data["current_node"] = evt.TaskName
+		}
+		if evt.Reason != "" {
+			data["last_comment"] = evt.Reason
+		}
+		if uerr := updateBizRecord(sysCtx, rec.Id, data); uerr != nil {
+			g.Log().Warningf(sysCtx, "审批事件同步收回台账失败 instance=%s err=%v", evt.InstanceID, uerr)
+		}
+
+	case gflowservice.TaskEventReturned:
+		data := g.Map{}
+		if evt.TaskName != "" {
+			data["current_node"] = evt.TaskName
+		}
+		if evt.Reason != "" {
+			data["last_comment"] = evt.Reason
+		}
+		if rec.Status != consts.InstanceStatusActive {
+			data["status"] = consts.InstanceStatusActive
+			data["finished_at"] = nil
+		}
+		if len(data) > 0 {
+			if uerr := updateBizRecord(sysCtx, rec.Id, data); uerr != nil {
+				g.Log().Warningf(sysCtx, "审批事件同步退回台账失败 instance=%s err=%v", evt.InstanceID, uerr)
+			}
+		}
 
 	case gflowservice.TaskEventTerminated:
 		switch evt.Source {

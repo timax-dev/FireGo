@@ -4,13 +4,18 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gogf/gf/v2/errors/gerror"
+	gflowmodel "github.com/rulego/gflow-engine/model"
+	gflowservice "github.com/rulego/gflow-engine/service"
+
 	"hotgo/addons/approval/consts"
 )
 
-// NodeSpec 前端友好的审批环节描述（编译为 gflow-engine 规则链 JSON DSL）。
+// NodeSpec 前端友好的审批环节描述（1.0 线性模型，编译为 gflow-engine 规则链 JSON DSL）。
 type NodeSpec struct {
 	NodeKey      string  `json:"nodeKey"      dc:"节点唯一标识"`
 	Name         string  `json:"name"         dc:"节点名称"`
@@ -20,7 +25,93 @@ type NodeSpec struct {
 	RoleIds      []int64 `json:"roleIds"      dc:"指定审批人角色ID列表"`
 }
 
-// NormalizeNodes 规范化节点列表并校验合法性。
+// ==================== 2.0 树形设计器模型 ====================
+
+// FlowTree 树形流程设计器源 JSON。
+type FlowTree struct {
+	Nodes []*TreeNode `json:"nodes"`
+}
+
+// TreeNode 树形节点：start/approver/cc/conditionGroup。
+type TreeNode struct {
+	Id                string              `json:"id"`
+	Type              string              `json:"type"` // start / approver / cc / conditionGroup
+	Name              string              `json:"name"`
+	Description       string              `json:"description,omitempty"`
+	Approver          *ApproverNodeConfig `json:"approver,omitempty"`
+	CC                *CCNodeConfig       `json:"cc,omitempty"`
+	Nodes             []*TreeNode         `json:"nodes,omitempty"`
+	Branches          []*ConditionBranch  `json:"branches,omitempty"`
+	Timeout           *TimeoutSpec        `json:"timeout,omitempty"`
+	ActionPermissions map[string]bool     `json:"actionPermissions,omitempty"`
+	FormPermissions   map[string]string   `json:"formPermissions,omitempty"`
+}
+
+// ApproverNodeConfig 审批节点配置。
+type ApproverNodeConfig struct {
+	Type                string        `json:"type"`
+	UserIds             []string      `json:"userIds,omitempty"`
+	RoleIds             []string      `json:"roleIds,omitempty"`
+	DeptIds             []string      `json:"deptIds,omitempty"`
+	Levels              int           `json:"levels,omitempty"`
+	Expression          string        `json:"expression,omitempty"`
+	ApproveMode         string        `json:"approveMode,omitempty"`
+	VoteRule            *VoteRuleSpec `json:"voteRule,omitempty"`
+	SelfApproval        string        `json:"selfApproval,omitempty"`
+	EmptyApproverPolicy string        `json:"emptyApproverPolicy,omitempty"`
+	RejectStrategy      string        `json:"rejectStrategy,omitempty"`
+	RejectTarget        string        `json:"rejectTarget,omitempty"`
+	Timeout             *TimeoutSpec  `json:"timeout,omitempty"`
+}
+
+// VoteRuleSpec 票签阈值。
+type VoteRuleSpec struct {
+	Type  string  `json:"type"`
+	Value float64 `json:"value,omitempty"`
+}
+
+// TimeoutSpec 超时策略。
+type TimeoutSpec struct {
+	DueInMinutes int    `json:"dueInMinutes"`
+	Action       string `json:"action"`
+}
+
+// CCNodeConfig 抄送节点配置。
+type CCNodeConfig struct {
+	UserIds []string `json:"userIds"`
+}
+
+// ConditionBranch 条件分支。
+type ConditionBranch struct {
+	Key        string      `json:"key"`
+	Name       string      `json:"name"`
+	Expression string      `json:"expression"`
+	IsDefault  bool        `json:"isDefault"`
+	Nodes      []*TreeNode `json:"nodes"`
+}
+
+// AdvancedConfig 流程级高级设置（对应 ruleChain.additionalInfo）。
+type AdvancedConfig struct {
+	StarterScope      map[string]interface{} `json:"starterScope,omitempty"`
+	ActionPermissions map[string]interface{} `json:"actionPermissions,omitempty"`
+}
+
+// PreviewNode 审批流程实时预览节点。
+type PreviewNode struct {
+	NodeId       string   `json:"nodeId"`
+	NodeName     string   `json:"nodeName"`
+	NodeType     string   `json:"nodeType"` // approver / cc / conditionGroup
+	BranchKey    string   `json:"branchKey,omitempty"`
+	BranchName   string   `json:"branchName,omitempty"`
+	Expression   string   `json:"expression,omitempty"`
+	Matched      bool     `json:"matched,omitempty"`
+	ApproverType string   `json:"approverType,omitempty"`
+	ApproveMode  string   `json:"approveMode,omitempty"`
+	Approvers    []string `json:"approvers,omitempty"`
+	Summary      string   `json:"summary,omitempty"`
+}
+
+// NormalizeNodes 规范化节点列表并校验合法性（1.0 兼容）。
 func NormalizeNodes(nodes []*NodeSpec) ([]*NodeSpec, error) {
 	if len(nodes) == 0 {
 		return nil, gerror.New("至少需要配置一个审批环节")
@@ -50,14 +141,14 @@ func NormalizeNodes(nodes []*NodeSpec) ([]*NodeSpec, error) {
 			return nil, gerror.Newf("第 %d 个审批环节审批方式不合法：%d", i+1, cp.SignMode)
 		}
 		if cp.ApproverType == "" {
-			cp.ApproverType = "user"
+			cp.ApproverType = consts.ApproverTypeUser
 		}
 		switch cp.ApproverType {
-		case "user":
+		case consts.ApproverTypeUser:
 			if len(cp.UserIds) == 0 {
 				return nil, gerror.Newf("审批环节「%s」至少需要指定一名审批人", cp.Name)
 			}
-		case "role":
+		case consts.ApproverTypeRole:
 			if len(cp.RoleIds) == 0 {
 				return nil, gerror.Newf("审批环节「%s」至少需要指定一个审批角色", cp.Name)
 			}
@@ -69,7 +160,37 @@ func NormalizeNodes(nodes []*NodeSpec) ([]*NodeSpec, error) {
 	return out, nil
 }
 
-// CompileNodes 将审批环节数组确定性编译为 gflow-engine 规则链 JSON DSL。
+type dslRuleChain struct {
+	ID             string                 `json:"id"`
+	Name           string                 `json:"name"`
+	Root           bool                   `json:"root"`
+	DebugMode      bool                   `json:"debugMode"`
+	AdditionalInfo map[string]interface{} `json:"additionalInfo"`
+}
+type dslNode struct {
+	ID             string                 `json:"id"`
+	Type           string                 `json:"type"`
+	Name           string                 `json:"name"`
+	DebugMode      bool                   `json:"debugMode,omitempty"`
+	Configuration  map[string]interface{} `json:"configuration,omitempty"`
+	AdditionalInfo map[string]interface{} `json:"additionalInfo,omitempty"`
+}
+type dslConnection struct {
+	FromID string `json:"fromId"`
+	ToID   string `json:"toId"`
+	Type   string `json:"type"`
+}
+type dslMetadata struct {
+	FirstNodeIndex int             `json:"firstNodeIndex"`
+	Nodes          []dslNode       `json:"nodes"`
+	Connections    []dslConnection `json:"connections"`
+}
+type dslDefinition struct {
+	RuleChain dslRuleChain `json:"ruleChain"`
+	Metadata  dslMetadata  `json:"metadata"`
+}
+
+// CompileNodes 将审批环节数组确定性编译为 gflow-engine 规则链 JSON DSL（1.0 兼容）。
 func CompileNodes(flowKey, flowName, description string, nodes []*NodeSpec) (dsl string, normalized []*NodeSpec, err error) {
 	if strings.TrimSpace(flowKey) == "" {
 		return "", nil, gerror.New("流程标识不能为空")
@@ -82,43 +203,13 @@ func CompileNodes(flowKey, flowName, description string, nodes []*NodeSpec) (dsl
 		return "", nil, err
 	}
 
-	type ruleChain struct {
-		ID             string                 `json:"id"`
-		Name           string                 `json:"name"`
-		Root           bool                   `json:"root"`
-		DebugMode      bool                   `json:"debugMode"`
-		AdditionalInfo map[string]interface{} `json:"additionalInfo"`
-	}
-	type node struct {
-		ID             string                 `json:"id"`
-		Type           string                 `json:"type"`
-		Name           string                 `json:"name"`
-		DebugMode      bool                   `json:"debugMode,omitempty"`
-		Configuration  map[string]interface{} `json:"configuration,omitempty"`
-		AdditionalInfo map[string]interface{} `json:"additionalInfo,omitempty"`
-	}
-	type connection struct {
-		FromID string `json:"fromId"`
-		ToID   string `json:"toId"`
-		Type   string `json:"type"`
-	}
-	type metadata struct {
-		FirstNodeIndex int          `json:"firstNodeIndex"`
-		Nodes          []node       `json:"nodes"`
-		Connections    []connection `json:"connections"`
-	}
-	type definition struct {
-		RuleChain ruleChain `json:"ruleChain"`
-		Metadata  metadata  `json:"metadata"`
-	}
-
-	dslNodes := make([]node, 0, len(normalized)+2)
-	conns := make([]connection, 0, len(normalized)+1)
-	dslNodes = append(dslNodes, node{ID: "node_start", Type: "startTask", Name: "发起"})
+	dslNodes := make([]dslNode, 0, len(normalized)+2)
+	conns := make([]dslConnection, 0, len(normalized)+1)
+	dslNodes = append(dslNodes, dslNode{ID: "node_start", Type: "startTask", Name: "发起"})
 	prev := "node_start"
 	for _, spec := range normalized {
 		approver := map[string]interface{}{"type": spec.ApproverType}
-		if spec.ApproverType == "role" {
+		if spec.ApproverType == consts.ApproverTypeRole {
 			ids := make([]string, 0, len(spec.RoleIds))
 			for _, id := range spec.RoleIds {
 				ids = append(ids, fmt.Sprintf("%d", id))
@@ -131,11 +222,11 @@ func CompileNodes(flowKey, flowName, description string, nodes []*NodeSpec) (dsl
 			}
 			approver["userIds"] = ids
 		}
-		approveMode := "any"
+		approveMode := consts.ApproveModeAny
 		if spec.SignMode == consts.ApprovalSignModeAll {
-			approveMode = "all"
+			approveMode = consts.ApproveModeAll
 		}
-		dslNodes = append(dslNodes, node{
+		dslNodes = append(dslNodes, dslNode{
 			ID:        spec.NodeKey,
 			Type:      "userTask",
 			Name:      spec.Name,
@@ -143,17 +234,17 @@ func CompileNodes(flowKey, flowName, description string, nodes []*NodeSpec) (dsl
 			Configuration: map[string]interface{}{
 				"approver":    approver,
 				"approveMode": approveMode,
-				"reject":      map[string]interface{}{"strategy": "terminate"},
+				"reject":      map[string]interface{}{"strategy": consts.RejectStrategyTerminate},
 			},
 		})
-		conns = append(conns, connection{FromID: prev, ToID: spec.NodeKey, Type: "Success"})
+		conns = append(conns, dslConnection{FromID: prev, ToID: spec.NodeKey, Type: "Success"})
 		prev = spec.NodeKey
 	}
-	dslNodes = append(dslNodes, node{ID: "end", Type: "end", Name: "结束"})
-	conns = append(conns, connection{FromID: prev, ToID: "end", Type: "Success"})
+	dslNodes = append(dslNodes, dslNode{ID: "end", Type: "end", Name: "结束"})
+	conns = append(conns, dslConnection{FromID: prev, ToID: "end", Type: "Success"})
 
-	def := definition{
-		RuleChain: ruleChain{
+	def := dslDefinition{
+		RuleChain: dslRuleChain{
 			ID:        flowKey,
 			Name:      flowName,
 			Root:      true,
@@ -162,7 +253,7 @@ func CompileNodes(flowKey, flowName, description string, nodes []*NodeSpec) (dsl
 				"description": description,
 			},
 		},
-		Metadata: metadata{
+		Metadata: dslMetadata{
 			FirstNodeIndex: 0,
 			Nodes:          dslNodes,
 			Connections:    conns,
@@ -175,7 +266,434 @@ func CompileNodes(flowKey, flowName, description string, nodes []*NodeSpec) (dsl
 	return string(raw), normalized, nil
 }
 
-// ValidateDSL 校验 gflow-engine 规则链 JSON DSL 的最小合法性。
+// ParseTree 解析树形流程设计器 JSON。
+func ParseTree(treeJSON string) (*FlowTree, error) {
+	if strings.TrimSpace(treeJSON) == "" || strings.TrimSpace(treeJSON) == "{}" {
+		return nil, gerror.New("树形流程配置不能为空")
+	}
+	var tree FlowTree
+	if err := json.Unmarshal([]byte(treeJSON), &tree); err != nil {
+		return nil, gerror.Wrap(err, "解析树形流程配置失败")
+	}
+	if len(tree.Nodes) == 0 {
+		return nil, gerror.New("树形流程至少需要一个节点")
+	}
+	return &tree, nil
+}
+
+type treeCompiler struct {
+	nodes []dslNode
+	conns []dslConnection
+	ids   map[string]bool
+	order []string
+}
+
+func (c *treeCompiler) registerID(id string) error {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return gerror.New("流程节点缺少唯一标识")
+	}
+	if c.ids[id] {
+		return gerror.Newf("流程节点标识重复：%s", id)
+	}
+	c.ids[id] = true
+	return nil
+}
+
+// compileList 编译顺序节点列表并连接到 nextID；返回列表入口节点 ID。
+func (c *treeCompiler) compileList(nodes []*TreeNode, nextID string) (string, error) {
+	if len(nodes) == 0 {
+		return nextID, nil
+	}
+	// 先编译子列表（从后向前），以便连接下游 nextID。
+	next := nextID
+	entries := make([]string, len(nodes))
+	for i := len(nodes) - 1; i >= 0; i-- {
+		entry, err := c.compileNode(nodes[i], next)
+		if err != nil {
+			return "", err
+		}
+		entries[i] = entry
+		next = entry
+	}
+	return entries[0], nil
+}
+
+func (c *treeCompiler) compileNode(n *TreeNode, nextID string) (string, error) {
+	if n == nil {
+		return "", gerror.New("流程节点不能为空")
+	}
+	typ := strings.TrimSpace(n.Type)
+	// start 节点仅作为设计器占位，实际统一由 node_start 承载。
+	if typ == "start" {
+		return c.compileList(n.Nodes, nextID)
+	}
+	if err := c.registerID(strings.TrimSpace(n.Id)); err != nil {
+		return "", err
+	}
+	nodeID := strings.TrimSpace(n.Id)
+	name := strings.TrimSpace(n.Name)
+	if name == "" {
+		name = nodeID
+	}
+	switch typ {
+	case "approver":
+		if n.Approver == nil {
+			return "", gerror.Newf("审批节点「%s」缺少审批人配置", name)
+		}
+		cfg, err := buildApproverConfig(n)
+		if err != nil {
+			return "", err
+		}
+		act := defaultApproverActionPermissions()
+		for k, v := range n.ActionPermissions {
+			act[k] = v
+		}
+		fp := map[string]interface{}{}
+		for k, v := range n.FormPermissions {
+			fp[k] = v
+		}
+		ai := map[string]interface{}{
+			"description":       n.Description,
+			"actionPermissions": act,
+			"formPermissions":   fp,
+		}
+		c.nodes = append(c.nodes, dslNode{
+			ID: nodeID, Type: "userTask", Name: name, DebugMode: false,
+			Configuration: cfg, AdditionalInfo: ai,
+		})
+		c.order = append(c.order, nodeID)
+		if len(n.Nodes) > 0 {
+			childEntry, err := c.compileList(n.Nodes, nextID)
+			if err != nil {
+				return "", err
+			}
+			c.conns = append(c.conns, dslConnection{FromID: nodeID, ToID: childEntry, Type: "Success"})
+		} else {
+			c.conns = append(c.conns, dslConnection{FromID: nodeID, ToID: nextID, Type: "Success"})
+		}
+		return nodeID, nil
+	case "cc":
+		if n.CC == nil || len(cleanStrings(n.CC.UserIds)) == 0 {
+			return "", gerror.Newf("抄送节点「%s」至少需要配置一名抄送人", name)
+		}
+		c.nodes = append(c.nodes, dslNode{
+			ID: nodeID, Type: "ccTask", Name: name, DebugMode: false,
+			Configuration:  map[string]interface{}{"ccUserIds": cleanStrings(n.CC.UserIds)},
+			AdditionalInfo: map[string]interface{}{"description": n.Description},
+		})
+		c.order = append(c.order, nodeID)
+		if len(n.Nodes) > 0 {
+			childEntry, err := c.compileList(n.Nodes, nextID)
+			if err != nil {
+				return "", err
+			}
+			c.conns = append(c.conns, dslConnection{FromID: nodeID, ToID: childEntry, Type: "Success"})
+		} else {
+			c.conns = append(c.conns, dslConnection{FromID: nodeID, ToID: nextID, Type: "Success"})
+		}
+		return nodeID, nil
+	case "conditionGroup":
+		if len(n.Branches) == 0 {
+			return "", gerror.Newf("条件分支「%s」至少需要一个分支", name)
+		}
+		cases := make([]map[string]interface{}, 0, len(n.Branches))
+		type branchRoute struct {
+			key   string
+			entry string
+			isDef bool
+		}
+		routes := make([]branchRoute, 0, len(n.Branches))
+		hasDefault := false
+		afterID := nextID
+		if len(n.Nodes) > 0 {
+			var cerr error
+			afterID, cerr = c.compileList(n.Nodes, nextID)
+			if cerr != nil {
+				return "", cerr
+			}
+		}
+		for i, br := range n.Branches {
+			if br == nil {
+				return "", gerror.Newf("条件分支「%s」第 %d 个分支不能为空", name, i+1)
+			}
+			key := strings.TrimSpace(br.Key)
+			if key == "" {
+				key = fmt.Sprintf("branch_%d", i+1)
+			}
+			entry, err := c.compileList(br.Nodes, afterID)
+			if err != nil {
+				return "", err
+			}
+			if br.IsDefault {
+				if hasDefault {
+					return "", gerror.Newf("条件分支「%s」只能配置一个默认分支", name)
+				}
+				hasDefault = true
+			} else {
+				expr := strings.TrimSpace(br.Expression)
+				if expr == "" {
+					return "", gerror.Newf("条件分支「%s」分支「%s」缺少条件表达式", name, br.Name)
+				}
+				cases = append(cases, map[string]interface{}{"case": expr, "then": key})
+			}
+			routes = append(routes, branchRoute{key: key, entry: entry, isDef: br.IsDefault})
+		}
+		c.nodes = append(c.nodes, dslNode{
+			ID: nodeID, Type: "switch", Name: name, DebugMode: false,
+			Configuration:  map[string]interface{}{"cases": cases},
+			AdditionalInfo: map[string]interface{}{"description": n.Description},
+		})
+		c.order = append(c.order, nodeID)
+		for _, rt := range routes {
+			connType := rt.key
+			if rt.isDef {
+				connType = "Default"
+			}
+			if rt.entry != "" {
+				c.conns = append(c.conns, dslConnection{FromID: nodeID, ToID: rt.entry, Type: connType})
+			}
+		}
+		if !hasDefault {
+			// 未配置默认分支时显式兜底到后续节点，避免非穷尽条件卡死。
+			if afterID != "" {
+				c.conns = append(c.conns, dslConnection{FromID: nodeID, ToID: afterID, Type: "Default"})
+			}
+		}
+		return nodeID, nil
+	default:
+		return "", gerror.Newf("不支持的流程节点类型：%s", typ)
+	}
+}
+
+func buildApproverConfig(n *TreeNode) (map[string]interface{}, error) {
+	a := n.Approver
+	name := strings.TrimSpace(n.Name)
+	typ := strings.TrimSpace(a.Type)
+	if typ == "" {
+		typ = consts.ApproverTypeUser
+	}
+	switch typ {
+	case consts.ApproverTypeUser:
+		if len(cleanStrings(a.UserIds)) == 0 {
+			return nil, gerror.Newf("审批节点「%s」至少需要指定一名审批人", name)
+		}
+	case consts.ApproverTypeRole:
+		if len(cleanStrings(a.RoleIds)) == 0 {
+			return nil, gerror.Newf("审批节点「%s」至少需要指定一个审批角色", name)
+		}
+	case consts.ApproverTypeDept:
+		if len(cleanStrings(a.DeptIds)) == 0 {
+			return nil, gerror.Newf("审批节点「%s」至少需要指定一个审批部门", name)
+		}
+	case consts.ApproverTypeManager, consts.ApproverTypeMultiLevelManager:
+		if a.Levels == 0 {
+			a.Levels = 1
+		}
+		if a.Levels < -1 || a.Levels > 20 {
+			return nil, gerror.Newf("审批节点「%s」主管层级不合法：%d", name, a.Levels)
+		}
+	case consts.ApproverTypeInitiatorSelect, consts.ApproverTypeInitiatorSelf:
+	default:
+		return nil, gerror.Newf("审批节点「%s」审批人类型不合法：%s", name, typ)
+	}
+	approver := map[string]interface{}{
+		"type":       typ,
+		"userIds":    cleanStrings(a.UserIds),
+		"roleIds":    cleanStrings(a.RoleIds),
+		"deptIds":    cleanStrings(a.DeptIds),
+		"levels":     a.Levels,
+		"expression": strings.TrimSpace(a.Expression),
+	}
+	approveMode := strings.TrimSpace(a.ApproveMode)
+	if approveMode == "" {
+		approveMode = consts.ApproveModeSingle
+	}
+	switch approveMode {
+	case consts.ApproveModeSingle, consts.ApproveModeAny, consts.ApproveModeAll,
+		consts.ApproveModeSequential, consts.ApproveModeVote:
+	default:
+		return nil, gerror.Newf("审批节点「%s」审批方式不合法：%s", name, approveMode)
+	}
+	selfApproval := strings.TrimSpace(a.SelfApproval)
+	if selfApproval == "" {
+		selfApproval = consts.SelfApprovalNone
+	}
+	switch selfApproval {
+	case consts.SelfApprovalNone, consts.SelfApprovalSkip, consts.SelfApprovalAutoApprove,
+		consts.SelfApprovalDelegateToManager, consts.SelfApprovalDelegateToDeptManager:
+	default:
+		return nil, gerror.Newf("审批节点「%s」自审策略不合法：%s", name, selfApproval)
+	}
+	emptyPolicy := strings.TrimSpace(a.EmptyApproverPolicy)
+	if emptyPolicy == "" {
+		emptyPolicy = consts.EmptyPolicyTenantAdmin
+	}
+	switch emptyPolicy {
+	case consts.EmptyPolicyTenantAdmin, consts.EmptyPolicyAutoApprove, consts.EmptyPolicyPark:
+	default:
+		return nil, gerror.Newf("审批节点「%s」空审批人策略不合法：%s", name, emptyPolicy)
+	}
+	rejectStrategy := strings.TrimSpace(a.RejectStrategy)
+	if rejectStrategy == "" {
+		rejectStrategy = consts.RejectStrategyTerminate
+	}
+	rejectTarget := strings.TrimSpace(a.RejectTarget)
+	switch rejectStrategy {
+	case consts.RejectStrategyTerminate, consts.RejectStrategyToStarter, consts.RejectStrategyToPrev:
+	case consts.RejectStrategyToNode:
+		if rejectTarget == "" {
+			return nil, gerror.Newf("审批节点「%s」驳回策略为退回指定节点时必须配置目标节点", name)
+		}
+	default:
+		return nil, gerror.Newf("审批节点「%s」驳回策略不合法：%s", name, rejectStrategy)
+	}
+	cfg := map[string]interface{}{
+		"approver":            approver,
+		"approveMode":         approveMode,
+		"selfApproval":        selfApproval,
+		"emptyApproverPolicy": emptyPolicy,
+		"reject": map[string]interface{}{
+			"strategy": rejectStrategy,
+			"target":   rejectTarget,
+		},
+	}
+	if approveMode == consts.ApproveModeVote {
+		vr := a.VoteRule
+		if vr == nil {
+			vr = &VoteRuleSpec{Type: "majority"}
+		}
+		vt := strings.TrimSpace(vr.Type)
+		if vt == "" {
+			vt = "majority"
+		}
+		cfg["voteRule"] = map[string]interface{}{"type": vt, "value": vr.Value}
+	}
+	timeout := a.Timeout
+	if timeout == nil {
+		timeout = n.Timeout
+	}
+	if timeout != nil {
+		if timeout.DueInMinutes <= 0 {
+			return nil, gerror.Newf("审批节点「%s」超时时长必须大于0", name)
+		}
+		act := strings.TrimSpace(timeout.Action)
+		if act == "" {
+			act = "remind"
+		}
+		switch act {
+		case "remind", "autoApprove", "autoReject":
+		default:
+			return nil, gerror.Newf("审批节点「%s」超时动作不合法：%s", name, act)
+		}
+		cfg["timeout"] = map[string]interface{}{"dueInMinutes": timeout.DueInMinutes, "action": act}
+	}
+	return cfg, nil
+}
+
+func defaultApproverActionPermissions() map[string]bool {
+	return map[string]bool{
+		"addComment": true, "transfer": true, "delegate": true, "return": true,
+		"addSign": true, "reduceSign": true, "urge": true, "uploadAttachment": true,
+	}
+}
+
+func cleanStrings(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		v := strings.TrimSpace(s)
+		if v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// CompileTree 将树形流程设计器 JSON + 高级设置 + 表单 Schema 编译为 gflow-engine 规则链 DSL。
+func CompileTree(flowKey, flowName, description, treeJSON, advancedJSON, formSchemaJSON, formKey string) (string, error) {
+	if strings.TrimSpace(flowKey) == "" {
+		return "", gerror.New("流程标识不能为空")
+	}
+	if strings.TrimSpace(flowName) == "" {
+		flowName = flowKey
+	}
+	tree, err := ParseTree(treeJSON)
+	if err != nil {
+		return "", err
+	}
+	// 先编译主体节点：先插入结束节点占位，再编译列表。
+	c := &treeCompiler{ids: map[string]bool{"node_start": true, "end": true}}
+	entry, err := c.compileList(tree.Nodes, "end")
+	if err != nil {
+		return "", err
+	}
+	if entry == "" || entry == "end" {
+		return "", gerror.New("树形流程至少需要配置一个审批节点")
+	}
+	approverCount := 0
+	for _, n := range c.nodes {
+		if n.Type == "userTask" {
+			approverCount++
+		}
+	}
+	if approverCount == 0 {
+		return "", gerror.New("树形流程至少需要一个审批节点")
+	}
+	start := dslNode{ID: "node_start", Type: "startTask", Name: "发起", DebugMode: false}
+	end := dslNode{ID: "end", Type: "end", Name: "结束", DebugMode: false}
+	nodes := make([]dslNode, 0, len(c.nodes)+2)
+	nodes = append(nodes, start)
+	nodes = append(nodes, c.nodes...)
+	nodes = append(nodes, end)
+	conns := make([]dslConnection, 0, len(c.conns)+1)
+	conns = append(conns, dslConnection{FromID: "node_start", ToID: entry, Type: "Success"})
+	conns = append(conns, c.conns...)
+
+	additional := map[string]interface{}{"description": description}
+	var adv AdvancedConfig
+	if strings.TrimSpace(advancedJSON) != "" && strings.TrimSpace(advancedJSON) != "{}" {
+		if err := json.Unmarshal([]byte(advancedJSON), &adv); err != nil {
+			return "", gerror.Wrap(err, "解析流程高级设置失败")
+		}
+	}
+	if adv.StarterScope != nil {
+		additional["starterScope"] = adv.StarterScope
+	} else {
+		additional["starterScope"] = map[string]interface{}{"type": "all"}
+	}
+	if adv.ActionPermissions != nil {
+		additional["actionPermissions"] = adv.ActionPermissions
+	} else {
+		additional["actionPermissions"] = map[string]interface{}{
+			"withdraw": true, "suspend": true, "urge": true, "terminate": true,
+			"resubmit": true, "recall": true, "recallWindowDays": 7, "proxyAudit": true,
+		}
+	}
+	if strings.TrimSpace(formKey) != "" {
+		additional["formKey"] = formKey
+	}
+	if strings.TrimSpace(formSchemaJSON) != "" && strings.TrimSpace(formSchemaJSON) != "[]" && strings.TrimSpace(formSchemaJSON) != "{}" {
+		var formVal interface{}
+		if err := json.Unmarshal([]byte(formSchemaJSON), &formVal); err != nil {
+			return "", gerror.Wrap(err, "解析表单 Schema 失败")
+		}
+		additional["form"] = formVal
+	}
+	def := dslDefinition{
+		RuleChain: dslRuleChain{
+			ID: flowKey, Name: flowName, Root: true, DebugMode: false,
+			AdditionalInfo: additional,
+		},
+		Metadata: dslMetadata{FirstNodeIndex: 0, Nodes: nodes, Connections: conns},
+	}
+	raw, err := json.Marshal(def)
+	if err != nil {
+		return "", gerror.Wrap(err, "编译审批流 DSL 失败")
+	}
+	return string(raw), nil
+}
+
+// ValidateDSL 校验 gflow-engine 规则链 JSON DSL 合法性，并调用引擎原生配置/表达式校验。
 func ValidateDSL(dsl string) error {
 	if strings.TrimSpace(dsl) == "" {
 		return gerror.New("流程 DSL 不能为空")
@@ -229,6 +747,17 @@ func ValidateDSL(dsl string) error {
 			return gerror.Newf("流程 DSL 连线引用了不存在的节点：%s -> %s", c.FromID, c.ToID)
 		}
 	}
+	proc := &gflowmodel.WfProcess{DefinitionJSON: dsl}
+	chain, err := proc.ToRuleChain()
+	if err != nil {
+		return gerror.Wrap(err, "流程 DSL 结构非法")
+	}
+	if issues := gflowservice.ValidateChainExpressions(chain); len(issues) > 0 {
+		return gerror.Newf("流程 DSL 条件表达式非法：%s", gflowservice.FormatConditionIssues(issues))
+	}
+	if issues := gflowservice.ValidateChainConfigurations(chain); len(issues) > 0 {
+		return gerror.Newf("流程 DSL 节点配置非法：%s", gflowservice.FormatConfigIssues(issues))
+	}
 	return nil
 }
 
@@ -251,4 +780,395 @@ func MarshalNodes(nodes []*NodeSpec) (string, error) {
 		return "", gerror.Wrap(err, "序列化审批环节配置失败")
 	}
 	return string(raw), nil
+}
+
+// TreeFirstApproverNodeName 读取树形配置中的首个审批节点名称。
+func TreeFirstApproverNodeName(treeJSON string) string {
+	tree, err := ParseTree(treeJSON)
+	if err != nil {
+		return ""
+	}
+	var walk func([]*TreeNode) string
+	walk = func(nodes []*TreeNode) string {
+		for _, n := range nodes {
+			if n == nil {
+				continue
+			}
+			if n.Type == "approver" {
+				return n.Name
+			}
+			if n.Type == "conditionGroup" {
+				for _, br := range n.Branches {
+					if br != nil {
+						if name := walk(br.Nodes); name != "" {
+							return name
+						}
+					}
+				}
+				continue
+			}
+			if name := walk(n.Nodes); name != "" {
+				return name
+			}
+		}
+		return ""
+	}
+	return walk(tree.Nodes)
+}
+
+// TreeApproverNodes 返回树形配置中按声明顺序排列的审批节点快照（用于预览）。
+func TreeApproverNodes(treeJSON string) []*TreeNode {
+	tree, err := ParseTree(treeJSON)
+	if err != nil {
+		return nil
+	}
+	out := make([]*TreeNode, 0)
+	var walk func([]*TreeNode)
+	walk = func(nodes []*TreeNode) {
+		for _, n := range nodes {
+			if n == nil {
+				continue
+			}
+			if n.Type == "approver" {
+				out = append(out, n)
+			}
+			if n.Type == "conditionGroup" {
+				for _, br := range n.Branches {
+					if br != nil {
+						walk(br.Nodes)
+					}
+				}
+				continue
+			}
+			walk(n.Nodes)
+		}
+	}
+	walk(tree.Nodes)
+	return out
+}
+
+// PreviewFlowPath 依据表单变量模拟评估条件分支，返回审批链路预览。
+func PreviewFlowPath(treeJSON string, variables map[string]interface{}) ([]*PreviewNode, error) {
+	tree, err := ParseTree(treeJSON)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*PreviewNode, 0)
+	var walk func([]*TreeNode)
+	walk = func(nodes []*TreeNode) {
+		for _, n := range nodes {
+			if n == nil {
+				continue
+			}
+			switch n.Type {
+			case "start":
+				walk(n.Nodes)
+			case "approver":
+				pn := &PreviewNode{
+					NodeId: n.Id, NodeName: n.Name, NodeType: "approver",
+				}
+				if n.Approver != nil {
+					pn.ApproverType = n.Approver.Type
+					pn.ApproveMode = n.Approver.ApproveMode
+					if pn.ApproveMode == "" {
+						pn.ApproveMode = consts.ApproveModeSingle
+					}
+					ids := append([]string{}, n.Approver.UserIds...)
+					ids = append(ids, n.Approver.RoleIds...)
+					ids = append(ids, n.Approver.DeptIds...)
+					pn.Approvers = ids
+					pn.Summary = approverSummary(n.Approver)
+				}
+				out = append(out, pn)
+				walk(n.Nodes)
+			case "cc":
+				pn := &PreviewNode{NodeId: n.Id, NodeName: n.Name, NodeType: "cc"}
+				if n.CC != nil {
+					pn.Approvers = append([]string{}, n.CC.UserIds...)
+					pn.Summary = fmt.Sprintf("抄送 %s", strings.Join(n.CC.UserIds, "、"))
+				}
+				out = append(out, pn)
+				walk(n.Nodes)
+			case "conditionGroup":
+				pn := &PreviewNode{NodeId: n.Id, NodeName: n.Name, NodeType: "conditionGroup"}
+				matchedBranch := -1
+				defaultIdx := -1
+				for i, br := range n.Branches {
+					if br == nil {
+						continue
+					}
+					if br.IsDefault {
+						defaultIdx = i
+						continue
+					}
+					if matchedBranch < 0 && evalConditionExpr(br.Expression, variables) {
+						matchedBranch = i
+					}
+				}
+				if matchedBranch < 0 {
+					matchedBranch = defaultIdx
+				}
+				if matchedBranch >= 0 && matchedBranch < len(n.Branches) {
+					br := n.Branches[matchedBranch]
+					pn.BranchKey = br.Key
+					pn.BranchName = br.Name
+					pn.Expression = br.Expression
+					pn.Matched = true
+				}
+				out = append(out, pn)
+				if matchedBranch >= 0 && matchedBranch < len(n.Branches) {
+					walk(n.Branches[matchedBranch].Nodes)
+				}
+				walk(n.Nodes)
+			}
+		}
+	}
+	walk(tree.Nodes)
+	return out, nil
+}
+
+func approverSummary(a *ApproverNodeConfig) string {
+	if a == nil {
+		return ""
+	}
+	switch a.Type {
+	case consts.ApproverTypeUser:
+		return fmt.Sprintf("指定成员(%s)", strings.Join(a.UserIds, "、"))
+	case consts.ApproverTypeRole:
+		return fmt.Sprintf("指定角色(%s)", strings.Join(a.RoleIds, "、"))
+	case consts.ApproverTypeDept:
+		return fmt.Sprintf("指定部门(%s)", strings.Join(a.DeptIds, "、"))
+	case consts.ApproverTypeManager:
+		return fmt.Sprintf("直接主管(%d级)", maxInt(a.Levels, 1))
+	case consts.ApproverTypeMultiLevelManager:
+		return fmt.Sprintf("多级主管(%d级)", a.Levels)
+	case consts.ApproverTypeInitiatorSelect:
+		return "发起人自选"
+	case consts.ApproverTypeInitiatorSelf:
+		return "发起人自己"
+	}
+	return a.Type
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// evalConditionExpr 轻量条件表达式求值：支持 && / ||、括号、比较运算与 msg.xxx 变量。
+func evalConditionExpr(expr string, vars map[string]interface{}) bool {
+	e := strings.TrimSpace(expr)
+	if e == "" {
+		return false
+	}
+	e = strings.TrimSpace(stripOuterParens(e))
+	// 顶层 || 优先（短路）。
+	if parts := splitTopLevel(e, "||"); len(parts) > 1 {
+		for _, p := range parts {
+			if evalConditionExpr(p, vars) {
+				return true
+			}
+		}
+		return false
+	}
+	// 顶层 &&。
+	if parts := splitTopLevel(e, "&&"); len(parts) > 1 {
+		for _, p := range parts {
+			if !evalConditionExpr(p, vars) {
+				return false
+			}
+		}
+		return true
+	}
+	// 比较运算
+	for _, op := range []string{"<=", ">=", "==", "!=", "<", ">"} {
+		if idx := strings.Index(e, op); idx > 0 {
+			left := strings.TrimSpace(e[:idx])
+			right := strings.TrimSpace(e[idx+len(op):])
+			lv := evalValue(left, vars)
+			rv := evalValue(right, vars)
+			return compareValues(lv, rv, op)
+		}
+	}
+	v := evalValue(e, vars)
+	return truthy(v)
+}
+
+func stripOuterParens(s string) string {
+	for len(s) >= 2 && s[0] == '(' && s[len(s)-1] == ')' {
+		depth := 0
+		enclosed := true
+		for i := 0; i < len(s); i++ {
+			switch s[i] {
+			case '(':
+				depth++
+			case ')':
+				depth--
+				if depth == 0 && i < len(s)-1 {
+					enclosed = false
+				}
+			}
+			if !enclosed {
+				break
+			}
+		}
+		if !enclosed || depth != 0 {
+			break
+		}
+		s = strings.TrimSpace(s[1 : len(s)-1])
+	}
+	return s
+}
+
+func splitTopLevel(s, sep string) []string {
+	parts := make([]string, 0, 2)
+	depth := 0
+	start := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		default:
+			if depth == 0 && strings.HasPrefix(s[i:], sep) {
+				parts = append(parts, s[start:i])
+				i += len(sep) - 1
+				start = i + 1
+			}
+		}
+	}
+	parts = append(parts, s[start:])
+	if len(parts) == 1 && strings.TrimSpace(parts[0]) == strings.TrimSpace(s) && sep == ")" {
+		return nil
+	}
+	return parts
+}
+
+func evalValue(token string, vars map[string]interface{}) interface{} {
+	t := strings.TrimSpace(token)
+	if strings.HasPrefix(t, "msg.") {
+		key := strings.TrimPrefix(t, "msg.")
+		// 支持 msg.a.b 逐层读取
+		var cur interface{} = vars
+		for _, seg := range strings.Split(key, ".") {
+			m, ok := cur.(map[string]interface{})
+			if !ok {
+				return nil
+			}
+			cur, ok = m[seg]
+			if !ok {
+				return nil
+			}
+		}
+		return cur
+	}
+	if (strings.HasPrefix(t, "'") && strings.HasSuffix(t, "'")) || (strings.HasPrefix(t, "\"") && strings.HasSuffix(t, "\"")) {
+		if len(t) >= 2 {
+			return t[1 : len(t)-1]
+		}
+	}
+	if t == "true" {
+		return true
+	}
+	if t == "false" {
+		return false
+	}
+	if f, err := strconv.ParseFloat(t, 64); err == nil {
+		return f
+	}
+	return t
+}
+
+func toFloat(v interface{}) (float64, bool) {
+	switch x := v.(type) {
+	case float64:
+		return x, true
+	case float32:
+		return float64(x), true
+	case int:
+		return float64(x), true
+	case int64:
+		return float64(x), true
+	case json.Number:
+		f, err := x.Float64()
+		return f, err == nil
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
+		return f, err == nil
+	}
+	return 0, false
+}
+
+func compareValues(lv, rv interface{}, op string) bool {
+	if lf, ok := toFloat(lv); ok {
+		if rf, ok := toFloat(rv); ok {
+			switch op {
+			case "<":
+				return lf < rf
+			case "<=":
+				return lf <= rf
+			case ">":
+				return lf > rf
+			case ">=":
+				return lf >= rf
+			case "==":
+				return lf == rf
+			case "!=":
+				return lf != rf
+			}
+		}
+	}
+	ls := fmt.Sprintf("%v", lv)
+	rs := fmt.Sprintf("%v", rv)
+	switch op {
+	case "==":
+		return ls == rs
+	case "!=":
+		return ls != rs
+	case "<":
+		return ls < rs
+	case "<=":
+		return ls <= rs
+	case ">":
+		return ls > rs
+	case ">=":
+		return ls >= rs
+	}
+	return false
+}
+
+func truthy(v interface{}) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case string:
+		return x != "" && x != "false" && x != "0"
+	default:
+		if f, ok := toFloat(v); ok {
+			return f != 0
+		}
+	}
+	return true
+}
+
+// SortStringsUnique 去重排序工具（测试/预览辅助）。
+func SortStringsUnique(in []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		if s == "" || seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	sort.Strings(out)
+	return out
 }
