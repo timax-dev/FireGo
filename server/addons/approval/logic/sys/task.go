@@ -2,14 +2,17 @@ package sys
 
 import (
 	"context"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	gflowmodel "github.com/rulego/gflow-engine/model"
+	gflowservice "github.com/rulego/gflow-engine/service"
 	"github.com/rulego/gflow-engine/types/constants"
 	"github.com/rulego/gflow-engine/types/dto"
+	"github.com/rulego/gflow-engine/types/enums"
 
 	"hotgo/addons/approval/engine"
 	"hotgo/addons/approval/model/input/sysin"
@@ -43,28 +46,39 @@ func (s *sSysTask) Todo(ctx context.Context, in *sysin.TaskListInp) (list []*sys
 	roleIds, _ := e.WF.GetIdentityService().GetRoleIDsByUserID(ctx, tenantStr, actor.UserID)
 	deptIds, _ := e.WF.GetIdentityService().GetDepartmentIDsByUserID(ctx, tenantStr, actor.UserID)
 	page, perPage := normalizePage(in)
-	keyword := strings.TrimSpace(in.Keyword)
+	keyword := ""
+	if in != nil {
+		keyword = strings.TrimSpace(in.Keyword)
+	}
 	ts := e.WF.GetTaskService()
 	q := &dto.TaskQuery{
 		PageRequest: dto.PageRequest{
-			Page:     page,
-			PageSize: perPage,
+			Page:     1,
+			PageSize: 500,
 			Keyword:  keyword,
 			Status:   []string{"pending", "active", "created", "assigned"},
 		},
 		Assignee:  actor.UserID,
 		TaskTypes: []string{constants.TaskTypeUserTask},
 	}
-	tasks, total, err := ts.GetTaskList(ctx, actor, q)
+	tasks, _, err := ts.GetTaskList(ctx, actor, q)
 	if err != nil {
 		return nil, 0, gerror.Wrap(err, "查询我的待办失败")
 	}
-	// 候选池待办（角色/部门/个人候选，assignee 为空）：引擎候选过滤与 assignee 过滤互斥，单独查询合并。
-	if roleIds != nil || deptIds != nil || actor.UserID != "" {
+	// 候选池待办（角色/部门/个人候选，assignee 为空）：引擎候选过滤与 assignee 过滤互斥，合并去重后统一排序分页。
+	merged := make([]*gflowmodel.WfTask, 0, len(tasks))
+	seen := make(map[string]bool, len(tasks))
+	for _, t := range tasks {
+		if t != nil && !seen[t.ID] {
+			seen[t.ID] = true
+			merged = append(merged, t)
+		}
+	}
+	if len(roleIds) > 0 || len(deptIds) > 0 || actor.UserID != "" {
 		candQuery := &dto.TaskQuery{
 			PageRequest: dto.PageRequest{
 				Page:     1,
-				PageSize: 200,
+				PageSize: 500,
 				Keyword:  keyword,
 				Status:   []string{"pending"},
 			},
@@ -73,25 +87,33 @@ func (s *sSysTask) Todo(ctx context.Context, in *sysin.TaskListInp) (list []*sys
 			CandidateDeptIDs: deptIds,
 			TaskTypes:        []string{constants.TaskTypeUserTask},
 		}
-		candTasks, candTotal, cerr := ts.GetTaskList(ctx, actor, candQuery)
+		candTasks, _, cerr := ts.GetTaskList(ctx, actor, candQuery)
 		if cerr == nil {
-			seen := make(map[string]bool, len(tasks))
-			for _, t := range tasks {
-				seen[t.ID] = true
-			}
 			for _, t := range candTasks {
-				if !seen[t.ID] {
-					tasks = append(tasks, t)
+				if t != nil && !seen[t.ID] {
 					seen[t.ID] = true
+					merged = append(merged, t)
 				}
-			}
-			if int(candTotal) > len(candTasks) {
-				total += int64(int(candTotal) - len(candTasks))
 			}
 		}
 	}
-	list = enrichTasks(ctx, tenantId, tasks)
-	return list, int(total), nil
+	sort.SliceStable(merged, func(i, j int) bool {
+		if !merged[i].CreatedAt.Equal(merged[j].CreatedAt) {
+			return merged[i].CreatedAt.After(merged[j].CreatedAt)
+		}
+		return merged[i].ID > merged[j].ID
+	})
+	totalCount = len(merged)
+	start := (page - 1) * perPage
+	if start >= totalCount {
+		return []*sysin.TaskListModel{}, totalCount, nil
+	}
+	end := start + perPage
+	if end > totalCount {
+		end = totalCount
+	}
+	list = enrichTasks(ctx, tenantId, merged[start:end])
+	return list, totalCount, nil
 }
 
 func (s *sSysTask) Done(ctx context.Context, in *sysin.TaskListInp) (list []*sysin.TaskListModel, totalCount int, err error) {
@@ -108,11 +130,15 @@ func (s *sSysTask) Done(ctx context.Context, in *sysin.TaskListInp) (list []*sys
 	}
 	actor := actorFromCtx(ctx, false)
 	page, perPage := normalizePage(in)
+	keyword := ""
+	if in != nil {
+		keyword = strings.TrimSpace(in.Keyword)
+	}
 	q := &dto.TaskQuery{
 		PageRequest: dto.PageRequest{
 			Page:     page,
 			PageSize: perPage,
-			Keyword:  strings.TrimSpace(in.Keyword),
+			Keyword:  keyword,
 			Status:   []string{"completed", "returned", "withdrawn", "terminated"},
 		},
 		QueryHistory: true,
@@ -125,6 +151,21 @@ func (s *sSysTask) Done(ctx context.Context, in *sysin.TaskListInp) (list []*sys
 	}
 	list = enrichTasks(ctx, tenantId, tasks)
 	return list, int(total), nil
+}
+
+// ensureTaskClaimed 对处于候选池未认领状态（status=pending 且 assignee 为空）的任务自动调用
+// gflow-engine 原生 Claim（引擎内建候选人/角色/部门归属校验，非候选人 fail-closed 拒绝）。
+func ensureTaskClaimed(ctx context.Context, ts gflowservice.TaskService, actor gflowservice.Actor, taskId string) error {
+	task, err := ts.GetTask(ctx, actor, taskId)
+	if err != nil || task == nil {
+		return nil
+	}
+	if task.Status == string(enums.TaskStatusPending) && (task.Assignee == nil || strings.TrimSpace(*task.Assignee) == "") {
+		if cerr := ts.Claim(ctx, actor, taskId); cerr != nil {
+			return cerr
+		}
+	}
+	return nil
 }
 
 func (s *sSysTask) Approve(ctx context.Context, in *sysin.TaskApproveInp) (err error) {
@@ -142,7 +183,11 @@ func (s *sSysTask) Approve(ctx context.Context, in *sysin.TaskApproveInp) (err e
 		return
 	}
 	actor := actorFromCtx(ctx, false)
-	if err = e.WF.GetTaskService().Approve(ctx, actor, in.TaskId, strings.TrimSpace(in.Comment), nil); err != nil {
+	ts := e.WF.GetTaskService()
+	if err = ensureTaskClaimed(ctx, ts, actor, in.TaskId); err != nil {
+		return gerror.Wrap(err, "认领审批任务失败")
+	}
+	if err = ts.Approve(ctx, actor, in.TaskId, strings.TrimSpace(in.Comment), nil); err != nil {
 		return gerror.Wrap(err, "审批通过失败")
 	}
 	return nil
@@ -167,7 +212,11 @@ func (s *sSysTask) Reject(ctx context.Context, in *sysin.TaskRejectInp) (err err
 		return
 	}
 	actor := actorFromCtx(ctx, false)
-	if err = e.WF.GetTaskService().Reject(ctx, actor, in.TaskId, comment, nil); err != nil {
+	ts := e.WF.GetTaskService()
+	if err = ensureTaskClaimed(ctx, ts, actor, in.TaskId); err != nil {
+		return gerror.Wrap(err, "认领审批任务失败")
+	}
+	if err = ts.Reject(ctx, actor, in.TaskId, comment, nil); err != nil {
 		return gerror.Wrap(err, "审批驳回失败")
 	}
 	return nil
@@ -201,7 +250,11 @@ func (s *sSysTask) Transfer(ctx context.Context, in *sysin.TaskTransferInp) (err
 		return
 	}
 	actor := actorFromCtx(ctx, false)
-	if err = e.WF.GetTaskService().Transfer(ctx, actor, in.TaskId, strconv.FormatInt(in.ToUserId, 10), strings.TrimSpace(in.Reason)); err != nil {
+	ts := e.WF.GetTaskService()
+	if err = ensureTaskClaimed(ctx, ts, actor, in.TaskId); err != nil {
+		return gerror.Wrap(err, "认领审批任务失败")
+	}
+	if err = ts.Transfer(ctx, actor, in.TaskId, strconv.FormatInt(in.ToUserId, 10), strings.TrimSpace(in.Reason)); err != nil {
 		return gerror.Wrap(err, "转办失败")
 	}
 	return nil
@@ -293,7 +346,7 @@ func enrichTasks(ctx context.Context, tenantId int64, tasks []*gflowmodel.WfTask
 			comment = *t.Comment
 		}
 		if comment == "" {
-			comment = engine.LookupTaskComment(t.ID, instanceId)
+			comment = engine.LookupTaskComment(tenantId, t.ID)
 		}
 		item := &sysin.TaskListModel{
 			TaskId:       t.ID,

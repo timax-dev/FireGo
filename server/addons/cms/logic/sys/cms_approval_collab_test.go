@@ -9,7 +9,9 @@ import (
 
 	_ "github.com/gogf/gf/contrib/drivers/pgsql/v2"
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/util/gmeta"
 
+	portalapi "hotgo/addons/cms/api/api/portal"
 	cmsconsts "hotgo/addons/cms/consts"
 	cmsin "hotgo/addons/cms/model/input/sysin"
 	cmsservice "hotgo/addons/cms/service"
@@ -759,6 +761,70 @@ func TestCmsApprovalCollab(t *testing.T) {
 			BizType: cmsconsts.ApprovalBizTypeArticle, BizId: pendingId, InstanceId: pubPending.InstanceId, Reason: "S10清理",
 		})
 		waitCollabArticleStatus(t, adminCtx, pendingId, cmsconsts.ArticleStatusDraft, 5*time.Second)
+	})
+
+	// =========================================================================
+	// S11: 加固回归（已发布禁原地改 / 顶级栏目防环 / 停用栏目隐藏文章 / 门户路由不双前缀）
+	// =========================================================================
+	t.Run("S11_HardeningAndPortalRoute", func(t *testing.T) {
+		setCollabPublishConfig(t, adminCtx, false, "gov_single_publish", false)
+		rootCode := fmt.Sprintf("root_cycle_%d", time.Now().UnixNano())
+		if err := cmsservice.SysMenu().Edit(adminCtx, &cmsin.MenuEditInp{
+			Pid: 0, Name: "顶级防环栏目", Code: rootCode, MenuType: cmsconsts.MenuTypeContent, ShowInNav: 1, Status: consts.StatusEnabled,
+		}); err != nil {
+			t.Fatalf("S11 创建顶级栏目失败: %v", err)
+		}
+		rootVal, _ := g.DB().Model(cmsconsts.TableMenu).Ctx(context.Background()).
+			Where("tenant_id", 8).Where("code", rootCode).WhereNull("deleted_at").Value("id")
+		rootId := rootVal.Int64()
+
+		childCode := fmt.Sprintf("child_cycle_%d", time.Now().UnixNano())
+		if err := cmsservice.SysMenu().Edit(adminCtx, &cmsin.MenuEditInp{
+			Pid: rootId, Name: "子防环栏目", Code: childCode, MenuType: cmsconsts.MenuTypeContent, ShowInNav: 1, Status: consts.StatusEnabled,
+		}); err != nil {
+			t.Fatalf("S11 创建子栏目失败: %v", err)
+		}
+		childVal, _ := g.DB().Model(cmsconsts.TableMenu).Ctx(context.Background()).
+			Where("tenant_id", 8).Where("code", childCode).WhereNull("deleted_at").Value("id")
+		childId := childVal.Int64()
+
+		if err := cmsservice.SysMenu().Edit(adminCtx, &cmsin.MenuEditInp{
+			Id: rootId, Pid: childId, Name: "顶级防环栏目", Code: rootCode, MenuType: cmsconsts.MenuTypeContent, ShowInNav: 1, Status: consts.StatusEnabled,
+		}); err == nil {
+			t.Error("S11 将顶级栏目移到自己子栏目下应被防环拦截")
+		} else {
+			t.Logf("  [PASS] %-52s %s", "S11 顶级栏目移至子栏目被防环拦截", err.Error())
+		}
+
+		// 已发布文章禁止原地编辑绕过审批，且所属栏目停用后门户不可见
+		artId := createCollabArticle(t, adminCtx, childId, "S11加固文章")
+		if _, err := cmsservice.SysArticle().Publish(adminCtx, &cmsin.ArticlePublishInp{Id: artId}); err != nil {
+			t.Fatalf("S11 发布文章失败: %v", err)
+		}
+		waitCollabArticleStatus(t, adminCtx, artId, cmsconsts.ArticleStatusPublished, 3*time.Second)
+
+		if _, err := cmsservice.SysArticle().Edit(adminCtx, &cmsin.ArticleEditInp{
+			Id: artId, MenuId: childId, Title: "S11越权篡改已发布文章", Content: "<p>tampered</p>",
+		}); err == nil {
+			t.Error("S11 已发布文章不应允许原地编辑绕过审批")
+		} else {
+			t.Logf("  [PASS] %-52s %s", "S11 已发布文章禁止原地编辑", err.Error())
+		}
+
+		if err := cmsservice.SysMenu().Status(adminCtx, &cmsin.MenuStatusInp{Id: childId, Status: consts.StatusDisable}); err != nil {
+			t.Fatalf("S11 停用栏目失败: %v", err)
+		}
+		if _, err := cmsservice.SysPortal().Article(context.Background(), &cmsin.PortalArticleViewInp{TenantId: 8, Id: artId}); err == nil {
+			t.Error("S11 停用栏目下的文章不应在门户详情可见")
+		} else {
+			t.Logf("  [PASS] %-52s %s", "S11 停用栏目文章门户详情隐藏", err.Error())
+		}
+
+		// 门户 API 路由前缀校验（不产生 /api/cms/cms/articles 双前缀）
+		reqPath := gmeta.Get(portalapi.ArticlesReq{}, "path").String()
+		prefix := addons.RouterPrefix(context.Background(), consts.AppApi, "cms")
+		fullPath := prefix + reqPath
+		collabCheck(t, "S11 门户前缀与路径拼接无双 /cms", reqPath == "/articles" && prefix == "/api/cms" && fullPath == "/api/cms/articles", fullPath)
 	})
 }
 

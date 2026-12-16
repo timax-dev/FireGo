@@ -77,14 +77,15 @@ export function getArticleActionVisibility(
 ): Record<ArticleActionKey, boolean> {
   const status = String(article?.publishStatus || ARTICLE_STATUS.DRAFT);
   const pending = status === ARTICLE_STATUS.PENDING;
+  const published = status === ARTICLE_STATUS.PUBLISHED;
   const hasInstance = String(article?.approvalInstanceId || '').trim() !== '';
   const approvalEnabled = context.approvalEnabled !== false;
   return {
-    edit: !pending,
+    edit: !pending && !published,
     publish: [ARTICLE_STATUS.DRAFT, ARTICLE_STATUS.REJECTED, ARTICLE_STATUS.OFFLINE].includes(status as any),
     cancelApproval: pending && hasInstance && approvalEnabled,
     approvalDetail: hasInstance && approvalEnabled,
-    offline: status === ARTICLE_STATUS.PUBLISHED,
+    offline: published,
     delete: !pending,
   };
 }

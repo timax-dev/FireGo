@@ -60,7 +60,7 @@
                 <n-switch v-model:value="siteForm.cmsSiteStatus" />
                 <template #feedback>关闭后门户站点可能不可访问</template>
               </n-form-item>
-              <n-form-item>
+              <n-form-item v-if="hasPermission(['/cms/config/update'])">
                 <n-button type="primary" :loading="saving" @click="saveSite">保存网站配置</n-button>
               </n-form-item>
             </n-form>
@@ -99,13 +99,13 @@
                     :placeholder="meta.approvalEnabled ? '请选择默认审批流' : meta.message || '审批模块未启用'"
                   />
                 </n-form-item>
-                <n-form-item label="审批模块停用时禁止绕过发布">
+                <n-form-item label="审批模块停用时允许直接发布">
                   <n-switch v-model:value="publishForm.cmsAllowDirectPublishOnNoApproval" />
                   <template #feedback>
                     关闭时（推荐），审批模块停用将拦截发布提交；开启后允许直接发布
                   </template>
                 </n-form-item>
-                <n-form-item>
+                <n-form-item v-if="hasPermission(['/cms/config/update'])">
                   <n-button type="primary" :loading="saving" @click="savePublish">保存发布配置</n-button>
                 </n-form-item>
               </n-form>
@@ -121,16 +121,18 @@
   import { ref, computed, onMounted } from 'vue';
   import { useMessage } from 'naive-ui';
   import FileChooser from '@/components/FileChooser/index.vue';
+  import { usePermission } from '@/hooks/web/usePermission';
   import { ConfigGet, ConfigUpdate, ConfigMeta } from '@/api/addons/cms';
 
   const message = useMessage();
+  const { hasPermission } = usePermission();
   const activeTab = ref<'site' | 'publish'>('site');
   const loading = ref(false);
   const saving = ref(false);
   const siteFormRef = ref<any>(null);
   const publishFormRef = ref<any>(null);
 
-  const tabs = [
+  const tabs: Array<{ key: 'site' | 'publish'; name: string; desc: string }> = [
     { key: 'site', name: '网站基础配置', desc: '站点名称、Logo、主办单位与备案信息' },
     { key: 'publish', name: '文章发布与审批配置', desc: '发布审批开关、默认审批流与降级策略' },
   ];

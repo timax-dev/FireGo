@@ -11,9 +11,14 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 
 	_ "hotgo/addons/approval"
+	approvalconsts "hotgo/addons/approval/consts"
+	"hotgo/addons/approval/engine"
+	approvalin "hotgo/addons/approval/model/input/sysin"
+	approvalservice "hotgo/addons/approval/service"
 	"hotgo/internal/consts"
 	"hotgo/internal/library/addons"
 	"hotgo/internal/model"
+	"hotgo/internal/model/input/form"
 	mainsysin "hotgo/internal/model/input/sysin"
 	isc "hotgo/internal/service"
 )
@@ -187,4 +192,177 @@ func TestApprovalTenantIsolationAndToggle(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("撤回测试实例失败: %v", err)
 	}
+}
+
+func TestApprovalRoleCandidateAndCountersign(t *testing.T) {
+	approvalTenantVerifyDB(t)
+
+	adminCtx := approvalTenantCtx(8, 8, "ameng", "阿蒙", "tenant")
+	approver2Ctx := approvalTenantCtx(8, 11, "abai", "阿白", "user")
+	submitterCtx := approvalTenantCtx(8, 12, "tenant_submitter", "拟稿人", "user")
+
+	// 1. 查询租户 8 成员 11 所属角色，构建角色或签流程验证自动认领 + Todo totalCount + ActionableTaskId
+	roleVal, err := g.DB().Model("hg_admin_member").Ctx(context.Background()).Where("id", 11).Value("role_id")
+	if err != nil || roleVal.Int64() <= 0 {
+		t.Fatalf("读取成员 11 角色失败: val=%v err=%v", roleVal, err)
+	}
+	roleId := roleVal.Int64()
+	roleFlowKey := fmt.Sprintf("test_role_any_%d", time.Now().UnixNano())
+	if err = approvalservice.SysFlow().Edit(adminCtx, &approvalin.FlowEditInp{
+		FlowKey: roleFlowKey,
+		Name:    "角色候选或签测试",
+		Status:  approvalconsts.FlowStatusEnabled,
+		Nodes: []*engine.NodeSpec{
+			{
+				NodeKey:      "role_review",
+				Name:         "角色审核",
+				SignMode:     approvalconsts.ApprovalSignModeAny,
+				ApproverType: approvalconsts.ApproverTypeRole,
+				RoleIds:      []int64{roleId},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("创建角色审批流失败: %v", err)
+	}
+	roleBizId := time.Now().UnixNano() % 100000000
+	roleSub, err := isc.BizApproval().SubmitApproval(submitterCtx, &mainsysin.BizApprovalSubmitInp{
+		BizType:  "approval_role_test",
+		BizId:    roleBizId,
+		BizTitle: "角色候选审批单",
+		FlowKey:  roleFlowKey,
+	})
+	if err != nil {
+		t.Fatalf("发起角色审批失败: %v", err)
+	}
+
+	var todoTotal int
+	var candTaskId string
+	deadline := time.Now().Add(5 * time.Second)
+	for candTaskId == "" && time.Now().Before(deadline) {
+		list, total, lerr := approvalservice.SysTask().Todo(approver2Ctx, &approvalin.TaskListInp{
+			PageReq: form.PageReq{Page: 1, PerPage: 20},
+		})
+		if lerr == nil {
+			todoTotal = total
+			for _, item := range list {
+				if item.InstanceId == roleSub.InstanceId {
+					candTaskId = item.TaskId
+					break
+				}
+			}
+		}
+		if candTaskId == "" {
+			time.Sleep(80 * time.Millisecond)
+		}
+	}
+	approvalTenantCheck(t, "角色候选待办可查且 totalCount>0", candTaskId != "" && todoTotal > 0,
+		fmt.Sprintf("taskId=%s total=%d", candTaskId, todoTotal))
+
+	detail, err := approvalservice.SysInstance().Detail(approver2Ctx, &approvalin.InstanceDetailInp{InstanceId: roleSub.InstanceId})
+	approvalTenantCheck(t, "角色候选详情返回 ActionableTaskId", err == nil && detail != nil && detail.ActionableTaskId == candTaskId,
+		fmt.Sprintf("actionable=%s cand=%s err=%v", func() string {
+			if detail == nil {
+				return ""
+			}
+			return detail.ActionableTaskId
+		}(), candTaskId, err))
+
+	if err = approvalservice.SysTask().Approve(approver2Ctx, &approvalin.TaskApproveInp{
+		TaskId:  detail.ActionableTaskId,
+		Comment: "角色候选自动认领并同意",
+	}); err != nil {
+		t.Fatalf("角色候选自动认领审批失败: %v", err)
+	}
+	approvalTenantCheck(t, "角色候选任务自动认领并审批通过", true, roleSub.InstanceId)
+
+	// 2. 双人会签：验证各自 ActionableTaskId、部分通过时节点仍为 current、以及任务意见不串显
+	csFlowKey := fmt.Sprintf("test_countersign_%d", time.Now().UnixNano())
+	if err = approvalservice.SysFlow().Edit(adminCtx, &approvalin.FlowEditInp{
+		FlowKey: csFlowKey,
+		Name:    "双人会签测试",
+		Status:  approvalconsts.FlowStatusEnabled,
+		Nodes: []*engine.NodeSpec{
+			{
+				NodeKey:      "cs_node",
+				Name:         "双人会签",
+				SignMode:     approvalconsts.ApprovalSignModeAll,
+				ApproverType: approvalconsts.ApproverTypeUser,
+				UserIds:      []int64{8, 11},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("创建会签流程失败: %v", err)
+	}
+	csBizId := time.Now().UnixNano()%100000000 + 1
+	csSub, err := isc.BizApproval().SubmitApproval(submitterCtx, &mainsysin.BizApprovalSubmitInp{
+		BizType:  "approval_cs_test",
+		BizId:    csBizId,
+		BizTitle: "会签审批单",
+		FlowKey:  csFlowKey,
+	})
+	if err != nil {
+		t.Fatalf("发起会签审批失败: %v", err)
+	}
+
+	var d1, d2 *approvalin.InstanceDetailModel
+	deadline = time.Now().Add(5 * time.Second)
+	for (d1 == nil || d1.ActionableTaskId == "" || d2 == nil || d2.ActionableTaskId == "") && time.Now().Before(deadline) {
+		d1, _ = approvalservice.SysInstance().Detail(adminCtx, &approvalin.InstanceDetailInp{InstanceId: csSub.InstanceId})
+		d2, _ = approvalservice.SysInstance().Detail(approver2Ctx, &approvalin.InstanceDetailInp{InstanceId: csSub.InstanceId})
+		if d1 == nil || d1.ActionableTaskId == "" || d2 == nil || d2.ActionableTaskId == "" {
+			time.Sleep(80 * time.Millisecond)
+		}
+	}
+	approvalTenantCheck(t, "会签双审批人分别命中各自 ActionableTaskId",
+		d1 != nil && d2 != nil && d1.ActionableTaskId != "" && d2.ActionableTaskId != "" && d1.ActionableTaskId != d2.ActionableTaskId,
+		fmt.Sprintf("t1=%s t2=%s", func() string {
+			if d1 == nil {
+				return ""
+			}
+			return d1.ActionableTaskId
+		}(), func() string {
+			if d2 == nil {
+				return ""
+			}
+			return d2.ActionableTaskId
+		}()))
+
+	if err = approvalservice.SysTask().Approve(adminCtx, &approvalin.TaskApproveInp{
+		TaskId:  d1.ActionableTaskId,
+		Comment: "第一位会签人意见-仅归属任务1",
+	}); err != nil {
+		t.Fatalf("第一位会签人审批失败: %v", err)
+	}
+
+	midDetail, err := approvalservice.SysInstance().Detail(approver2Ctx, &approvalin.InstanceDetailInp{InstanceId: csSub.InstanceId})
+	nodeStillCurrent := err == nil && midDetail != nil && len(midDetail.Nodes) == 1 && midDetail.Nodes[0].Status == "current"
+	secondCommentClean := true
+	if midDetail != nil {
+		for _, h := range midDetail.History {
+			if h.TaskId == d2.ActionableTaskId && h.Comment != "" {
+				secondCommentClean = false
+			}
+		}
+	}
+	approvalTenantCheck(t, "会签部分通过时节点仍为 current", nodeStillCurrent, fmt.Sprintf("err=%v", err))
+	approvalTenantCheck(t, "未办理会签任务不串显他人审批意见", secondCommentClean, d2.ActionableTaskId)
+
+	if err = approvalservice.SysTask().Approve(approver2Ctx, &approvalin.TaskApproveInp{
+		TaskId:  midDetail.ActionableTaskId,
+		Comment: "第二位会签人同意",
+	}); err != nil {
+		t.Fatalf("第二位会签人审批失败: %v", err)
+	}
+	var finalStatus string
+	deadline = time.Now().Add(5 * time.Second)
+	for finalStatus != approvalconsts.InstanceStatusApproved && time.Now().Before(deadline) {
+		fd, ferr := approvalservice.SysInstance().Detail(adminCtx, &approvalin.InstanceDetailInp{InstanceId: csSub.InstanceId})
+		if ferr == nil && fd != nil {
+			finalStatus = fd.Status
+		}
+		if finalStatus != approvalconsts.InstanceStatusApproved {
+			time.Sleep(80 * time.Millisecond)
+		}
+	}
+	approvalTenantCheck(t, "双人会签全部同意后实例通过", finalStatus == approvalconsts.InstanceStatusApproved, finalStatus)
 }

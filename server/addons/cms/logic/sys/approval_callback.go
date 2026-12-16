@@ -62,10 +62,14 @@ func (c *cmsApprovalCallback) OnApprovalEvent(ctx context.Context, evt *sysin.Bi
 	default:
 		return nil
 	}
-	if _, err := cmsArticleModel(tctx).
+	mod := cmsArticleModel(tctx).
 		Where("tenant_id", evt.TenantId).
 		Where("id", evt.BizId).
-		Data(data).Update(); err != nil {
+		Where("publish_status", consts.ArticleStatusPending)
+	if strings.TrimSpace(evt.InstanceId) != "" {
+		mod = mod.Where("approval_instance_id", strings.TrimSpace(evt.InstanceId))
+	}
+	if _, err := mod.Data(data).Update(); err != nil {
 		return err
 	}
 	return nil

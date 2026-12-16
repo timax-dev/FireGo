@@ -25,7 +25,8 @@ func buildInstanceHistory(ctx context.Context, tenantId int64, instanceId string
 	}
 	ts := e.WF.GetTaskService()
 	taskMap := map[string]*gflowmodel.WfTask{}
-	if hist, herr := ts.GetHistoryTasksByProcessInstanceID(ctx, instanceId); herr == nil {
+	histCtx := gflowservice.SetUserToCtx(ctx, &actor)
+	if hist, herr := ts.GetHistoryTasksByProcessInstanceID(histCtx, instanceId); herr == nil {
 		for _, t := range hist {
 			if t != nil && t.TaskType == constants.TaskTypeUserTask {
 				taskMap[t.ID] = t
@@ -77,7 +78,7 @@ func buildInstanceHistory(ctx context.Context, tenantId int64, instanceId string
 			comment = *t.Comment
 		}
 		if comment == "" {
-			comment = engine.LookupTaskComment(t.ID, instanceId)
+			comment = engine.LookupTaskComment(tenantId, t.ID)
 		}
 		var endedAt *gtime.Time
 		if t.EndedAt != nil {
@@ -167,21 +168,31 @@ func buildNodeProgress(ctx context.Context, flowKey string, history []*mainsysin
 	}
 	for _, step := range steps {
 		hasPending := false
+		hasApproved := false
+		hasRejected := false
 		for _, item := range history {
 			if !strings.EqualFold(item.NodeKey, step.NodeKey) {
 				continue
 			}
 			switch item.Action {
 			case "approved":
-				step.Status = "approved"
+				hasApproved = true
 			case "rejected":
-				step.Status = "rejected"
+				hasRejected = true
 			case "pending":
 				hasPending = true
 			}
 		}
-		if step.Status == "pending" && hasPending {
+		switch {
+		case hasRejected:
+			step.Status = "rejected"
+		case hasPending:
+			// 会签场景下即使部分审批人已同意，只要仍有未决任务，节点仍处于 current 审批中。
 			step.Status = "current"
+		case hasApproved:
+			step.Status = "approved"
+		default:
+			step.Status = "pending"
 		}
 	}
 	return steps

@@ -63,39 +63,39 @@ CREATE TABLE IF NOT EXISTS hg_cms_article (
     KEY idx_hg_cms_article_tenant_status (tenant_id, publish_status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='政务CMS文章';
 
-INSERT INTO hg_sys_addons_config (tenant_id, addon_name, "group", name, type, "key", value, default_value, sort, tip, is_default, status, created_at, updated_at)
+INSERT INTO hg_sys_addons_config (tenant_id, addon_name, `group`, name, type, `key`, value, default_value, sort, tip, is_default, status, created_at, updated_at)
 SELECT 0, 'cms', 'site', '网站名称', 'string', 'cmsSiteName', '政务门户网站', '政务门户网站', 10, '', 1, 1, now(), now()
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x."group" = 'site' AND x."key" = 'cmsSiteName');
-INSERT INTO hg_sys_addons_config (tenant_id, addon_name, "group", name, type, "key", value, default_value, sort, tip, is_default, status, created_at, updated_at)
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x.`group` = 'site' AND x.`key` = 'cmsSiteName');
+INSERT INTO hg_sys_addons_config (tenant_id, addon_name, `group`, name, type, `key`, value, default_value, sort, tip, is_default, status, created_at, updated_at)
 SELECT 0, 'cms', 'site', '网站Logo', 'string', 'cmsSiteLogo', '', '', 20, '', 1, 1, now(), now()
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x."group" = 'site' AND x."key" = 'cmsSiteLogo');
-INSERT INTO hg_sys_addons_config (tenant_id, addon_name, "group", name, type, "key", value, default_value, sort, tip, is_default, status, created_at, updated_at)
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x.`group` = 'site' AND x.`key` = 'cmsSiteLogo');
+INSERT INTO hg_sys_addons_config (tenant_id, addon_name, `group`, name, type, `key`, value, default_value, sort, tip, is_default, status, created_at, updated_at)
 SELECT 0, 'cms', 'site', '主办单位', 'string', 'cmsGovUnit', '', '', 30, '', 1, 1, now(), now()
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x."group" = 'site' AND x."key" = 'cmsGovUnit');
-INSERT INTO hg_sys_addons_config (tenant_id, addon_name, "group", name, type, "key", value, default_value, sort, tip, is_default, status, created_at, updated_at)
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x.`group` = 'site' AND x.`key` = 'cmsGovUnit');
+INSERT INTO hg_sys_addons_config (tenant_id, addon_name, `group`, name, type, `key`, value, default_value, sort, tip, is_default, status, created_at, updated_at)
 SELECT 0, 'cms', 'site', '政务编码', 'string', 'cmsGovCode', '', '', 40, '', 1, 1, now(), now()
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x."group" = 'site' AND x."key" = 'cmsGovCode');
-INSERT INTO hg_sys_addons_config (tenant_id, addon_name, "group", name, type, "key", value, default_value, sort, tip, is_default, status, created_at, updated_at)
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x.`group` = 'site' AND x.`key` = 'cmsGovCode');
+INSERT INTO hg_sys_addons_config (tenant_id, addon_name, `group`, name, type, `key`, value, default_value, sort, tip, is_default, status, created_at, updated_at)
 SELECT 0, 'cms', 'site', 'ICP备案号', 'string', 'cmsIcpNo', '', '', 50, '', 1, 1, now(), now()
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x."group" = 'site' AND x."key" = 'cmsIcpNo');
-INSERT INTO hg_sys_addons_config (tenant_id, addon_name, "group", name, type, "key", value, default_value, sort, tip, is_default, status, created_at, updated_at)
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x.`group` = 'site' AND x.`key` = 'cmsIcpNo');
+INSERT INTO hg_sys_addons_config (tenant_id, addon_name, `group`, name, type, `key`, value, default_value, sort, tip, is_default, status, created_at, updated_at)
 SELECT 0, 'cms', 'site', '联系电话', 'string', 'cmsContactPhone', '', '', 60, '', 1, 1, now(), now()
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x."group" = 'site' AND x."key" = 'cmsContactPhone');
-INSERT INTO hg_sys_addons_config (tenant_id, addon_name, "group", name, type, "key", value, default_value, sort, tip, is_default, status, created_at, updated_at)
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x.`group` = 'site' AND x.`key` = 'cmsContactPhone');
+INSERT INTO hg_sys_addons_config (tenant_id, addon_name, `group`, name, type, `key`, value, default_value, sort, tip, is_default, status, created_at, updated_at)
 SELECT 0, 'cms', 'site', '页脚文字', 'string', 'cmsFooterText', '', '', 70, '', 1, 1, now(), now()
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x."group" = 'site' AND x."key" = 'cmsFooterText');
-INSERT INTO hg_sys_addons_config (tenant_id, addon_name, "group", name, type, "key", value, default_value, sort, tip, is_default, status, created_at, updated_at)
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x.`group` = 'site' AND x.`key` = 'cmsFooterText');
+INSERT INTO hg_sys_addons_config (tenant_id, addon_name, `group`, name, type, `key`, value, default_value, sort, tip, is_default, status, created_at, updated_at)
 SELECT 0, 'cms', 'site', '网站状态', 'bool', 'cmsSiteStatus', 'true', 'true', 80, '', 1, 1, now(), now()
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x."group" = 'site' AND x."key" = 'cmsSiteStatus');
-INSERT INTO hg_sys_addons_config (tenant_id, addon_name, "group", name, type, "key", value, default_value, sort, tip, is_default, status, created_at, updated_at)
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x.`group` = 'site' AND x.`key` = 'cmsSiteStatus');
+INSERT INTO hg_sys_addons_config (tenant_id, addon_name, `group`, name, type, `key`, value, default_value, sort, tip, is_default, status, created_at, updated_at)
 SELECT 0, 'cms', 'publish', '文章发布需要审批', 'bool', 'cmsPublishNeedApproval', 'true', 'true', 10, '', 1, 1, now(), now()
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x."group" = 'publish' AND x."key" = 'cmsPublishNeedApproval');
-INSERT INTO hg_sys_addons_config (tenant_id, addon_name, "group", name, type, "key", value, default_value, sort, tip, is_default, status, created_at, updated_at)
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x.`group` = 'publish' AND x.`key` = 'cmsPublishNeedApproval');
+INSERT INTO hg_sys_addons_config (tenant_id, addon_name, `group`, name, type, `key`, value, default_value, sort, tip, is_default, status, created_at, updated_at)
 SELECT 0, 'cms', 'publish', '默认审批流标识', 'string', 'cmsPublishFlowKey', 'gov_single_publish', 'gov_single_publish', 20, '', 1, 1, now(), now()
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x."group" = 'publish' AND x."key" = 'cmsPublishFlowKey');
-INSERT INTO hg_sys_addons_config (tenant_id, addon_name, "group", name, type, "key", value, default_value, sort, tip, is_default, status, created_at, updated_at)
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x.`group` = 'publish' AND x.`key` = 'cmsPublishFlowKey');
+INSERT INTO hg_sys_addons_config (tenant_id, addon_name, `group`, name, type, `key`, value, default_value, sort, tip, is_default, status, created_at, updated_at)
 SELECT 0, 'cms', 'publish', '审批模块停用时允许绕过发布', 'bool', 'cmsAllowDirectPublishOnNoApproval', 'false', 'false', 30, '', 1, 1, now(), now()
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x."group" = 'publish' AND x."key" = 'cmsAllowDirectPublishOnNoApproval');
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_sys_addons_config) x WHERE x.tenant_id = 0 AND x.addon_name = 'cms' AND x.`group` = 'publish' AND x.`key` = 'cmsAllowDirectPublishOnNoApproval');
 
 INSERT INTO hg_admin_menu
   (pid, level, tree, title, name, path, icon, type, redirect, permissions, permission_name,
@@ -112,7 +112,7 @@ INSERT INTO hg_admin_menu
    component, always_show, active_menu, is_root, is_frame, frame_src, keep_alive, hidden, affix,
    sort, remark, status, created_at, updated_at)
 SELECT p.id, p.level + 1, CONCAT(p.tree, 'tr_', p.id, ' '), '栏目管理', 'cms_menu', 'menu', '', 2, '',
-       '/cms/menu/tree,/cms/menu/list,/cms/menu/view,/cms/menu/edit,/cms/menu/delete,/cms/menu/status,/cms/menu/options',
+       '/cms/menu/tree,/cms/menu/list,/cms/menu/view,/cms/menu/edit,/cms/menu/delete,/cms/menu/status,/cms/menu/options,/cms/config/meta',
        '栏目管理', '/addons/cms/menu/index', 0, '', 0, 0, '', 0, 0, 0,
        10, '政务栏目树管理', 1, now(), now()
 FROM hg_admin_menu p
@@ -124,7 +124,7 @@ INSERT INTO hg_admin_menu
    component, always_show, active_menu, is_root, is_frame, frame_src, keep_alive, hidden, affix,
    sort, remark, status, created_at, updated_at)
 SELECT p.id, p.level + 1, CONCAT(p.tree, 'tr_', p.id, ' '), '文章管理', 'cms_article', 'article', '', 2, '',
-       '/cms/article/list,/cms/article/view,/cms/article/edit,/cms/article/delete,/cms/article/publish,/cms/article/offline,/cms/article/cancelApproval,/cms/article/approvalDetail',
+       '/cms/article/list,/cms/article/view,/cms/article/edit,/cms/article/delete,/cms/article/publish,/cms/article/offline,/cms/article/cancelApproval,/cms/article/approvalDetail,/cms/menu/options,/cms/config/get,/cms/config/meta',
        '文章管理', '/addons/cms/article/index', 0, '', 0, 0, '', 0, 0, 0,
        20, '政务文章与发布审批', 1, now(), now()
 FROM hg_admin_menu p
@@ -146,7 +146,7 @@ WHERE p.name = 'addon_cms'
 INSERT INTO hg_admin_role_menu (role_id, menu_id)
 SELECT r.id, m.id
 FROM hg_admin_role r, hg_admin_menu m
-WHERE r.tenant_id = 8 AND r.key = 'tenant'
+WHERE r.tenant_id = 8 AND r.`key` = 'tenant'
   AND m.name IN ('addon_cms', 'cms_menu', 'cms_article', 'cms_config')
   AND NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_admin_role_menu) rm WHERE rm.role_id = r.id AND rm.menu_id = m.id);
 

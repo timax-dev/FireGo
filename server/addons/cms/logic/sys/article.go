@@ -219,6 +219,9 @@ func (s *sSysArticle) Edit(ctx context.Context, in *sysin.ArticleEditInp) (res *
 		if existing.PublishStatus == consts.ArticleStatusPending {
 			return nil, gerror.New("文章正在审批中，请先撤回后再编辑")
 		}
+		if existing.PublishStatus == consts.ArticleStatusPublished {
+			return nil, gerror.New("文章已发布，请先下线后再编辑")
+		}
 		if _, err = cmsArticleModel(ctx).Where("id", in.Id).Data(data).Update(); err != nil {
 			return nil, gerror.Wrap(err, "更新文章失败")
 		}
@@ -340,6 +343,25 @@ func (s *sSysArticle) Publish(ctx context.Context, in *sysin.ArticlePublishInp) 
 		}
 		return nil, gerror.New("审批模块未启用，请先开启审批中心模块后再提交发布")
 	}
+	// CAS 抢占 pending 状态，防止并发双提交产生孤儿流程实例。
+	prevStatus := article.PublishStatus
+	now := gtime.Now()
+	lockRes, err := cmsArticleModel(ctx).
+		Where("id", article.Id).
+		Where("publish_status", prevStatus).
+		Data(g.Map{
+			"publish_status":    consts.ArticleStatusPending,
+			"approval_flow_key": flowKey,
+			"approval_comment":  "",
+			"updated_by":        userId,
+			"updated_at":        now,
+		}).Update()
+	if err != nil {
+		return nil, gerror.Wrap(err, "锁定文章审批状态失败")
+	}
+	if affected, _ := lockRes.RowsAffected(); affected == 0 {
+		return nil, gerror.New("文章状态已变更或正在审批中，请勿重复提交")
+	}
 	jumpPath := menuRoutePath(ctx, "cms_article", "/cms/article") + "?articleId=" + strconv.FormatInt(article.Id, 10)
 	summary := strings.TrimSpace(article.Summary)
 	if summary == "" {
@@ -358,18 +380,22 @@ func (s *sSysArticle) Publish(ctx context.Context, in *sysin.ArticlePublishInp) 
 		},
 	})
 	if err != nil {
+		_, _ = cmsArticleModel(ctx).
+			Where("id", article.Id).
+			Where("publish_status", consts.ArticleStatusPending).
+			Data(g.Map{
+				"publish_status": prevStatus,
+				"updated_by":     userId,
+				"updated_at":     gtime.Now(),
+			}).Update()
 		return nil, gerror.Wrap(err, "提交发布审批失败")
 	}
-	now := gtime.Now()
 	if _, err = cmsArticleModel(ctx).Where("id", article.Id).Data(g.Map{
-		"publish_status":       consts.ArticleStatusPending,
 		"approval_instance_id": submitted.InstanceId,
-		"approval_flow_key":    flowKey,
-		"approval_comment":     "",
 		"updated_by":           userId,
-		"updated_at":           now,
+		"updated_at":           gtime.Now(),
 	}).Update(); err != nil {
-		return nil, gerror.Wrap(err, "更新文章审批状态失败")
+		return nil, gerror.Wrap(err, "更新文章审批实例失败")
 	}
 	approvalPath := menuRoutePath(ctx, "approval_task", "/approval/task") + "?instanceId=" + url.QueryEscape(submitted.InstanceId)
 	return &sysin.ArticlePublishModel{

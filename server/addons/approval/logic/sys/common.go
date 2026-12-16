@@ -174,7 +174,7 @@ func ensureFlowDeployed(ctx context.Context, def *FlowDefRow) error {
 	if err != nil {
 		return gerror.Wrap(err, "部署审批流到引擎失败")
 	}
-	if deployed != nil && deployed.Version > 0 && deployed.Version != int32(def.Version) {
+	if def.Id > 0 && deployed != nil && deployed.Version > 0 && deployed.Version != int32(def.Version) {
 		_, _ = flowDefModel(ctx).Where("id", def.Id).Data(g.Map{"version": deployed.Version, "updated_at": gtime.Now()}).Update()
 	}
 	return nil

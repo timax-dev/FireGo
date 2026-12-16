@@ -9384,7 +9384,7 @@ INSERT INTO hg_admin_menu
    component, always_show, active_menu, is_root, is_frame, frame_src, keep_alive, hidden, affix,
    sort, remark, status, created_at, updated_at)
 SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', '栏目管理', 'cms_menu', 'menu', '', 2, '',
-       '/cms/menu/tree,/cms/menu/list,/cms/menu/view,/cms/menu/edit,/cms/menu/delete,/cms/menu/status,/cms/menu/options',
+       '/cms/menu/tree,/cms/menu/list,/cms/menu/view,/cms/menu/edit,/cms/menu/delete,/cms/menu/status,/cms/menu/options,/cms/config/meta',
        '栏目管理', '/addons/cms/menu/index', 0, '', 0, 0, '', 0, 0, 0,
        10, '政务栏目树管理', 1, now(), now()
 FROM hg_admin_menu p
@@ -9396,7 +9396,7 @@ INSERT INTO hg_admin_menu
    component, always_show, active_menu, is_root, is_frame, frame_src, keep_alive, hidden, affix,
    sort, remark, status, created_at, updated_at)
 SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', '文章管理', 'cms_article', 'article', '', 2, '',
-       '/cms/article/list,/cms/article/view,/cms/article/edit,/cms/article/delete,/cms/article/publish,/cms/article/offline,/cms/article/cancelApproval,/cms/article/approvalDetail',
+       '/cms/article/list,/cms/article/view,/cms/article/edit,/cms/article/delete,/cms/article/publish,/cms/article/offline,/cms/article/cancelApproval,/cms/article/approvalDetail,/cms/menu/options,/cms/config/get,/cms/config/meta',
        '文章管理', '/addons/cms/article/index', 0, '', 0, 0, '', 0, 0, 0,
        20, '政务文章与发布审批', 1, now(), now()
 FROM hg_admin_menu p

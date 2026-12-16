@@ -37,7 +37,7 @@
               </n-alert>
               <template v-else-if="approvalDetail">
                 <n-space class="approval-summary">
-                  <n-tag :type="statusTagType(approvalDetail.status)" :bordered="false" size="small">
+                  <n-tag :type="approvalStatusTagType(approvalDetail.status)" :bordered="false" size="small">
                     {{ dict.getLabel('approvalInstanceStatus', approvalDetail.status) || approvalDetail.status }}
                   </n-tag>
                   <span class="approval-node">当前节点：{{ approvalDetail.currentNode || '-' }}</span>
@@ -131,28 +131,21 @@
     const type = dict.getType('cmsArticleStatus', value);
     return type && type !== 'default' ? type : 'default';
   }
+  function approvalStatusTagType(value: string) {
+    const type = dict.getType('approvalInstanceStatus', value);
+    return type && type !== 'default' ? type : 'default';
+  }
   function timelineType(action: string) {
     if (action === 'approved') return 'success';
     if (action === 'rejected') return 'error';
     return 'info';
   }
   function actionTagType(action: string) {
-    if (action === 'approved') return 'success';
-    if (action === 'rejected') return 'error';
-    if (action === 'pending') return 'warning';
-    return 'default';
+    const type = dict.getType('approvalTaskStatus', action);
+    return type && type !== 'default' ? type : 'default';
   }
   function actionLabel(action: string) {
-    switch (action) {
-      case 'approved':
-        return '已通过';
-      case 'rejected':
-        return '已驳回';
-      case 'canceled':
-        return '已撤回';
-      default:
-        return '待审批';
-    }
+    return dict.getLabel('approvalTaskStatus', action) || action || '-';
   }
 
   function loadDetail(id: number) {

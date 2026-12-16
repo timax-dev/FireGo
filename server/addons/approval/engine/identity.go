@@ -86,17 +86,25 @@ func (s *FireGoIdentityService) GetDepartmentManagerUserID(ctx context.Context, 
 	if err != nil || did <= 0 {
 		return "", gerror.Newf("非法的部门标识：%q", departmentID)
 	}
-	var leader string
-	if err = handler.Model(g.DB().Model("hg_admin_dept").Ctx(tctx), &handler.Option{FilterAuth: false}).
-		Where("tenant_id", tid).Where("id", did).Fields("leader").Scan(&leader); err != nil {
+	val, err := handler.Model(g.DB().Model("hg_admin_dept").Ctx(tctx), &handler.Option{FilterAuth: false}).
+		Where("tenant_id", tid).Where("id", did).Value("leader")
+	if err != nil {
 		return "", err
 	}
-	leader = strings.TrimSpace(leader)
+	leader := strings.TrimSpace(val.String())
 	if leader == "" {
 		return "", nil
 	}
-	if _, parseErr := strconv.ParseInt(leader, 10, 64); parseErr == nil {
-		return leader, nil
+	if leaderId, parseErr := strconv.ParseInt(leader, 10, 64); parseErr == nil && leaderId > 0 {
+		cnt, cerr := identityMemberModel(tctx).
+			Where("tenant_id", tid).Where("id", leaderId).Where("status", 1).Count()
+		if cerr != nil {
+			return "", cerr
+		}
+		if cnt > 0 {
+			return strconv.FormatInt(leaderId, 10), nil
+		}
+		return "", nil
 	}
 	// leader 字段可能存姓名/账号：回查同租户启用成员。
 	vals, qerr := identityMemberModel(tctx).
@@ -156,11 +164,12 @@ func (s *FireGoIdentityService) GetUserManagerID(ctx context.Context, tenantID s
 	if err != nil || uid <= 0 {
 		return "", nil
 	}
-	var pid int64
-	if err = identityMemberModel(tctx).
-		Where("tenant_id", tid).Where("id", uid).Fields("pid").Scan(&pid); err != nil {
+	val, err := identityMemberModel(tctx).
+		Where("tenant_id", tid).Where("id", uid).Value("pid")
+	if err != nil {
 		return "", err
 	}
+	pid := val.Int64()
 	if pid <= 0 {
 		return "", nil
 	}
@@ -180,15 +189,16 @@ func (s *FireGoIdentityService) GetUserManagerHierarchy(ctx context.Context, ten
 	seen := map[string]bool{cur: true}
 	result := make([]string, 0, levels)
 	for steps := 0; cur != "" && (levels == 0 || steps < levels); steps++ {
-		var pid int64
 		uid, parseErr := strconv.ParseInt(cur, 10, 64)
 		if parseErr != nil || uid <= 0 {
 			break
 		}
-		if err = identityMemberModel(tctx).
-			Where("tenant_id", tid).Where("id", uid).Fields("pid").Scan(&pid); err != nil {
-			return nil, err
+		val, verr := identityMemberModel(tctx).
+			Where("tenant_id", tid).Where("id", uid).Value("pid")
+		if verr != nil {
+			return nil, verr
 		}
+		pid := val.Int64()
 		if pid <= 0 {
 			break
 		}
@@ -213,11 +223,12 @@ func (s *FireGoIdentityService) GetUserDepartmentID(ctx context.Context, tenantI
 	if err != nil || uid <= 0 {
 		return "", nil
 	}
-	var deptId int64
-	if err = identityMemberModel(tctx).
-		Where("tenant_id", tid).Where("id", uid).Fields("dept_id").Scan(&deptId); err != nil {
+	val, err := identityMemberModel(tctx).
+		Where("tenant_id", tid).Where("id", uid).Value("dept_id")
+	if err != nil {
 		return "", err
 	}
+	deptId := val.Int64()
 	if deptId <= 0 {
 		return "", nil
 	}
@@ -234,11 +245,12 @@ func (s *FireGoIdentityService) GetRoleIDsByUserID(ctx context.Context, tenantID
 	if err != nil || uid <= 0 {
 		return []string{}, nil
 	}
-	var roleId int64
-	if err = identityMemberModel(tctx).
-		Where("tenant_id", tid).Where("id", uid).Fields("role_id").Scan(&roleId); err != nil {
+	val, err := identityMemberModel(tctx).
+		Where("tenant_id", tid).Where("id", uid).Value("role_id")
+	if err != nil {
 		return nil, err
 	}
+	roleId := val.Int64()
 	if roleId <= 0 {
 		return []string{}, nil
 	}

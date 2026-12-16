@@ -37,9 +37,6 @@
             添加流程
           </n-button>
         </template>
-        <template #toolbar>
-          <n-button size="small" @click="reloadTable">刷新</n-button>
-        </template>
       </BasicTable>
     </n-card>
     <Edit ref="editRef" @reloadTable="reloadTable" />
@@ -83,25 +80,36 @@
         dropDownActions: [
           {
             label: '启用',
+            key: 'enable',
             ifShow: () => record.status !== 1,
-            onClick: handleStatus.bind(null, record, 1),
             auth: ['/approval/flow/status'],
           },
           {
             label: '停用',
+            key: 'disable',
             ifShow: () => record.status === 1,
-            onClick: handleStatus.bind(null, record, 2),
             auth: ['/approval/flow/status'],
           },
           {
             label: '删除',
-            onClick: handleDelete.bind(null, record),
+            key: 'delete',
             auth: ['/approval/flow/delete'],
           },
         ],
+        select: (key: string) => handleDropdownSelect(key, record),
       });
     },
   });
+
+  function handleDropdownSelect(key: string, record: State) {
+    if (key === 'enable') {
+      handleStatus(record, 1);
+    } else if (key === 'disable') {
+      handleStatus(record, 2);
+    } else if (key === 'delete') {
+      handleDelete(record);
+    }
+  }
 
   const scrollX = computed(() => adaTableScrollX(columns, actionColumn.width));
 

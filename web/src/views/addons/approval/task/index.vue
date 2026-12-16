@@ -31,9 +31,6 @@
         <template #tableTitle>
           <n-tag type="info" :bordered="false" class="tab-tip">{{ activeTabLabel }}</n-tag>
         </template>
-        <template #toolbar>
-          <n-button size="small" @click="reloadTable">刷新</n-button>
-        </template>
       </BasicTable>
     </n-card>
     <Detail ref="detailRef" @reloadTable="reloadTable" />
@@ -45,7 +42,6 @@
   import { useRoute } from 'vue-router';
   import { BasicTable, TableAction } from '@/components/Table';
   import { BasicForm, useForm } from '@/components/Form/index';
-  import { usePermission } from '@/hooks/web/usePermission';
   import {
     TaskTodo,
     TaskDone,
@@ -57,7 +53,6 @@
   import Detail from './detail.vue';
 
   const route = useRoute();
-  const { hasPermission } = usePermission();
   const actionRef = ref();
   const searchFormRef = ref<any>({});
   const detailRef = ref();
@@ -124,13 +119,14 @@
   }
 
   function handleTabChange() {
-    reloadTable();
+    actionRef.value?.reload({ page: 1 });
   }
 
   function handleDetail(record: any) {
     const instanceId = record.instanceId || record.instance_id || '';
     if (!instanceId) return;
-    detailRef.value?.openModal(instanceId);
+    const taskId = activeTab.value === 'todo' ? record.taskId || '' : '';
+    detailRef.value?.openModal(instanceId, taskId);
   }
 
   function openFromQuery() {

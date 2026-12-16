@@ -77,12 +77,12 @@ func handleTaskEvent(ctx context.Context, evt gflowservice.TaskEvent) {
 	case gflowservice.TaskEventCompleted:
 		comment := evt.Reason
 		if comment == "" {
-			comment = lookupLatestTaskComment(rec.TenantId, evt.TaskID, rec.InstanceId)
+			comment = lookupLatestTaskComment(rec.TenantId, evt.TaskID, rec.InstanceId, true)
 		}
 		finalizeRecord(sysCtx, rec, consts.InstanceStatusApproved, comment, evt, consts.EventApproved)
 
 	case gflowservice.TaskEventRejected:
-		comment := lookupLatestTaskComment(rec.TenantId, evt.TaskID, rec.InstanceId)
+		comment := lookupLatestTaskComment(rec.TenantId, evt.TaskID, rec.InstanceId, true)
 		if comment == "" {
 			comment = evt.Reason
 		}
@@ -170,9 +170,10 @@ func dispatchBizCallback(ctx context.Context, rec *BizRecord, eventType string, 
 	}
 }
 
-// lookupLatestTaskComment 从 gflow 评论表读取最近一次审批意见（引擎 rejected 事件的
-// Reason 为通用文案，真实驳回意见落在 wf_task_comment）。
-func lookupLatestTaskComment(tenantId int64, taskId, instanceId string) string {
+// lookupLatestTaskComment 从 gflow 评论表按租户读取审批意见：
+// fallbackToInstance=false 时严格限定 task_id，防止上一节点的意见串显到下一节点待办任务；
+// fallbackToInstance=true 仅用于实例终态事件补全兜底。
+func lookupLatestTaskComment(tenantId int64, taskId, instanceId string, fallbackToInstance bool) string {
 	engineMu.Lock()
 	inst := engineInst
 	engineMu.Unlock()
@@ -182,28 +183,35 @@ func lookupLatestTaskComment(tenantId int64, taskId, instanceId string) string {
 	type commentRow struct {
 		Content string `gorm:"column:content"`
 	}
-	var row commentRow
 	db := inst.WF.GetDB()
-	for _, q := range []struct {
+	tenantStr := ""
+	if tenantId > 0 {
+		tenantStr = strconv.FormatInt(tenantId, 10)
+	}
+	queries := []struct {
 		where string
 		arg   string
 	}{
 		{"task_id = ?", taskId},
-		{"process_instance_id = ?", instanceId},
-	} {
+	}
+	if fallbackToInstance {
+		queries = append(queries, struct {
+			where string
+			arg   string
+		}{"process_instance_id = ?", instanceId})
+	}
+	for _, q := range queries {
 		if q.arg == "" {
 			continue
 		}
 		var found commentRow
-		if err := db.Table("wf_task_comment").
-			Select("content").
-			Where(q.where, q.arg).
-			Order("created_at DESC").
-			Limit(1).
-			Scan(&found).Error; err == nil && found.Content != "" {
-			row = found
-			break
+		tx := db.Table("wf_task_comment").Select("content").Where(q.where, q.arg)
+		if tenantStr != "" {
+			tx = tx.Where("tenant_id = ?", tenantStr)
+		}
+		if err := tx.Order("created_at DESC").Limit(1).Scan(&found).Error; err == nil && found.Content != "" {
+			return found.Content
 		}
 	}
-	return row.Content
+	return ""
 }

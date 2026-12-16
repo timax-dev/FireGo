@@ -37,7 +37,7 @@ export const taskColumns = [
     align: 'left',
     width: 120,
     render(row) {
-      return row.taskStatus || '-';
+      return row.taskStatus ? statusTag('approvalTaskStatus', row.taskStatus) : '-';
     },
   },
   {
@@ -78,6 +78,8 @@ export function loadOptions() {
     'approvalSignMode',
     'approvalBizType',
     'approvalApproverType',
+    'approvalTaskStatus',
+    'approvalNodeStatus',
     'sys_normal_disable',
   ]);
 }

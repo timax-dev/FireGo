@@ -205,8 +205,9 @@ type InstanceNodeProgress struct {
 
 type InstanceDetailModel struct {
 	InstanceListModel
-	Nodes   []*InstanceNodeProgress         `json:"nodes"   dc:"节点进度"`
-	History []*sysin.BizApprovalHistoryItem `json:"history" dc:"审批历史时间线"`
+	ActionableTaskId string                          `json:"actionableTaskId" dc:"当前用户可处理的任务ID（含已分配与角色候选池待认领任务）"`
+	Nodes            []*InstanceNodeProgress         `json:"nodes"            dc:"节点进度"`
+	History          []*sysin.BizApprovalHistoryItem `json:"history"          dc:"审批历史时间线"`
 }
 
 type InstanceCancelInp struct {

@@ -8,7 +8,7 @@ import (
 )
 
 type ArticlesReq struct {
-	g.Meta `path:"/cms/articles" method:"get" tags:"CMS门户" summary:"获取已发布文章列表"`
+	g.Meta `path:"/articles" method:"get" tags:"CMS门户" summary:"获取已发布文章列表"`
 	sysin.PortalListInp
 }
 
@@ -18,7 +18,7 @@ type ArticlesRes struct {
 }
 
 type ArticleReq struct {
-	g.Meta `path:"/cms/article" method:"get" tags:"CMS门户" summary:"获取已发布文章详情"`
+	g.Meta `path:"/article" method:"get" tags:"CMS门户" summary:"获取已发布文章详情"`
 	sysin.PortalArticleViewInp
 }
 
@@ -27,7 +27,7 @@ type ArticleRes struct {
 }
 
 type MenusReq struct {
-	g.Meta `path:"/cms/menus" method:"get" tags:"CMS门户" summary:"获取门户导航栏目"`
+	g.Meta `path:"/menus" method:"get" tags:"CMS门户" summary:"获取门户导航栏目"`
 	sysin.PortalMenuInp
 }
 
@@ -36,7 +36,7 @@ type MenusRes struct {
 }
 
 type SiteReq struct {
-	g.Meta `path:"/cms/site" method:"get" tags:"CMS门户" summary:"获取门户网站配置"`
+	g.Meta `path:"/site" method:"get" tags:"CMS门户" summary:"获取门户网站配置"`
 	sysin.PortalSiteInp
 }
 

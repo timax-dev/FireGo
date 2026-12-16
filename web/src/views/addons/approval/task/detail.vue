@@ -192,6 +192,7 @@
   const loading = ref(false);
   const detail = ref<any>({});
   const currentInstanceId = ref('');
+  const preferredTaskId = ref('');
   const actionLoading = ref(false);
   const actionForm = ref({ comment: '' });
 
@@ -209,16 +210,31 @@
     }))
   );
 
-  const pendingTask = computed(() => {
-    const history = detail.value?.history || [];
-    return history.find((item: any) => item.action === 'pending' && item.taskId);
-  });
   const currentUserId = computed(() => userStore.info?.id);
-  const isApprover = computed(() => {
-    if (!pendingTask.value) return false;
-    if (!currentUserId.value) return false;
-    return String(pendingTask.value.assignee) === String(currentUserId.value);
+  const actionableTaskId = computed(() => {
+    if (detail.value?.status !== 'active') return '';
+    const history: any[] = detail.value?.history || [];
+    if (preferredTaskId.value) {
+      const preferred = history.find(
+        (item: any) => item.taskId === preferredTaskId.value && item.action === 'pending'
+      );
+      if (preferred) {
+        return preferred.taskId;
+      }
+    }
+    if (detail.value?.actionableTaskId) {
+      return String(detail.value.actionableTaskId);
+    }
+    if (!currentUserId.value) return '';
+    const mine = history.find(
+      (item: any) =>
+        item.action === 'pending' &&
+        item.taskId &&
+        String(item.assignee) === String(currentUserId.value)
+    );
+    return mine?.taskId || '';
   });
+  const isApprover = computed(() => Boolean(actionableTaskId.value));
   const isSubmitter = computed(() => {
     if (!detail.value?.submitterId || !currentUserId.value) return false;
     return String(detail.value.submitterId) === String(currentUserId.value);
@@ -233,52 +249,18 @@
     return type && type !== 'default' ? type : 'default';
   }
   function nodeTagType(status: string) {
-    switch (status) {
-      case 'approved':
-        return 'success';
-      case 'rejected':
-        return 'error';
-      case 'current':
-        return 'warning';
-      default:
-        return 'default';
-    }
+    const type = dict.getType('approvalNodeStatus', status);
+    return type && type !== 'default' ? type : 'default';
   }
   function nodeStatusLabel(status: string) {
-    switch (status) {
-      case 'approved':
-        return '已通过';
-      case 'rejected':
-        return '已驳回';
-      case 'current':
-        return '审批中';
-      default:
-        return '待审批';
-    }
+    return dict.getLabel('approvalNodeStatus', status) || status || '-';
   }
   function actionLabel(action: string) {
-    switch (action) {
-      case 'approved':
-        return '已通过';
-      case 'rejected':
-        return '已驳回';
-      case 'canceled':
-        return '已撤回';
-      default:
-        return '待审批';
-    }
+    return dict.getLabel('approvalTaskStatus', action) || action || '-';
   }
   function actionTagType(action: string) {
-    switch (action) {
-      case 'approved':
-        return 'success';
-      case 'rejected':
-        return 'error';
-      case 'canceled':
-        return 'default';
-      default:
-        return 'warning';
-    }
+    const type = dict.getType('approvalTaskStatus', action);
+    return type && type !== 'default' ? type : 'default';
   }
   function timelineType(action: string) {
     switch (action) {
@@ -312,11 +294,12 @@
   }
 
   function handleApprove() {
-    if (!pendingTask.value) return;
+    if (!actionableTaskId.value) return;
     actionLoading.value = true;
-    TaskApprove({ taskId: pendingTask.value.taskId, comment: actionForm.value.comment || '' })
+    TaskApprove({ taskId: actionableTaskId.value, comment: actionForm.value.comment || '' })
       .then(() => {
         message.success('审批通过');
+        preferredTaskId.value = '';
         refreshAfterAction();
       })
       .finally(() => {
@@ -325,15 +308,16 @@
   }
 
   function handleReject() {
-    if (!pendingTask.value) return;
+    if (!actionableTaskId.value) return;
     if (!actionForm.value.comment || !actionForm.value.comment.trim()) {
       message.error('驳回意见不能为空');
       return;
     }
     actionLoading.value = true;
-    TaskReject({ taskId: pendingTask.value.taskId, comment: actionForm.value.comment.trim() })
+    TaskReject({ taskId: actionableTaskId.value, comment: actionForm.value.comment.trim() })
       .then(() => {
         message.success('已驳回');
+        preferredTaskId.value = '';
         refreshAfterAction();
       })
       .finally(() => {
@@ -350,20 +334,21 @@
   }
 
   function handleTransfer() {
-    if (!pendingTask.value) return;
+    if (!actionableTaskId.value) return;
     if (!transferForm.value.toUserId) {
       message.error('请选择目标成员');
       return;
     }
     transferLoading.value = true;
     TaskTransfer({
-      taskId: pendingTask.value.taskId,
+      taskId: actionableTaskId.value,
       toUserId: transferForm.value.toUserId,
       reason: transferForm.value.reason || '',
     })
       .then(() => {
         message.success('转办成功');
         transferVisible.value = false;
+        preferredTaskId.value = '';
         refreshAfterAction();
       })
       .finally(() => {
@@ -396,9 +381,10 @@
     router.push(detail.value.jumpPath);
   }
 
-  function openModal(instanceId: string) {
+  function openModal(instanceId: string, taskId = '') {
     showModal.value = true;
     detail.value = {};
+    preferredTaskId.value = taskId;
     loadDetail(instanceId);
   }
 

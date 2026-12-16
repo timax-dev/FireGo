@@ -8,6 +8,9 @@ import (
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/rulego/gflow-engine/types/constants"
+	"github.com/rulego/gflow-engine/types/dto"
+	"github.com/rulego/gflow-engine/types/enums"
 
 	"hotgo/addons/approval/consts"
 	"hotgo/addons/approval/engine"
@@ -131,12 +134,52 @@ func (s *sSysInstance) Detail(ctx context.Context, in *sysin.InstanceDetailInp) 
 		return nil, gerror.New("审批实例不存在")
 	}
 	actor := actorFromCtx(ctx, false)
-	history, _, herr := buildInstanceHistory(ctx, tenantId, instanceId, actor)
+	history, tasks, herr := buildInstanceHistory(ctx, tenantId, instanceId, actor)
 	if herr != nil {
 		return nil, herr
 	}
+	actionableTaskId := ""
+	if rec.Status == consts.InstanceStatusActive {
+		// 1. 优先匹配直接指派给当前用户的活跃任务（兼容多人会签/多人或签）。
+		for _, t := range tasks {
+			if t == nil || t.Assignee == nil || strings.TrimSpace(*t.Assignee) != actor.UserID {
+				continue
+			}
+			switch t.Status {
+			case string(enums.TaskStatusPending), string(enums.TaskStatusActive), string(enums.TaskStatusCreated), string(enums.TaskStatusAssigned):
+				actionableTaskId = t.ID
+			}
+			if actionableTaskId != "" {
+				break
+			}
+		}
+		// 2. 若未直接指派，检查当前用户是否命中该实例的角色/部门/个人候选池待办。
+		if actionableTaskId == "" {
+			if e, eerr := engine.EnsureEngine(ctx); eerr == nil {
+				tenantStr := strconv.FormatInt(tenantId, 10)
+				roleIds, _ := e.WF.GetIdentityService().GetRoleIDsByUserID(ctx, tenantStr, actor.UserID)
+				deptIds, _ := e.WF.GetIdentityService().GetDepartmentIDsByUserID(ctx, tenantStr, actor.UserID)
+				candTasks, _, cerr := e.WF.GetTaskService().GetTaskList(ctx, actor, &dto.TaskQuery{
+					PageRequest: dto.PageRequest{
+						Page:     1,
+						PageSize: 10,
+						Status:   []string{string(enums.TaskStatusPending)},
+					},
+					InstanceID:       &instanceId,
+					CandidateUser:    actor.UserID,
+					CandidateRoleIDs: roleIds,
+					CandidateDeptIDs: deptIds,
+					TaskTypes:        []string{constants.TaskTypeUserTask},
+				})
+				if cerr == nil && len(candTasks) > 0 && candTasks[0] != nil {
+					actionableTaskId = candTasks[0].ID
+				}
+			}
+		}
+	}
 	res = &sysin.InstanceDetailModel{
 		InstanceListModel: *toInstanceModel(rec),
+		ActionableTaskId:  actionableTaskId,
 		History:           history,
 		Nodes:             make([]*sysin.InstanceNodeProgress, 0),
 	}

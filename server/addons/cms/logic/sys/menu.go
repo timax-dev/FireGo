@@ -100,6 +100,9 @@ func (s *sSysMenu) View(ctx context.Context, in *sysin.MenuViewInp) (res *sysin.
 	if _, _, err = requireTenantIdentity(ctx); err != nil {
 		return
 	}
+	if in == nil || in.Id <= 0 {
+		return nil, gerror.New("栏目ID不能为空")
+	}
 	row, err := loadMenuByID(ctx, in.Id)
 	if err != nil {
 		return
@@ -166,20 +169,22 @@ func (s *sSysMenu) Edit(ctx context.Context, in *sysin.MenuEditInp) (err error) 
 		if perr != nil {
 			return gerror.New("上级栏目不存在")
 		}
-		// 防环：沿父链向上检查
+		// 防环：沿父链完整向上检查（包含顶级父节点 Pid==0 的场景），并防已有脏环死循环。
+		visited := map[int64]bool{}
 		cursor := parent
-		for cursor != nil && cursor.Pid > 0 {
+		for cursor != nil {
 			if in.Id > 0 && cursor.Id == in.Id {
-				return gerror.New("上级栏目不能选择自身的子栏目")
+				return gerror.New("上级栏目不能选择自身或自身的子栏目")
 			}
+			if visited[cursor.Id] || cursor.Pid <= 0 {
+				break
+			}
+			visited[cursor.Id] = true
 			next, nerr := loadMenuByID(ctx, cursor.Pid)
 			if nerr != nil {
 				break
 			}
 			cursor = next
-		}
-		if in.Id > 0 && parent.Id == in.Id {
-			return gerror.New("上级栏目不能选择自身")
 		}
 		level = parent.Level + 1
 		treePath = parent.Tree + "tr_" + g.NewVar(parent.Id).String() + " "

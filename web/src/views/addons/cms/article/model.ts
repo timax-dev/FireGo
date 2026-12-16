@@ -164,6 +164,7 @@ export function loadOptions() {
     'cmsArticleStatus',
     'sys_normal_disable',
     'approvalInstanceStatus',
+    'approvalTaskStatus',
     'approvalBizType',
     'approvalSignMode',
   ]);

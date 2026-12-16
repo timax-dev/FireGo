@@ -19,7 +19,7 @@
               <n-gi span="2">
                 <n-form-item label="上级栏目" path="pid">
                   <n-tree-select
-                    v-model:value="formValue.pid"
+                    v-model:value="parentPid"
                     key-field="id"
                     label-field="name"
                     default-expand-all
@@ -134,6 +134,12 @@
   });
 
   const dialogWidth = computed(() => adaModalWidth(780));
+  const parentPid = computed<number | null>({
+    get: () => (formValue.value.pid && formValue.value.pid > 0 ? formValue.value.pid : null),
+    set: (val) => {
+      formValue.value.pid = val ? Number(val) : 0;
+    },
+  });
   const menuTypeOptions = computed(() => dict.getOptionUnRef('cmsMenuType') ?? []);
   const needApprovalOptions = computed(() => dict.getOptionUnRef('cmsNeedApproval') ?? []);
   const statusOptions = computed(() => dict.getOptionUnRef('sys_normal_disable') ?? []);

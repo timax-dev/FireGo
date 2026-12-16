@@ -122,7 +122,7 @@ func UpdateBizRecord(ctx context.Context, id int64, data g.Map) error {
 	return updateBizRecord(ctx, id, data)
 }
 
-// LookupTaskComment 读取任一任务/实例最近一条审批意见（引擎评论表）。
-func LookupTaskComment(taskId, instanceId string) string {
-	return lookupLatestTaskComment(0, taskId, instanceId)
+// LookupTaskComment 按租户与任务ID读取该任务的最近一条审批意见（不跨任务回退）。
+func LookupTaskComment(tenantId int64, taskId string) string {
+	return lookupLatestTaskComment(tenantId, taskId, "", false)
 }

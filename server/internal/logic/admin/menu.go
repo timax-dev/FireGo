@@ -248,8 +248,8 @@ func filterPlaneMenus(allMenus []*adminin.MenuRouteSummary, platform bool) []*ad
 		platformOnly := consts.IsPlatformOnlyMenuName(menu.Name) || consts.IsPlatformOnlyPermission(menu.Permissions)
 		_, isTenantRoot := tenantRoots[menu.Name]
 		// 插件租户域根菜单统一约定 addon_<name> 命名；测试进程未必加载插件注册表，
-		// 以命名约定兜底识别租户专属根菜单，平台超管菜单树不展示租户业务入口。
-		isTenantPluginRoot := strings.HasPrefix(menu.Name, "addon_")
+		// 以命名约定兜底识别租户专属根菜单（须排除显式登记的平台专属模块），平台超管菜单树不展示租户业务入口。
+		isTenantPluginRoot := strings.HasPrefix(menu.Name, "addon_") && !platformOnly
 		if platform && (menu.Name == "generateDemo" || isTenantRoot || isTenantPluginRoot) {
 			blocked[menu.Id] = struct{}{}
 			continue

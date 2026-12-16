@@ -95,6 +95,9 @@ func (s *sSysFlow) View(ctx context.Context, in *sysin.FlowViewInp) (res *sysin.
 	if _, _, err = requireTenantIdentity(ctx); err != nil {
 		return
 	}
+	if in == nil || in.Id <= 0 {
+		return nil, gerror.New("流程ID不能为空")
+	}
 	row, err := loadFlowDefByID(ctx, in.Id)
 	if err != nil {
 		return
@@ -153,13 +156,14 @@ func (s *sSysFlow) Edit(ctx context.Context, in *sysin.FlowEditInp) (err error) 
 		"updated_at":  gtime.Now(),
 	}
 	var oldKey string
-	var flowId int64
+	var existingVersion int
 	if in.Id > 0 {
 		existing, lerr := loadFlowDefByID(ctx, in.Id)
 		if lerr != nil {
 			return lerr
 		}
 		oldKey = existing.FlowKey
+		existingVersion = existing.Version
 		dup, derr := flowDefModel(ctx).Where("flow_key", in.FlowKey).WhereNot("id", in.Id).Count()
 		if derr != nil {
 			return gerror.Wrap(derr, "校验流程标识失败")
@@ -167,11 +171,6 @@ func (s *sSysFlow) Edit(ctx context.Context, in *sysin.FlowEditInp) (err error) 
 		if dup > 0 {
 			return gerror.New("流程标识已存在")
 		}
-		cols["version"] = existing.Version + 1
-		if _, err = flowDefModel(ctx).Where("id", in.Id).Data(cols).Update(); err != nil {
-			return gerror.Wrap(err, "更新审批流失败")
-		}
-		flowId = in.Id
 	} else {
 		dup, derr := flowDefModel(ctx).Where("flow_key", in.FlowKey).Count()
 		if derr != nil {
@@ -180,6 +179,35 @@ func (s *sSysFlow) Edit(ctx context.Context, in *sysin.FlowEditInp) (err error) 
 		if dup > 0 {
 			return gerror.New("流程标识已存在")
 		}
+	}
+
+	// 启用态先向 gflow-engine 校验并部署，防止部署失败却在 hg_approval_flow_def 留下脏数据。
+	if in.Status == consts.FlowStatusEnabled {
+		previewRow := &FlowDefRow{
+			TenantId:    tenantId,
+			FlowKey:     in.FlowKey,
+			Name:        in.Name,
+			Category:    in.Category,
+			Description: in.Description,
+			NodesJson:   nodesJson,
+			DslJson:     dsl,
+			Status:      in.Status,
+			CreatedBy:   userId,
+			UpdatedBy:   userId,
+		}
+		if err = ensureFlowDeployed(ctx, previewRow); err != nil {
+			return err
+		}
+	}
+
+	var flowId int64
+	if in.Id > 0 {
+		cols["version"] = existingVersion + 1
+		if _, err = flowDefModel(ctx).Where("id", in.Id).Data(cols).Update(); err != nil {
+			return gerror.Wrap(err, "更新审批流失败")
+		}
+		flowId = in.Id
+	} else {
 		cols["tenant_id"] = tenantId
 		cols["version"] = 1
 		cols["created_by"] = userId
@@ -195,9 +223,7 @@ func (s *sSysFlow) Edit(ctx context.Context, in *sysin.FlowEditInp) (err error) 
 		return err
 	}
 	if row.Status == consts.FlowStatusEnabled {
-		if err = ensureFlowDeployed(ctx, row); err != nil {
-			return err
-		}
+		_ = ensureFlowDeployed(ctx, row)
 		if oldKey != "" && oldKey != row.FlowKey {
 			_ = retireFlowKey(ctx, tenantId, oldKey, strconv.FormatInt(contexts.GetUserId(ctx), 10))
 		}

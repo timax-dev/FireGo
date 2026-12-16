@@ -5,13 +5,14 @@ import (
 	"strings"
 
 	"github.com/gogf/gf/v2/errors/gerror"
-	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/util/gconv"
 
 	"hotgo/addons/cms/consts"
 	"hotgo/addons/cms/model/input/sysin"
 	"hotgo/addons/cms/service"
 )
+
+const maxPortalPerPage = 100
 
 type sSysPortal struct{}
 
@@ -21,22 +22,64 @@ func init() {
 	service.RegisterSysPortal(NewSysPortal())
 }
 
+func isPortalSiteEnabled(tenantId int64) bool {
+	cfg, err := getConfigGroup(portalTenantCtx(tenantId), consts.ConfigGroupSite)
+	if err != nil {
+		return true
+	}
+	if v, ok := cfg[consts.ConfigKeySiteStatus]; ok && v != nil {
+		return gconv.Bool(v)
+	}
+	return true
+}
+
+func loadEnabledMenuDirectory(ctx context.Context, tenantId int64) (map[int64]*cmsMenuRow, []int64, error) {
+	var rows []*cmsMenuRow
+	if err := cmsMenuModel(ctx).
+		Where("tenant_id", tenantId).
+		Where("status", 1).
+		OrderAsc("sort").OrderAsc("id").
+		Scan(&rows); err != nil {
+		return nil, nil, gerror.Wrap(err, "读取启用栏目目录失败")
+	}
+	dir := make(map[int64]*cmsMenuRow, len(rows))
+	ids := make([]int64, 0, len(rows))
+	for _, r := range rows {
+		dir[r.Id] = r
+		ids = append(ids, r.Id)
+	}
+	return dir, ids, nil
+}
+
 func (s *sSysPortal) Articles(ctx context.Context, in *sysin.PortalListInp) (list []*sysin.PortalArticleModel, totalCount int, err error) {
+	if err = requireCmsModule(ctx); err != nil {
+		return nil, 0, err
+	}
 	if in == nil || in.TenantId <= 0 {
 		return nil, 0, gerror.New("租户ID不能为空")
 	}
+	if !isPortalSiteEnabled(in.TenantId) {
+		return []*sysin.PortalArticleModel{}, 0, nil
+	}
 	sysCtx := systemTenantCtx(in.TenantId, "cms-portal-articles")
-	dir, err := loadMenuDirectory(sysCtx)
+	dir, enabledIds, err := loadEnabledMenuDirectory(sysCtx, in.TenantId)
 	if err != nil {
 		return nil, 0, err
 	}
+	if len(enabledIds) == 0 {
+		return []*sysin.PortalArticleModel{}, 0, nil
+	}
 	mod := cmsArticleModel(sysCtx).
 		Where("tenant_id", in.TenantId).
-		Where("publish_status", consts.ArticleStatusPublished)
+		Where("publish_status", consts.ArticleStatusPublished).
+		WhereIn("menu_id", enabledIds)
 	if kw := strings.TrimSpace(in.Keyword); kw != "" {
 		mod = mod.WhereLike("title", "%"+kw+"%")
 	}
 	if in.MenuId > 0 {
+		if dir[in.MenuId] == nil {
+			return []*sysin.PortalArticleModel{}, 0, nil
+		}
 		mod = mod.WhereIn("menu_id", descendantMenuIDs(dir, in.MenuId))
 	}
 	page, perPage := in.Page, in.PerPage
@@ -45,6 +88,9 @@ func (s *sSysPortal) Articles(ctx context.Context, in *sysin.PortalListInp) (lis
 	}
 	if perPage <= 0 {
 		perPage = 10
+	}
+	if perPage > maxPortalPerPage {
+		perPage = maxPortalPerPage
 	}
 	var rows []*cmsArticleRow
 	if err = mod.Page(page, perPage).OrderDesc("is_top").OrderAsc("sort").OrderDesc("published_at").OrderDesc("id").
@@ -77,8 +123,14 @@ func (s *sSysPortal) Articles(ctx context.Context, in *sysin.PortalListInp) (lis
 }
 
 func (s *sSysPortal) Article(ctx context.Context, in *sysin.PortalArticleViewInp) (res *sysin.PortalArticleViewModel, err error) {
+	if err = requireCmsModule(ctx); err != nil {
+		return nil, err
+	}
 	if in == nil || in.TenantId <= 0 || in.Id <= 0 {
 		return nil, gerror.New("租户ID与文章ID不能为空")
+	}
+	if !isPortalSiteEnabled(in.TenantId) {
+		return nil, gerror.New("站点暂未开放访问")
 	}
 	sysCtx := systemTenantCtx(in.TenantId, "cms-portal-article")
 	var row *cmsArticleRow
@@ -92,11 +144,15 @@ func (s *sSysPortal) Article(ctx context.Context, in *sysin.PortalArticleViewInp
 	if row == nil || row.Id == 0 {
 		return nil, gerror.New("文章不存在或未发布")
 	}
-	dir, _ := loadMenuDirectory(sysCtx)
-	menuName := ""
-	if m := dir[row.MenuId]; m != nil {
-		menuName = m.Name
+	dir, _, err := loadEnabledMenuDirectory(sysCtx, in.TenantId)
+	if err != nil {
+		return nil, err
 	}
+	menu := dir[row.MenuId]
+	if menu == nil {
+		return nil, gerror.New("文章不存在或未发布")
+	}
+	menuName := menu.Name
 	res = &sysin.PortalArticleViewModel{
 		PortalArticleModel: sysin.PortalArticleModel{
 			Id:          row.Id,
@@ -120,8 +176,14 @@ func (s *sSysPortal) Article(ctx context.Context, in *sysin.PortalArticleViewInp
 }
 
 func (s *sSysPortal) Menus(ctx context.Context, in *sysin.PortalMenuInp) (list []*sysin.PortalMenuModel, err error) {
+	if err = requireCmsModule(ctx); err != nil {
+		return nil, err
+	}
 	if in == nil || in.TenantId <= 0 {
 		return nil, gerror.New("租户ID不能为空")
+	}
+	if !isPortalSiteEnabled(in.TenantId) {
+		return []*sysin.PortalMenuModel{}, nil
 	}
 	sysCtx := systemTenantCtx(in.TenantId, "cms-portal-menus")
 	var rows []*cmsMenuRow
@@ -162,6 +224,9 @@ func (s *sSysPortal) Menus(ctx context.Context, in *sysin.PortalMenuInp) (list [
 }
 
 func (s *sSysPortal) Site(ctx context.Context, in *sysin.PortalSiteInp) (res *sysin.PortalSiteModel, err error) {
+	if err = requireCmsModule(ctx); err != nil {
+		return nil, err
+	}
 	if in == nil || in.TenantId <= 0 {
 		return nil, gerror.New("租户ID不能为空")
 	}
@@ -185,6 +250,3 @@ func (s *sSysPortal) Site(ctx context.Context, in *sysin.PortalSiteInp) (res *sy
 	}
 	return res, nil
 }
-
-// 保证 g 包在本文件被使用（g.Map 类型在 portal 解析中可能为空时无需额外处理）。
-var _ = g.Map{}

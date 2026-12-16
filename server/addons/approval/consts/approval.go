@@ -12,6 +12,8 @@ func init() {
 	dict.RegisterEnums("approvalSignMode", "审批方式选项", ApprovalSignModeOptions)
 	dict.RegisterEnums("approvalBizType", "审批业务类型选项", ApprovalBizTypeOptions)
 	dict.RegisterEnums("approvalApproverType", "审批人类型选项", ApprovalApproverTypeOptions)
+	dict.RegisterEnums("approvalTaskStatus", "审批任务状态选项", ApprovalTaskStatusOptions)
+	dict.RegisterEnums("approvalNodeStatus", "审批节点状态选项", ApprovalNodeStatusOptions)
 }
 
 // 流程定义状态
@@ -88,4 +90,27 @@ const (
 var ApprovalApproverTypeOptions = []*model.Option{
 	dict.GenPrimaryOption(ApproverTypeUser, "指定成员"),
 	dict.GenInfoOption(ApproverTypeRole, "指定角色"),
+}
+
+// ApprovalTaskStatusOptions 审批任务状态/动作选项
+var ApprovalTaskStatusOptions = []*model.Option{
+	dict.GenWarningOption("pending", "待处理"),
+	dict.GenPrimaryOption("active", "处理中"),
+	dict.GenInfoOption("created", "已创建"),
+	dict.GenPrimaryOption("assigned", "已分配"),
+	dict.GenSuccessOption("completed", "已通过"),
+	dict.GenSuccessOption("approved", "同意"),
+	dict.GenErrorOption("returned", "已驳回"),
+	dict.GenErrorOption("rejected", "驳回"),
+	dict.GenInfoOption("withdrawn", "已撤回"),
+	dict.GenInfoOption("terminated", "已终止"),
+	dict.GenInfoOption("canceled", "已撤回"),
+}
+
+// ApprovalNodeStatusOptions 审批节点进度状态选项
+var ApprovalNodeStatusOptions = []*model.Option{
+	dict.GenDefaultOption("pending", "未开始"),
+	dict.GenPrimaryOption("current", "审批中"),
+	dict.GenSuccessOption("approved", "已通过"),
+	dict.GenErrorOption("rejected", "已驳回"),
 }

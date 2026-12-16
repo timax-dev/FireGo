@@ -95,6 +95,7 @@ const publishedVisible = getArticleActionVisibility(
   { publishStatus: ARTICLE_STATUS.PUBLISHED, approvalInstanceId: 'inst-4' },
   { approvalEnabled: true }
 );
+assert.equal(publishedVisible.edit, false);
 assert.equal(publishedVisible.offline, true);
 assert.equal(publishedVisible.publish, false);
 

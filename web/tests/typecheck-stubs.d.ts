@@ -12,6 +12,7 @@ export const useMessage: () => any;
 export const usePermission: () => { hasPermission: (keys: string[]) => boolean };
 export const useDictStore: () => any;
 export const useProjectSettingStore: () => any;
+export const useUserStore: () => any;
 export const http: any;
 export const jumpExport: (url: string, params?: any) => void;
 export const adaTableScrollX: (...args: any[]) => number;

@@ -37,9 +37,6 @@
             新增文章
           </n-button>
         </template>
-        <template #toolbar>
-          <n-button size="small" @click="reloadTable">刷新</n-button>
-        </template>
       </BasicTable>
     </n-card>
     <Edit ref="editRef" @reloadTable="reloadTable" />
@@ -48,8 +45,8 @@
 </template>
 
 <script lang="ts" setup>
-  import { h, reactive, ref, computed, onMounted } from 'vue';
-  import { useRouter } from 'vue-router';
+  import { h, reactive, ref, computed, onMounted, watch } from 'vue';
+  import { useRoute, useRouter } from 'vue-router';
   import { useDialog, useMessage } from 'naive-ui';
   import { BasicTable, TableAction } from '@/components/Table';
   import { BasicForm, useForm } from '@/components/Form/index';
@@ -77,6 +74,7 @@
   import Edit from './edit.vue';
   import Detail from './detail.vue';
 
+  const route = useRoute();
   const router = useRouter();
   const dialog = useDialog();
   const message = useMessage();
@@ -182,38 +180,53 @@
         dropDownActions: [
           {
             label: resolvePublishActionLabel(policy),
+            key: 'publish',
             ifShow: () => visibility.publish,
-            onClick: handlePublish.bind(null, record),
             auth: ['/cms/article/publish'],
           },
           {
             label: '审批进度',
+            key: 'approvalDetail',
             ifShow: () => visibility.approvalDetail,
-            onClick: handleDetail.bind(null, record),
             auth: ['/cms/article/approvalDetail'],
           },
           {
             label: '撤回审批',
+            key: 'cancelApproval',
             ifShow: () => visibility.cancelApproval,
-            onClick: handleCancelApproval.bind(null, record),
             auth: ['/cms/article/cancelApproval'],
           },
           {
             label: '下线',
+            key: 'offline',
             ifShow: () => visibility.offline,
-            onClick: handleOffline.bind(null, record),
             auth: ['/cms/article/offline'],
           },
           {
             label: '删除',
+            key: 'delete',
             ifShow: () => visibility.delete,
-            onClick: handleDelete.bind(null, record),
             auth: ['/cms/article/delete'],
           },
         ],
+        select: (key: string) => handleDropdownSelect(key, record),
       });
     },
   });
+
+  function handleDropdownSelect(key: string, record: State) {
+    if (key === 'publish') {
+      handlePublish(record);
+    } else if (key === 'approvalDetail') {
+      handleDetail(record);
+    } else if (key === 'cancelApproval') {
+      handleCancelApproval(record);
+    } else if (key === 'offline') {
+      handleOffline(record);
+    } else if (key === 'delete') {
+      handleDelete(record);
+    }
+  }
 
   const scrollX = computed(() => adaTableScrollX(columns, actionColumn.width));
 
@@ -250,7 +263,7 @@
 
   function gotoApproval(result: any) {
     const routePath = resolveApprovalRoutePath(router.getRoutes());
-    const path = result?.approvalPath || buildApprovalJumpPath(routePath, result?.instanceId || '');
+    const path = buildApprovalJumpPath(routePath, result?.instanceId || '');
     if (!path) {
       message.warning('未找到审批工作台菜单，请前往审批中心查看');
       return;
@@ -322,10 +335,28 @@
     });
   }
 
+  function openFromQuery() {
+    const articleId = Number(route.query.articleId || 0);
+    if (articleId > 0 && detailRef.value) {
+      detailRef.value.openModal(articleId);
+    }
+  }
+
   onMounted(() => {
     loadOptions();
     loadPolicyMeta();
+    openFromQuery();
   });
+
+  watch(
+    () => route.query.articleId,
+    (val) => {
+      const articleId = Number(val || 0);
+      if (articleId > 0) {
+        detailRef.value?.openModal(articleId);
+      }
+    }
+  );
 </script>
 
 <style lang="less" scoped></style>
