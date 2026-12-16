@@ -1,0 +1,217 @@
+// Package sysin 审批中心入参出参模型。
+package sysin
+
+import (
+	"context"
+
+	"github.com/gogf/gf/v2/os/gtime"
+
+	"hotgo/addons/approval/engine"
+	"hotgo/internal/model/input/form"
+	"hotgo/internal/model/input/sysin"
+)
+
+// ==================== 流程定义 ====================
+
+type FlowListInp struct {
+	form.PageReq
+	Keyword  string `json:"keyword"  dc:"关键字"`
+	Status   int    `json:"status"   dc:"状态"`
+	Category string `json:"category" dc:"分类"`
+}
+
+func (in *FlowListInp) Filter(ctx context.Context) error { return nil }
+
+type FlowListModel struct {
+	Id          int64       `json:"id"          dc:"ID"`
+	FlowKey     string      `json:"flowKey"     dc:"流程标识"`
+	Name        string      `json:"name"        dc:"流程名称"`
+	Category    string      `json:"category"    dc:"分类"`
+	Description string      `json:"description" dc:"描述"`
+	NodesJson   string      `json:"nodesJson"   dc:"审批环节配置"`
+	DslJson     string      `json:"dslJson"     dc:"编译后的 DSL"`
+	Version     int         `json:"version"     dc:"版本"`
+	Status      int         `json:"status"      dc:"状态"`
+	Sort        int         `json:"sort"        dc:"排序"`
+	CreatedAt   *gtime.Time `json:"createdAt"   dc:"创建时间"`
+	UpdatedAt   *gtime.Time `json:"updatedAt"   dc:"更新时间"`
+}
+
+type FlowViewInp struct {
+	Id int64 `json:"id" v:"required#ID不能为空" dc:"ID"`
+}
+
+func (in *FlowViewInp) Filter(ctx context.Context) error { return nil }
+
+type FlowViewModel = FlowListModel
+
+type FlowEditInp struct {
+	Id          int64              `json:"id"          dc:"ID（大于0为编辑）"`
+	FlowKey     string             `json:"flowKey"     v:"required#流程标识不能为空" dc:"流程标识"`
+	Name        string             `json:"name"        v:"required#流程名称不能为空" dc:"流程名称"`
+	Category    string             `json:"category"    dc:"分类"`
+	Description string             `json:"description" dc:"描述"`
+	Nodes       []*engine.NodeSpec `json:"nodes"       v:"required#审批环节不能为空" dc:"审批环节"`
+	Status      int                `json:"status"      dc:"状态"`
+	Sort        int                `json:"sort"        dc:"排序"`
+}
+
+func (in *FlowEditInp) Filter(ctx context.Context) error { return nil }
+
+type FlowStatusInp struct {
+	Id     int64 `json:"id"     v:"required#ID不能为空" dc:"ID"`
+	Status int   `json:"status" v:"required#状态不能为空" dc:"状态"`
+}
+
+func (in *FlowStatusInp) Filter(ctx context.Context) error { return nil }
+
+type FlowDeleteInp struct {
+	Id int64 `json:"id" v:"required#ID不能为空" dc:"ID"`
+}
+
+func (in *FlowDeleteInp) Filter(ctx context.Context) error { return nil }
+
+type FlowOptionsInp struct {
+	Category string `json:"category" dc:"分类"`
+}
+
+func (in *FlowOptionsInp) Filter(ctx context.Context) error { return nil }
+
+type FlowOptionsModel struct {
+	List []*sysin.BizApprovalFlowOption `json:"list" dc:"流程选项"`
+}
+
+type ApproverUserModel struct {
+	Id       int64  `json:"id"       dc:"成员ID"`
+	Name     string `json:"name"     dc:"姓名"`
+	Username string `json:"username" dc:"账号"`
+	Avatar   string `json:"avatar"   dc:"头像"`
+	RoleId   int64  `json:"roleId"   dc:"角色ID"`
+	DeptId   int64  `json:"deptId"   dc:"部门ID"`
+}
+
+type ApproverRoleModel struct {
+	Id   int64  `json:"id"   dc:"角色ID"`
+	Name string `json:"name" dc:"角色名称"`
+	Key  string `json:"key"  dc:"角色标识"`
+}
+
+type ApproverOptionsModel struct {
+	Users []*ApproverUserModel `json:"users" dc:"可选审批人"`
+	Roles []*ApproverRoleModel `json:"roles" dc:"可选审批角色"`
+}
+
+type TransferOptionsModel struct {
+	Users []*ApproverUserModel `json:"users" dc:"可转办成员"`
+}
+
+// ==================== 审批任务 ====================
+
+type TaskListInp struct {
+	form.PageReq
+	Keyword string `json:"keyword" dc:"关键字"`
+	Status  string `json:"status"  dc:"实例状态"`
+}
+
+func (in *TaskListInp) Filter(ctx context.Context) error { return nil }
+
+type TaskListModel struct {
+	TaskId         string      `json:"taskId"         dc:"任务ID"`
+	InstanceId     string      `json:"instanceId"     dc:"实例ID"`
+	NodeKey        string      `json:"nodeKey"        dc:"节点Key"`
+	NodeName       string      `json:"nodeName"       dc:"节点名称"`
+	BizType        string      `json:"bizType"        dc:"业务类型"`
+	BizId          int64       `json:"bizId"          dc:"业务ID"`
+	BizTitle       string      `json:"bizTitle"       dc:"单据标题"`
+	Summary        string      `json:"summary"        dc:"摘要"`
+	FlowKey        string      `json:"flowKey"        dc:"流程Key"`
+	FlowName       string      `json:"flowName"       dc:"流程名称"`
+	InstanceStatus string      `json:"instanceStatus" dc:"实例状态"`
+	TaskStatus     string      `json:"taskStatus"     dc:"任务状态"`
+	Assignee       string      `json:"assignee"       dc:"办理人ID"`
+	AssigneeName   string      `json:"assigneeName"   dc:"办理人姓名"`
+	Comment        string      `json:"comment"        dc:"审批意见"`
+	SubmittedAt    *gtime.Time `json:"submittedAt"    dc:"发起时间"`
+	CreatedAt      *gtime.Time `json:"createdAt"      dc:"任务创建时间"`
+	EndedAt        *gtime.Time `json:"endedAt"        dc:"办理时间"`
+}
+
+type TaskApproveInp struct {
+	TaskId  string `json:"taskId"  v:"required#任务ID不能为空" dc:"任务ID"`
+	Comment string `json:"comment" dc:"审批意见"`
+}
+
+func (in *TaskApproveInp) Filter(ctx context.Context) error { return nil }
+
+type TaskRejectInp struct {
+	TaskId  string `json:"taskId"  v:"required#任务ID不能为空" dc:"任务ID"`
+	Comment string `json:"comment" v:"required#驳回意见不能为空" dc:"驳回意见"`
+}
+
+func (in *TaskRejectInp) Filter(ctx context.Context) error { return nil }
+
+type TaskTransferInp struct {
+	TaskId   string `json:"taskId"   v:"required#任务ID不能为空" dc:"任务ID"`
+	ToUserId int64  `json:"toUserId" v:"required#目标成员不能为空" dc:"目标成员ID"`
+	Reason   string `json:"reason"   dc:"转办理由"`
+}
+
+func (in *TaskTransferInp) Filter(ctx context.Context) error { return nil }
+
+// ==================== 审批实例 ====================
+
+type InstanceListInp struct {
+	form.PageReq
+	Keyword string `json:"keyword" dc:"关键字"`
+	Status  string `json:"status"  dc:"状态"`
+	BizType string `json:"bizType" dc:"业务类型"`
+	FlowKey string `json:"flowKey" dc:"流程Key"`
+}
+
+func (in *InstanceListInp) Filter(ctx context.Context) error { return nil }
+
+type InstanceListModel struct {
+	Id            int64       `json:"id"            dc:"台账ID"`
+	InstanceId    string      `json:"instanceId"    dc:"实例ID"`
+	FlowKey       string      `json:"flowKey"       dc:"流程Key"`
+	FlowName      string      `json:"flowName"      dc:"流程名称"`
+	BizType       string      `json:"bizType"       dc:"业务类型"`
+	BizId         int64       `json:"bizId"         dc:"业务ID"`
+	BizTitle      string      `json:"bizTitle"      dc:"单据标题"`
+	Summary       string      `json:"summary"       dc:"摘要"`
+	JumpPath      string      `json:"jumpPath"      dc:"业务跳转路径"`
+	SubmitterId   int64       `json:"submitterId"   dc:"发起人ID"`
+	SubmitterName string      `json:"submitterName" dc:"发起人姓名"`
+	CurrentNode   string      `json:"currentNode"   dc:"当前节点"`
+	Status        string      `json:"status"        dc:"状态"`
+	LastComment   string      `json:"lastComment"   dc:"最近审批意见"`
+	FinishedAt    *gtime.Time `json:"finishedAt"    dc:"完成时间"`
+	CreatedAt     *gtime.Time `json:"createdAt"     dc:"发起时间"`
+	UpdatedAt     *gtime.Time `json:"updatedAt"     dc:"更新时间"`
+}
+
+type InstanceDetailInp struct {
+	InstanceId string `json:"instanceId" v:"required#实例ID不能为空" dc:"实例ID"`
+}
+
+func (in *InstanceDetailInp) Filter(ctx context.Context) error { return nil }
+
+type InstanceNodeProgress struct {
+	NodeKey  string `json:"nodeKey"   dc:"节点Key"`
+	NodeName string `json:"nodeName"  dc:"节点名称"`
+	SignMode int    `json:"signMode"  dc:"审批方式"`
+	Status   string `json:"status"    dc:"状态：pending/current/approved/rejected"`
+}
+
+type InstanceDetailModel struct {
+	InstanceListModel
+	Nodes   []*InstanceNodeProgress         `json:"nodes"   dc:"节点进度"`
+	History []*sysin.BizApprovalHistoryItem `json:"history" dc:"审批历史时间线"`
+}
+
+type InstanceCancelInp struct {
+	InstanceId string `json:"instanceId" v:"required#实例ID不能为空" dc:"实例ID"`
+	Reason     string `json:"reason"     dc:"撤回原因"`
+}
+
+func (in *InstanceCancelInp) Filter(ctx context.Context) error { return nil }

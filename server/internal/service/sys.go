@@ -12,6 +12,7 @@ import (
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/sysin"
 	"hotgo/utility/tree"
+	"sync"
 
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/database/gredis"
@@ -576,6 +577,32 @@ type (
 		// Option 获取测试分类选项
 		Option(ctx context.Context) (opts []*model.Option, err error)
 	}
+	// IBizApproval 跨模块审批协同契约：由审批中心插件实现并注册到主模块，
+	// 任意业务插件（如 CMS）只经本接口发起/撤回/查询审批，禁止跨插件 import。
+	IBizApproval interface {
+		// IsAvailable 判断审批模块是否已注册且运行期启用
+		IsAvailable(ctx context.Context) bool
+		// ListEnabledFlows 查询当前租户启用的审批流列表
+		ListEnabledFlows(ctx context.Context, category string) ([]*sysin.BizApprovalFlowOption, error)
+		// SubmitApproval 发起审批实例
+		SubmitApproval(ctx context.Context, in *sysin.BizApprovalSubmitInp) (*sysin.BizApprovalSubmitModel, error)
+		// CancelApproval 发起人或同租户管理员撤回审批实例
+		CancelApproval(ctx context.Context, in *sysin.BizApprovalCancelInp) error
+		// GetBizApprovalStatus 按 BizType+BizId 或 InstanceId 查询审批状态与历史
+		GetBizApprovalStatus(ctx context.Context, in *sysin.BizApprovalStatusInp) (*sysin.BizApprovalStatusModel, error)
+		// ListTodoTasks 查询当前用户的审批待办（供统一审批面板与跨模块测试复用）
+		ListTodoTasks(ctx context.Context, in *sysin.BizApprovalTaskQuery) ([]*sysin.BizApprovalTaskItem, int, error)
+		// ApproveTask 同意审批任务
+		ApproveTask(ctx context.Context, in *sysin.BizApprovalTaskActionInp) error
+		// RejectTask 驳回审批任务
+		RejectTask(ctx context.Context, in *sysin.BizApprovalTaskActionInp) error
+		// TransferTask 转办审批任务
+		TransferTask(ctx context.Context, in *sysin.BizApprovalTransferInp) error
+	}
+	// IBizApprovalCallback 业务模块审批事件回调契约（按 bizType 注册）。
+	IBizApprovalCallback interface {
+		OnApprovalEvent(ctx context.Context, evt *sysin.BizApprovalEvent) error
+	}
 )
 
 var (
@@ -867,4 +894,63 @@ func SysTestCategory() ISysTestCategory {
 
 func RegisterSysTestCategory(i ISysTestCategory) {
 	localSysTestCategory = i
+}
+
+// ================================================================================
+// 跨模块审批协同注册中心（并发安全）
+// ================================================================================
+
+var (
+	bizApprovalMu        sync.RWMutex
+	localBizApproval     IBizApproval
+	bizApprovalCallbacks = map[string]IBizApprovalCallback{}
+)
+
+// RegisterBizApproval 注册审批协同实现（由审批中心插件在 init/Start 时调用）。
+func RegisterBizApproval(i IBizApproval) {
+	bizApprovalMu.Lock()
+	defer bizApprovalMu.Unlock()
+	localBizApproval = i
+}
+
+// BizApproval 返回已注册的审批协同实现；未注册时返回 nil（不 panic）。
+func BizApproval() IBizApproval {
+	bizApprovalMu.RLock()
+	defer bizApprovalMu.RUnlock()
+	return localBizApproval
+}
+
+// HasBizApproval 判断审批协同实现是否已注册。
+func HasBizApproval() bool {
+	bizApprovalMu.RLock()
+	defer bizApprovalMu.RUnlock()
+	return localBizApproval != nil
+}
+
+// RegisterBizApprovalCallback 按业务类型注册审批事件回调。
+func RegisterBizApprovalCallback(bizType string, cb IBizApprovalCallback) {
+	if bizType == "" {
+		return
+	}
+	bizApprovalMu.Lock()
+	defer bizApprovalMu.Unlock()
+	bizApprovalCallbacks[bizType] = cb
+}
+
+// GetBizApprovalCallback 按业务类型获取审批事件回调；未注册返回 nil。
+func GetBizApprovalCallback(bizType string) IBizApprovalCallback {
+	bizApprovalMu.RLock()
+	defer bizApprovalMu.RUnlock()
+	return bizApprovalCallbacks[bizType]
+}
+
+// ListBizApprovalCallbackTypes 返回已注册的业务回调类型列表。
+func ListBizApprovalCallbackTypes() []string {
+	bizApprovalMu.RLock()
+	defer bizApprovalMu.RUnlock()
+	types := make([]string, 0, len(bizApprovalCallbacks))
+	for t := range bizApprovalCallbacks {
+		types = append(types, t)
+	}
+	return types
 }

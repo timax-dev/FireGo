@@ -243,9 +243,18 @@ var productHiddenMenuNames = []string{
 // 平台超管绕过角色菜单过滤，因此这一步不能只靠 role_menu 授权。
 func filterPlaneMenus(allMenus []*adminin.MenuRouteSummary, platform bool) []*adminin.MenuRouteSummary {
 	blocked := make(map[int64]struct{})
+	tenantRoots := tenantOnlyRootNames()
 	for _, menu := range allMenus {
 		platformOnly := consts.IsPlatformOnlyMenuName(menu.Name) || consts.IsPlatformOnlyPermission(menu.Permissions)
-		if (platform && menu.Name == "generateDemo") || (!platform && platformOnly) {
+		_, isTenantRoot := tenantRoots[menu.Name]
+		// 插件租户域根菜单统一约定 addon_<name> 命名；测试进程未必加载插件注册表，
+		// 以命名约定兜底识别租户专属根菜单，平台超管菜单树不展示租户业务入口。
+		isTenantPluginRoot := strings.HasPrefix(menu.Name, "addon_")
+		if platform && (menu.Name == "generateDemo" || isTenantRoot || isTenantPluginRoot) {
+			blocked[menu.Id] = struct{}{}
+			continue
+		}
+		if !platform && platformOnly {
 			blocked[menu.Id] = struct{}{}
 		}
 	}

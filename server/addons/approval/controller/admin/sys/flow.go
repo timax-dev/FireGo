@@ -1,0 +1,79 @@
+package sys
+
+import (
+	"context"
+
+	"hotgo/addons/approval/api/admin/flow"
+	"hotgo/addons/approval/model/input/sysin"
+	"hotgo/addons/approval/service"
+	mainsysin "hotgo/internal/model/input/sysin"
+)
+
+var Flow = cFlow{}
+
+type cFlow struct{}
+
+func (c *cFlow) List(ctx context.Context, req *flow.ListReq) (res *flow.ListRes, err error) {
+	list, totalCount, err := service.SysFlow().List(ctx, &req.FlowListInp)
+	if err != nil {
+		return
+	}
+	if list == nil {
+		list = []*sysin.FlowListModel{}
+	}
+	res = new(flow.ListRes)
+	res.List = list
+	res.PageRes.Pack(req, totalCount)
+	return
+}
+
+func (c *cFlow) View(ctx context.Context, req *flow.ViewReq) (res *flow.ViewRes, err error) {
+	data, err := service.SysFlow().View(ctx, &req.FlowViewInp)
+	if err != nil {
+		return
+	}
+	res = new(flow.ViewRes)
+	res.FlowViewModel = data
+	return
+}
+
+func (c *cFlow) Edit(ctx context.Context, req *flow.EditReq) (res *flow.EditRes, err error) {
+	err = service.SysFlow().Edit(ctx, &req.FlowEditInp)
+	return
+}
+
+func (c *cFlow) Status(ctx context.Context, req *flow.StatusReq) (res *flow.StatusRes, err error) {
+	err = service.SysFlow().Status(ctx, &req.FlowStatusInp)
+	return
+}
+
+func (c *cFlow) Delete(ctx context.Context, req *flow.DeleteReq) (res *flow.DeleteRes, err error) {
+	err = service.SysFlow().Delete(ctx, &req.FlowDeleteInp)
+	return
+}
+
+func (c *cFlow) Options(ctx context.Context, req *flow.OptionsReq) (res *flow.OptionsRes, err error) {
+	data, err := service.SysFlow().Options(ctx, &req.FlowOptionsInp)
+	if err != nil {
+		return
+	}
+	if data == nil {
+		data = &sysin.FlowOptionsModel{List: []*mainsysin.BizApprovalFlowOption{}}
+	}
+	if data.List == nil {
+		data.List = []*mainsysin.BizApprovalFlowOption{}
+	}
+	res = new(flow.OptionsRes)
+	res.FlowOptionsModel = data
+	return
+}
+
+func (c *cFlow) ApproverOptions(ctx context.Context, req *flow.ApproverOptionsReq) (res *flow.ApproverOptionsRes, err error) {
+	data, err := service.SysFlow().ApproverOptions(ctx)
+	if err != nil {
+		return
+	}
+	res = new(flow.ApproverOptionsRes)
+	res.ApproverOptionsModel = data
+	return
+}

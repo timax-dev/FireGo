@@ -1,0 +1,179 @@
+package service
+
+import (
+	"context"
+	"sort"
+	"sync"
+	"testing"
+
+	"hotgo/internal/model/input/sysin"
+)
+
+type stubBizApproval struct{}
+
+func (s *stubBizApproval) IsAvailable(ctx context.Context) bool { return true }
+
+func (s *stubBizApproval) ListEnabledFlows(ctx context.Context, category string) ([]*sysin.BizApprovalFlowOption, error) {
+	return []*sysin.BizApprovalFlowOption{{FlowKey: "gov_single_publish", Name: "单级审批", Category: category}}, nil
+}
+
+func (s *stubBizApproval) SubmitApproval(ctx context.Context, in *sysin.BizApprovalSubmitInp) (*sysin.BizApprovalSubmitModel, error) {
+	return &sysin.BizApprovalSubmitModel{InstanceId: "inst-1", CurrentNode: "初审", Status: "active"}, nil
+}
+
+func (s *stubBizApproval) CancelApproval(ctx context.Context, in *sysin.BizApprovalCancelInp) error {
+	return nil
+}
+
+func (s *stubBizApproval) GetBizApprovalStatus(ctx context.Context, in *sysin.BizApprovalStatusInp) (*sysin.BizApprovalStatusModel, error) {
+	return &sysin.BizApprovalStatusModel{InstanceId: "inst-1", Status: "active"}, nil
+}
+
+func (s *stubBizApproval) ListTodoTasks(ctx context.Context, in *sysin.BizApprovalTaskQuery) ([]*sysin.BizApprovalTaskItem, int, error) {
+	return []*sysin.BizApprovalTaskItem{{TaskId: "task-1", InstanceId: "inst-1"}}, 1, nil
+}
+
+func (s *stubBizApproval) ApproveTask(ctx context.Context, in *sysin.BizApprovalTaskActionInp) error {
+	return nil
+}
+
+func (s *stubBizApproval) RejectTask(ctx context.Context, in *sysin.BizApprovalTaskActionInp) error {
+	return nil
+}
+
+func (s *stubBizApproval) TransferTask(ctx context.Context, in *sysin.BizApprovalTransferInp) error {
+	return nil
+}
+
+type stubBizCallback struct {
+	bizType string
+	events  []*sysin.BizApprovalEvent
+}
+
+func (c *stubBizCallback) OnApprovalEvent(ctx context.Context, evt *sysin.BizApprovalEvent) error {
+	c.events = append(c.events, evt)
+	return nil
+}
+
+func TestBizApprovalBridge(t *testing.T) {
+	// 保存并恢复全局注册状态，避免污染同包其他用例。
+	origApproval := BizApproval()
+	origCallbacks := map[string]IBizApprovalCallback{}
+	bizApprovalMu.RLock()
+	for k, v := range bizApprovalCallbacks {
+		origCallbacks[k] = v
+	}
+	bizApprovalMu.RUnlock()
+	t.Cleanup(func() {
+		RegisterBizApproval(origApproval)
+		bizApprovalMu.Lock()
+		bizApprovalCallbacks = origCallbacks
+		bizApprovalMu.Unlock()
+	})
+
+	ctx := context.Background()
+
+	t.Run("未注册时安全判空不 panic", func(t *testing.T) {
+		RegisterBizApproval(nil)
+		bizApprovalMu.Lock()
+		bizApprovalCallbacks = map[string]IBizApprovalCallback{}
+		bizApprovalMu.Unlock()
+
+		if HasBizApproval() {
+			t.Fatal("未注册时 HasBizApproval 应为 false")
+		}
+		if BizApproval() != nil {
+			t.Fatal("未注册时 BizApproval 应返回 nil")
+		}
+		if got := ListBizApprovalCallbackTypes(); len(got) != 0 {
+			t.Fatalf("未注册回调时类型列表应为空，实际 %v", got)
+		}
+	})
+
+	t.Run("注册后可调用契约方法", func(t *testing.T) {
+		RegisterBizApproval(&stubBizApproval{})
+		if !HasBizApproval() {
+			t.Fatal("注册后 HasBizApproval 应为 true")
+		}
+		impl := BizApproval()
+		if impl == nil {
+			t.Fatal("注册后 BizApproval 不应为 nil")
+		}
+		if !impl.IsAvailable(ctx) {
+			t.Fatal("IsAvailable 应为 true")
+		}
+		flows, err := impl.ListEnabledFlows(ctx, "gov")
+		if err != nil || len(flows) != 1 || flows[0].FlowKey != "gov_single_publish" {
+			t.Fatalf("ListEnabledFlows 结果异常: flows=%v err=%v", flows, err)
+		}
+		sub, err := impl.SubmitApproval(ctx, &sysin.BizApprovalSubmitInp{BizType: "cms_article", BizId: 1})
+		if err != nil || sub.InstanceId != "inst-1" {
+			t.Fatalf("SubmitApproval 结果异常: %v err=%v", sub, err)
+		}
+		if err = impl.CancelApproval(ctx, &sysin.BizApprovalCancelInp{InstanceId: "inst-1"}); err != nil {
+			t.Fatalf("CancelApproval 失败: %v", err)
+		}
+		status, err := impl.GetBizApprovalStatus(ctx, &sysin.BizApprovalStatusInp{InstanceId: "inst-1"})
+		if err != nil || status.Status != "active" {
+			t.Fatalf("GetBizApprovalStatus 结果异常: %v err=%v", status, err)
+		}
+	})
+
+	t.Run("按 bizType 注册与查找回调", func(t *testing.T) {
+		cbArticle := &stubBizCallback{bizType: "cms_article"}
+		cbOrder := &stubBizCallback{bizType: "order"}
+		RegisterBizApprovalCallback("cms_article", cbArticle)
+		RegisterBizApprovalCallback("order", cbOrder)
+		RegisterBizApprovalCallback("", &stubBizCallback{}) // 空类型应被忽略
+
+		if got := GetBizApprovalCallback("cms_article"); got != cbArticle {
+			t.Fatal("cms_article 回调未命中")
+		}
+		if got := GetBizApprovalCallback("order"); got != cbOrder {
+			t.Fatal("order 回调未命中")
+		}
+		if got := GetBizApprovalCallback("unknown"); got != nil {
+			t.Fatal("未注册 bizType 应返回 nil")
+		}
+
+		types := ListBizApprovalCallbackTypes()
+		sort.Strings(types)
+		if len(types) != 2 || types[0] != "cms_article" || types[1] != "order" {
+			t.Fatalf("回调类型列表异常: %v", types)
+		}
+
+		evt := &sysin.BizApprovalEvent{TenantId: 8, BizType: "cms_article", BizId: 12, EventType: sysin.BizApprovalEventApproved}
+		if err := cbArticle.OnApprovalEvent(ctx, evt); err != nil {
+			t.Fatalf("OnApprovalEvent 失败: %v", err)
+		}
+		if len(cbArticle.events) != 1 || cbArticle.events[0].EventType != sysin.BizApprovalEventApproved {
+			t.Fatalf("回调事件未记录: %+v", cbArticle.events)
+		}
+
+		// 覆盖同一 bizType 应替换旧回调。
+		replacement := &stubBizCallback{bizType: "cms_article"}
+		RegisterBizApprovalCallback("cms_article", replacement)
+		if got := GetBizApprovalCallback("cms_article"); got != replacement {
+			t.Fatal("重复注册同一 bizType 应覆盖")
+		}
+	})
+
+	t.Run("并发注册与读取安全", func(t *testing.T) {
+		var wg sync.WaitGroup
+		for i := 0; i < 16; i++ {
+			wg.Add(1)
+			go func(n int) {
+				defer wg.Done()
+				cb := &stubBizCallback{}
+				RegisterBizApprovalCallback("concurrent", cb)
+				_ = GetBizApprovalCallback("concurrent")
+				_ = ListBizApprovalCallbackTypes()
+				_ = HasBizApproval()
+			}(i)
+		}
+		wg.Wait()
+		if GetBizApprovalCallback("concurrent") == nil {
+			t.Fatal("并发注册后回调应可读取")
+		}
+	})
+}
