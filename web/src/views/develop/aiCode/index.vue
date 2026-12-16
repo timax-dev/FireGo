@@ -1,32 +1,30 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="AI 代码">
-        <div class="ai-code-header">
-          <p class="ai-code-desc">
-            面向 AI Agent 的零漂移工作台：框架自省、CLI 命令拼装、Prompt 模板与架构约束全部由后端
-            <code>/aiCode/inspect</code> 与 <code>/aiCode/doctor</code> 实时驱动。本页面纯只读，写源码仅限本地
-            CLI（<code>go run main.go gen ...</code>）。
-          </p>
-          <n-space align="center">
-            <n-tag v-if="doctor && doctor.passed" type="success" :bordered="false">体检全绿</n-tag>
-            <n-tag v-else-if="doctor" type="error" :bordered="false">
-              {{ doctor.errorCount }} 个 ERROR
-            </n-tag>
-            <n-tag v-else type="default" :bordered="false">体检未加载</n-tag>
-            <n-button
-              size="small"
-              type="primary"
-              :loading="doctorLoading"
-              :disabled="!canDoctor"
-              @click="reloadDoctor"
-            >
-              重新体检
-            </n-button>
-          </n-space>
-        </div>
-      </n-card>
-    </div>
+    <n-card :bordered="false" size="small" class="proCard ai-code-toolbar">
+      <div class="ai-code-header">
+        <p class="ai-code-desc">
+          面向 AI Agent 的零漂移工作台：框架自省、CLI 命令拼装、Prompt 模板与架构约束全部由后端
+          <code>/aiCode/inspect</code> 与 <code>/aiCode/doctor</code> 实时驱动。本页面纯只读，写源码仅限本地
+          CLI（<code>go run main.go gen ...</code>）。
+        </p>
+        <n-space align="center">
+          <n-tag v-if="doctor && doctor.passed" type="success" :bordered="false">体检全绿</n-tag>
+          <n-tag v-else-if="doctor" type="error" :bordered="false">
+            {{ doctor.errorCount }} 个 ERROR
+          </n-tag>
+          <n-tag v-else type="default" :bordered="false">体检未加载</n-tag>
+          <n-button
+            size="small"
+            type="primary"
+            :loading="doctorLoading"
+            :disabled="!canDoctor"
+            @click="reloadDoctor"
+          >
+            重新体检
+          </n-button>
+        </n-space>
+      </div>
+    </n-card>
 
     <n-alert v-if="loadError" type="error" class="ai-code-alert" title="加载失败">
       {{ loadError }}
@@ -387,6 +385,10 @@
 </script>
 
 <style lang="less" scoped>
+  .ai-code-toolbar {
+    margin-bottom: 16px;
+  }
+
   .ai-code-header {
     display: flex;
     flex-wrap: wrap;

@@ -382,6 +382,101 @@ export default http;
 	}
 }
 
+func TestArch06PageHeaderCardForbidden(t *testing.T) {
+	repo := newTempRepo(t)
+	// 干净夹具：无 n-layout-page-header 时 ARCH-06 通过。
+	cleanView := filepath.Join(repo, "web", "src", "views", "clean", "index.vue")
+	writeFile(t, cleanView, `<template>
+  <div>
+    <n-card :bordered="false" class="proCard">内容</n-card>
+  </div>
+</template>
+`)
+	cleanStyle := filepath.Join(repo, "web", "src", "styles", "common.less")
+	writeFile(t, cleanStyle, `body { margin: 0; }
+`)
+	cleanTpl := filepath.Join(repo, "server", "resource", "generate", "default", "curd", "web.index.vue.template")
+	writeFile(t, cleanTpl, `<template>
+  <div>
+    <n-card :bordered="false" class="proCard">内容</n-card>
+  </div>
+</template>
+`)
+	report := mustRunDoctor(t, repo)
+	if got := issuesOf(report, ArchRuleFrontendConvention); len(got) != 0 {
+		t.Fatalf("干净夹具 ARCH-06 应为 0 条，实际 %d: %+v", len(got), got)
+	}
+
+	// 三处违规：views Vue、styles less、生成模板。
+	writeFile(t, cleanView, `<template>
+  <div>
+    <div class="n-layout-page-header">旧头部</div>
+  </div>
+</template>
+`)
+	writeFile(t, cleanStyle, `body { margin: 0; }
+
+.n-layout-page-header {
+  margin: 8px 0;
+}
+`)
+	writeFile(t, cleanTpl, `<template>
+  <div>
+    <div class="n-layout-page-header">旧头部</div>
+  </div>
+</template>
+`)
+	report = mustRunDoctor(t, repo)
+	if report.Passed {
+		t.Fatal("存在 n-layout-page-header 时 doctor 应判定失败")
+	}
+	issues := issuesOf(report, ArchRuleFrontendConvention)
+	if len(issues) != 3 {
+		t.Fatalf("ARCH-06 期望 3 条 n-layout-page-header 问题，实际 %d: %+v", len(issues), issues)
+	}
+	want := map[string]int{
+		"server/resource/generate/default/curd/web.index.vue.template": 3,
+		"web/src/styles/common.less":                                   3,
+		"web/src/views/clean/index.vue":                                3,
+	}
+	for _, issue := range issues {
+		line, ok := want[issue.File]
+		if !ok {
+			t.Fatalf("ARCH-06 命中未知文件: %+v", issue)
+		}
+		if issue.Line != line {
+			t.Fatalf("ARCH-06 行号错误 %s: got=%d want=%d", issue.File, issue.Line, line)
+		}
+		if issue.Severity != SeverityError || !strings.Contains(issue.FixHint, "proCard") {
+			t.Fatalf("ARCH-06 严重级别/修复提示异常: %+v", issue)
+		}
+		delete(want, issue.File)
+	}
+	if len(want) != 0 {
+		t.Fatalf("ARCH-06 漏报文件: %v", want)
+	}
+
+	// 修复后重新变绿。
+	writeFile(t, cleanView, `<template>
+  <div>
+    <n-card :bordered="false" class="proCard">内容</n-card>
+  </div>
+</template>
+`)
+	writeFile(t, cleanStyle, `body { margin: 0; }
+`)
+	writeFile(t, cleanTpl, `<template>
+  <div>
+    <n-card :bordered="false" class="proCard">内容</n-card>
+  </div>
+</template>
+`)
+	report = mustRunDoctor(t, repo)
+	if got := issuesOf(report, ArchRuleFrontendConvention); len(got) != 0 {
+		t.Fatalf("修复后 ARCH-06 应变绿，仍有 %d 条: %+v", len(got), got)
+	}
+}
+
 func TestArch07MigrationPair(t *testing.T) {
 	repo := newTempRepo(t)
 	migrateDir := filepath.Join(repo, "server", MigrationDir)

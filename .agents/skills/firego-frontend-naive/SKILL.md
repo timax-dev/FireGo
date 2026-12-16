@@ -14,6 +14,7 @@ description: FireGo 前端 Naive UI 编码规范（BasicTable/BasicForm/Modal、
 2. UI 只用 Naive UI（及项目在其上封装的 `BasicTable` / `BasicForm` / `BasicModal`），**禁止引入 Element Plus / Ant Design Vue 等其他 UI 库**
 3. 字典值一律 `useDictStore` 动态渲染，**禁止硬编码枚举文本**
 4. **禁止内联 style**；**禁止在源码里硬编码菜单路由路径**
+5. **禁止在任何页面或生成模板中使用 `n-layout-page-header` 顶部菜单标题+说明卡片**（`ARCH-06` 强制检查）；常规 CRUD 列表/树表/配置页直接以 `<n-card :bordered="false" class="proCard">` 承接筛选表单与表格；确有运行态重要提醒时使用轻量 `<n-alert>` 或紧凑状态条
 
 ## 2. 目录结构
 

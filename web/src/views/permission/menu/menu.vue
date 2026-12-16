@@ -1,10 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header" v-if="!isModal">
-      <n-card :bordered="false" title="菜单管理">
-        在这里可以管理编辑系统下的所有菜单导航和分配相应的菜单权限
-      </n-card>
-    </div>
     <n-grid
       cols="1 s:1 m:1 l:3 xl:3 2xl:3"
       responsive="screen"
@@ -40,7 +35,7 @@
                 添加子菜单
               </n-button>
               <n-button type="primary" icon-placement="left" @click="packHandle">
-                全部{{ expandedKeys.length ? '收起' : '展开' }}
+                全部{{ isAllExpanded ? '收起' : '展开' }}
                 <template #icon>
                   <div class="flex items-center">
                     <n-icon size="14">
@@ -52,22 +47,27 @@
             </n-space>
           </template>
           <div class="w-full menu">
-            <n-radio-group v-model:value="category" size="small" class="menu-categories">
-              <n-radio-button
-                v-for="item in categories"
-                :key="item.value"
-                :value="item.value"
+            <div class="menu-filter-bar">
+              <n-select
+                v-model:value="category"
+                size="small"
+                :options="categoryOptions"
+                class="menu-filter-bar__select"
+              />
+              <n-input
+                v-model:value="pattern"
+                type="text"
+                clearable
+                placeholder="输入菜单名称或权限路径搜索"
+                class="menu-filter-bar__search"
               >
-                {{ item.label }} ({{ item.count }})
-              </n-radio-button>
-            </n-radio-group>
-            <n-input type="text" v-model:value="pattern" placeholder="输入菜单名称或权限路径搜索">
-              <template #suffix>
-                <n-icon size="18" class="cursor-pointer">
-                  <SearchOutlined />
-                </n-icon>
-              </template>
-            </n-input>
+                <template #suffix>
+                  <n-icon size="18" class="cursor-pointer">
+                    <SearchOutlined />
+                  </n-icon>
+                </template>
+              </n-input>
+            </div>
             <div class="py-3 menu-list">
               <template v-if="loading">
                 <div class="flex items-center justify-center py-4">
@@ -81,7 +81,7 @@
                   :pattern="pattern"
                   :filter="filterTreeNode"
                   :data="categoryTreeData"
-                  :expandedKeys="expandedKeys"
+                  :expanded-keys="expandedKeys"
                   :render-suffix="renderSuffix"
                   class="menu-tree"
                   @update:selected-keys="selectedTree"
@@ -122,7 +122,7 @@
   </div>
 </template>
 <script lang="ts" setup>
-  import { computed, h, onMounted, ref, unref } from 'vue';
+  import { computed, h, onMounted, ref, watch } from 'vue';
   import { NTag } from 'naive-ui';
   import { AlignLeftOutlined, FormOutlined, PlusOutlined, SearchOutlined } from '@vicons/antd';
   import { getMenuList } from '@/api/system/menu';
@@ -161,12 +161,12 @@
     return counts;
   });
 
-  const categories = computed(() => [
-    { label: '全部', value: 'all', count: categoryCounts.value.all },
-    { label: '平台运营', value: 'platform', count: categoryCounts.value.platform },
-    { label: '租户可授', value: 'tenant', count: categoryCounts.value.tenant },
-    { label: '仅租户业务', value: 'tenantOnly', count: categoryCounts.value.tenantOnly },
-    { label: '已停用', value: 'disabled', count: categoryCounts.value.disabled },
+  const categoryOptions = computed(() => [
+    { label: `全部 (${categoryCounts.value.all})`, value: 'all' },
+    { label: `平台运营 (${categoryCounts.value.platform})`, value: 'platform' },
+    { label: `租户可授 (${categoryCounts.value.tenant})`, value: 'tenant' },
+    { label: `仅租户业务 (${categoryCounts.value.tenantOnly})`, value: 'tenantOnly' },
+    { label: `已停用 (${categoryCounts.value.disabled})`, value: 'disabled' },
   ]);
 
   // 分类过滤（保留命中节点的祖先路径以维持树完整；与关键字搜索叠加生效）
@@ -224,7 +224,6 @@
     }
     return '';
   });
-  const isModal = defineModel<boolean>('isModal', { default: false });
 
   function openCreateDrawer() {
     addModalRef.value.openModal(null);
@@ -245,17 +244,48 @@
     formParams.value = newState(item);
   }
 
+  // 收集当前（分类+搜索后）树中所有可展开节点键（含子节点的目录/菜单）
+  function collectExpandableKeys(nodes: any[], out: any[] = []) {
+    walkMenus(nodes || [], (node) => {
+      if (Array.isArray(node.children) && node.children.length > 0) {
+        out.push(node.key ?? node.id);
+      }
+    });
+    return out;
+  }
+
+  const expandableKeys = computed(() => collectExpandableKeys(categoryTreeData.value));
+  const isAllExpanded = computed(() => {
+    if (!expandableKeys.value.length) return false;
+    const expanded = new Set(expandedKeys.value);
+    return expandableKeys.value.every((key) => expanded.has(key));
+  });
+
   function packHandle() {
-    if (expandedKeys.value.length) {
+    if (isAllExpanded.value) {
       expandedKeys.value = [];
     } else {
-      expandedKeys.value = unref(treeOption).map((item: any) => item.key as string) as [];
+      expandedKeys.value = [...expandableKeys.value];
     }
   }
 
   function onExpandedKeys(keys) {
     expandedKeys.value = keys;
   }
+
+  // 切换分类或搜索关键字变化时，重置/自动展开当前可见分支，避免旧展开键悬挂
+  watch(category, () => {
+    expandedKeys.value = [];
+  });
+  watch(pattern, (val) => {
+    expandedKeys.value = val && val.trim() ? [...expandableKeys.value] : [];
+  });
+  watch(
+    () => treeOption.value.length,
+    () => {
+      expandedKeys.value = [];
+    }
+  );
 
   // 按名称和权限搜索
   function filterTreeNode(pattern: string, node: any) {
@@ -306,8 +336,22 @@
 </script>
 
 <style lang="less" scoped>
-  .menu-categories {
+  .menu-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
     margin-bottom: 10px;
+
+    &__select {
+      width: 148px;
+      flex: 0 0 148px;
+    }
+
+    &__search {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
   }
 
   .menu-list {

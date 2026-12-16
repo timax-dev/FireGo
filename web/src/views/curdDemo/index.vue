@@ -1,10 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="CURD列表">
-        <!--  这是由系统生成的CURD表格，你可以将此行注释改为表格的描述 -->
-      </n-card>
-    </div>
     <n-card :bordered="false" class="proCard">
       <BasicForm  ref="searchFormRef" @register="register" @submit="reloadTable" @reset="reloadTable" @keyup.enter="reloadTable">
         <template #statusSlot="{ model, field }">

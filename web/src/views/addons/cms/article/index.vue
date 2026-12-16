@@ -1,10 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="文章管理">
-        管理政务文章内容，按站点/栏目审批策略发布或提交审批
-      </n-card>
-    </div>
     <n-card :bordered="false" class="proCard">
       <BasicForm
         ref="searchFormRef"

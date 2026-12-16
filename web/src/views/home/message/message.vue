@@ -1,10 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="我的消息">
-        在这里，您可以方便地查看平台中的通知、公告和与您相关的私信消息
-      </n-card>
-    </div>
     <n-card :bordered="false" class="proCard">
       <n-tabs
         type="card"

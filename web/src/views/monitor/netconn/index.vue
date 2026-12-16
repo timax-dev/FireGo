@@ -1,11 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="在线服务">
-        在这里，您可以方便地查看、维护和管理系统中的在线服务和授权许可证
-      </n-card>
-    </div>
-
     <n-card :bordered="false" class="proCard">
       <BasicForm @register="register" @submit="handleSubmit" @reset="handleReset">
         <template #statusSlot="{ model, field }">

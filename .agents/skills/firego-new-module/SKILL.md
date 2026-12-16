@@ -325,6 +325,7 @@ queue.SendDelayMsg(consts.QueueMyTopic, data, 10) // redis: 秒；rocketmq: 延�
 - [ ] `api/admin/<module>/<module>.go`、`controller/admin/sys/<module>.go`
 - [ ] `router/admin.go`、`router/genrouter/{init.go,<module>.go}` 按 Scope 分流，ARCH-08 无跨面注册
 - [ ] `crons/`、`queues/` 执行入口含 `IsModuleEnabled` 守卫（如有）
+- [ ] `biz_<domain>_<NNN>_*_{pgsql,mysql}.sql` 中全部 `type IN (1, 2)` 菜单均显式配置贴合语义的 `@vicons/antd` `*Outlined` 图标（不留空、不用 `AppstoreOutlined` 占位、同级不重复，见 `firego-db-migration §3.1`）
 
 前端：
 - [ ] `web/src/api/addons/<name>/index.ts`

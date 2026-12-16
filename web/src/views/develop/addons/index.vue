@@ -1,11 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="插件管理">
-        在这里可以管理和创建插件模板，开发独立、临时性、工具类型的功能时推荐使用插件化开发。
-      </n-card>
-    </div>
-
     <n-card :bordered="false" class="proCard">
       <BasicForm
         @register="register"

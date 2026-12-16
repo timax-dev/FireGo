@@ -129,6 +129,69 @@ func TestTreeTemplateUsesConfiguredTitleAndPid(t *testing.T) {
 	}
 }
 
+func assertIndexTemplateNoPageHeader(t *testing.T, out, wantPrefix string) {
+	t.Helper()
+	if strings.Contains(out, "n-layout-page-header") {
+		t.Fatalf("index.vue 模板不得再产出 n-layout-page-header:\n%s", out)
+	}
+	body := strings.TrimSpace(out)
+	body = strings.TrimSpace(strings.TrimPrefix(body, "<template>"))
+	body = strings.TrimSpace(strings.TrimPrefix(body, "<div>"))
+	for strings.HasPrefix(body, "<!--") {
+		end := strings.Index(body, "-->")
+		if end < 0 {
+			break
+		}
+		body = strings.TrimSpace(body[end+3:])
+	}
+	if !strings.HasPrefix(body, wantPrefix) {
+		t.Fatalf("index.vue 首行主容器应以 %q 开头，实际:\n%s", wantPrefix, body[:minInt(len(body), 160)])
+	}
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func TestWebIndexTemplateHasNoPageHeaderCard(t *testing.T) {
+	t.Run("普通 CRUD 列表", func(t *testing.T) {
+		in := ownerTestInput(ownerTestFields())
+		in.options.Step.DataScope = DataScopeTenant
+		in.options.Step.IsOptionTreeTable = false
+		l := &gCurd{}
+		data, err := l.webIndexTplData(context.Background(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := renderA3Template(t, a3View(t), "web.index.vue.template", a3Params(in), data)
+		assertIndexTemplateNoPageHeader(t, out, `<n-card :bordered="false" class="proCard">`)
+	})
+
+	t.Run("选项树表", func(t *testing.T) {
+		in := ownerTestInput(ownerTestFields())
+		in.options.Step.DataScope = DataScopeTenant
+		in.options.Step.IsTreeTable = true
+		in.options.Step.IsOptionTreeTable = true
+		in.options.Step.HasEdit = true
+		in.options.Tree = &OptionsTree{
+			TitleColumn: "nodeName",
+			TitleField:  &sysin.GenCodesColumnListModel{GenCodesColumn: model.GenCodesColumn{Name: "node_name", TsName: "nodeName"}},
+			PidColumn:   "parentId",
+			PidField:    &sysin.GenCodesColumnListModel{GenCodesColumn: model.GenCodesColumn{Name: "parent_id", TsName: "parentId"}},
+		}
+		l := &gCurd{}
+		data, err := l.webIndexTplData(context.Background(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := renderA3Template(t, a3View(t), "web.index.vue.template", a3Params(in), data)
+		assertIndexTemplateNoPageHeader(t, out, `<n-grid cols="1 s:1 m:1 l:4 xl:4 2xl:4"`)
+	})
+}
+
 func TestWebApiTemplateTyped(t *testing.T) {
 	in := ownerTestInput(ownerTestFields())
 	in.options.Step.HasDel = true

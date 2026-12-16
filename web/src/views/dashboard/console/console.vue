@@ -5,11 +5,9 @@
     <Merchant v-else-if="userStore.isMerchantDept" />
     <User v-else-if="userStore.isUserDept" />
     <template v-else>
-      <div class="n-layout-page-header">
-        <n-card :bordered="false" title="默认首页">
-          部门类型未配置首页：{{ userStore.info?.deptType }}
-        </n-card>
-      </div>
+      <n-card :bordered="false" class="proCard">
+        部门类型未配置首页：{{ userStore.info?.deptType }}
+      </n-card>
     </template>
   </div>
 </template>

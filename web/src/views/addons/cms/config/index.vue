@@ -1,10 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="网站配置">
-        配置政务门户基础信息与文章发布审批策略
-      </n-card>
-    </div>
     <n-grid cols="24 300:1 600:24" :x-gap="12">
       <n-grid-item span="6">
         <n-card :bordered="false" size="small" class="proCard">

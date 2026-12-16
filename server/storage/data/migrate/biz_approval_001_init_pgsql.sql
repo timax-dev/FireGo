@@ -482,7 +482,7 @@ INSERT INTO hg_admin_menu
   (pid, level, tree, title, name, path, icon, type, redirect, permissions, permission_name,
    component, always_show, active_menu, is_root, is_frame, frame_src, keep_alive, hidden, affix,
    sort, remark, status, created_at, updated_at)
-SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', '审批工作台', 'approval_task', 'task', '', 2, '',
+SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', '审批工作台', 'approval_task', 'task', 'CarryOutOutlined', 2, '',
        '/approval/task/todo,/approval/task/done,/approval/task/approve,/approval/task/reject,/approval/task/transfer,/approval/task/transferOptions,/approval/instance/my,/approval/instance/list,/approval/instance/detail,/approval/instance/cancel',
        '审批工作台', '/addons/approval/task/index', 0, '', 0, 0, '', 0, 0, 0,
        10, '待办/已办/我发起的/全部台账', 1, now(), now()
@@ -494,7 +494,7 @@ INSERT INTO hg_admin_menu
   (pid, level, tree, title, name, path, icon, type, redirect, permissions, permission_name,
    component, always_show, active_menu, is_root, is_frame, frame_src, keep_alive, hidden, affix,
    sort, remark, status, created_at, updated_at)
-SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', '流程定义', 'approval_flow', 'flow', '', 2, '',
+SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', '流程定义', 'approval_flow', 'flow', 'NodeIndexOutlined', 2, '',
        '/approval/flow/list,/approval/flow/view,/approval/flow/edit,/approval/flow/status,/approval/flow/delete,/approval/flow/options,/approval/flow/approverOptions',
        '流程定义管理', '/addons/approval/flow/index', 0, '', 0, 0, '', 0, 0, 0,
        20, '租户审批流配置', 1, now(), now()

@@ -1,11 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="资金变动">
-        你和下级在平台中余额、积分的变动明细都可以在这里进行查看
-      </n-card>
-    </div>
-
     <n-card :bordered="false" class="proCard">
       <n-tabs
         type="card"

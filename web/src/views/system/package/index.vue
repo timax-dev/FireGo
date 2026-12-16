@@ -1,11 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="套餐管理">
-        套餐档案：仅记录名称 / 编码 / 月价 / 默认开通天数 /
-        成员上限等档位信息，用于租户开通时选择；不含计费与结算。
-      </n-card>
-    </div>
     <n-card :bordered="false" class="proCard">
       <BasicForm
         ref="searchFormRef"

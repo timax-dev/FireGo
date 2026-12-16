@@ -219,6 +219,7 @@ Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用
 - 禁止 Naive UI 以外的 UI 框架
 - 禁止内联 style
 - 禁止在源码里硬编码菜单路由路径
+- 禁止使用 `n-layout-page-header` 顶部占位说明卡片（`ARCH-06` 强制检查）
 
 ## 10. 仓库级 Skills 索引
 

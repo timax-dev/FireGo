@@ -25,6 +25,7 @@
 | UPG-UI1 | [16-deterministic-user-avatar-goal-executable.md](16-deterministic-user-avatar-goal-executable.md) | 可执行 Goal | DONE | 用户确定性默认头像升级：零依赖原生 Boring Avatars（`beam`/`marble`）SVG 引擎 + `<UserAvatar />` 自动兜底组件 + 全站 5 处用户头像位统一接入（零新增依赖、零 DB 迁移；Goal ID: `FG-UPG-UI1-2026Q4`） |
 | UPG-UX1 | [17-tenant-ops-and-menu-ux-goal-executable.md](17-tenant-ops-and-menu-ux-goal-executable.md) | 可执行 Goal | DONE | 租户运维增强、全局默认菜单配置与权限菜单树体验升级：配置管理新增全局默认菜单/外观（个人配置优先）、租户管理卡片模式与租户用户/角色运维、权限树右侧多选+父子双向联动、过滤运营平台权限与菜单页分类（Goal ID: `FG-UPG-UX1-2026Q4`） |
 | UPG-A3 | [15-ai-dev-loop-hardening-goal-executable.md](15-ai-dev-loop-hardening-goal-executable.md) | 可执行 Goal | DONE | AI 研发闭环加固：统一 `verify` 入口与 CI 同源、测试门禁自动发现/安全护栏/preflight、`doctor` 可解析状态模型与 DOC-01、`gen` 可审阅 dry-run 与副作用显式化、前端 typecheck 与黄金样板/模板修复、`inspect` 项目地图、文档纠偏与任务配方 Skill（Goal ID: `FG-UPG-A3-2026Q4`） |
+| UPG-UX2 | [18-remove-page-header-card-goal-executable.md](18-remove-page-header-card-goal-executable.md) | 可执行 Goal | DONE | 全局清理冗余页面头部说明卡片 `n-layout-page-header`、改造代码生成模板、固化 `ARCH-06` 静态门禁与规范文档（Goal ID: `FG-UPG-UX2-2026Q4`） |
 
 ---
 

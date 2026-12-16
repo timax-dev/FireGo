@@ -49,7 +49,7 @@ bash scripts/verify.sh --full --json   # 完整门禁（含 test-tenant --fresh 
   - 路由：`server/internal/router/genrouter/<module>.go` 或 `server/internal/router/dual_plane.go`
   - 前端权限：`web/src/views/<module>/index.vue` 的 `usePermission()`/`hasPermission([...])`
 - **步骤命令**：
-  1. 在 `hg_admin_menu` 选择当前可用父级（如 `Org`/`System`/`Monitors`，不要使用已停用目录），插入页面菜单（`type=2`）与按钮（`type=3`，`permissions` 为接口路径）。
+  1. 在 `hg_admin_menu` 选择当前可用父级（如 `Org`/`System`/`Monitors`，不要使用已停用目录），插入页面菜单（`type=2`）与按钮（`type=3`，`permissions` 为接口路径）；**所有 `type=1/2` 菜单必须显式配置 `@vicons/antd` 中贴合语义的 `*Outlined` 图标，严禁留空、`AppstoreOutlined` 占位或同级重复**（见 `firego-db-migration §3.1`）。
   2. 为 `platform`/`account` 域模块在 `consts.PlatformOnlyModules` 登记权限前缀与菜单名，避免进入租户套餐。
   3. 需要角色授权时在迁移中补充 `hg_admin_role_menu` 幂等授权；套餐侧通过模块 `MenuRoot` 分组授权。
 - **验证命令**：

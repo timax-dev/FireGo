@@ -1,11 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="栏目管理">
-        管理政务门户栏目树、导航展示与栏目级发布审批策略
-      </n-card>
-    </div>
-
     <n-grid cols="1 s:1 m:1 l:3 xl:3 2xl:3" responsive="screen" :x-gap="12">
       <n-gi span="1">
         <n-card :segmented="{ content: true }" :bordered="false" size="small" class="proCard">

@@ -1,12 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="模块中心">
-        盘点系统已编译模块，查看套餐覆盖与活跃租户数，并控制 HTTP、WebSocket
-        与后台任务的运行期启停。
-      </n-card>
-    </div>
-
     <n-grid cols="1 s:2 m:4" responsive="screen" :x-gap="16" :y-gap="16" class="module-summary">
       <n-gi>
         <n-card :bordered="false">
@@ -130,6 +123,7 @@
 
 <style lang="less" scoped>
   .module-summary {
+    margin-top: 12px;
     margin-bottom: 16px;
   }
 

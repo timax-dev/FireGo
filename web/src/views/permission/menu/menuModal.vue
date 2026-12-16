@@ -12,7 +12,7 @@
         width: dialogWidth,
       }"
     >
-      <Menu v-model:isModal="isModal" />
+      <Menu />
     </n-modal>
   </div>
 </template>
@@ -24,7 +24,6 @@
 
   const emit = defineEmits(['reloadTable']);
   const showModal = ref(false);
-  const isModal = ref(true);
   const dialogWidth = computed(() => {
     return adaModalWidth(1280);
   });

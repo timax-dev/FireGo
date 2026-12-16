@@ -1,10 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="服务日志">
-        在这里，开发者可以快速定位重要的运行时日志，以便更方便地排查系统异常和进行日常运维
-      </n-card>
-    </div>
     <n-card :bordered="false" class="proCard">
       <BasicForm
         @register="register"

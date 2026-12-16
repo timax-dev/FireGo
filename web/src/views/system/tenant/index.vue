@@ -1,10 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="租户管理">
-        平台端租户主数据与开通编排。租户之间的数据隔离由后端登录上下文决定，本页不传租户过滤条件。
-      </n-card>
-    </div>
     <n-card :bordered="false" class="proCard">
       <BasicForm
         ref="searchFormRef"

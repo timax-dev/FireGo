@@ -40,8 +40,8 @@ cd server && go run main.go inspect --json | jq '.migrations'
 PostgreSQL：
 
 ```sql
-INSERT INTO hg_admin_menu (pid, level, tree, title, name, path, component, type, permissions, sort, status, created_at, updated_at)
-SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', '标题', 'menu_name', 'path', '/component/index', 2, '', 10, 1, now(), now()
+INSERT INTO hg_admin_menu (pid, level, tree, title, name, path, icon, component, type, permissions, sort, status, created_at, updated_at)
+SELECT p.id, p.level + 1, p.tree || 'tr_' || p.id || ' ', '标题', 'menu_name', 'path', 'FormOutlined', '/component/index', 2, '', 10, 1, now(), now()
 FROM hg_admin_menu p
 WHERE p.name = 'System'
   AND NOT EXISTS (SELECT 1 FROM hg_admin_menu x WHERE x.name = 'menu_name');
@@ -53,14 +53,25 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_hg_xxx_code ON hg_xxx (code);
 MySQL 8.x：
 
 ```sql
-INSERT INTO hg_admin_menu (...)
-SELECT p.id, p.level + 1, CONCAT(p.tree, 'tr_', p.id, ' '), '标题', 'menu_name', ...
+INSERT INTO hg_admin_menu (pid, level, tree, title, name, path, icon, component, type, permissions, sort, status, created_at, updated_at)
+SELECT p.id, p.level + 1, CONCAT(p.tree, 'tr_', p.id, ' '), '标题', 'menu_name', 'path', 'FormOutlined', '/component/index', 2, '', 10, 1, now(), now()
 FROM hg_admin_menu p
 WHERE p.name = 'System'
   AND NOT EXISTS (SELECT 1 FROM (SELECT * FROM hg_admin_menu) x WHERE x.name = 'menu_name');
 ```
 
 MySQL 在 `INSERT ... SELECT` 的同表 `NOT EXISTS` 必须包一层派生表（`SELECT * FROM t`），否则报 "can't specify target table"。
+
+### 3.1 菜单图标硬约束（`@vicons/antd`，受 `TestMenuIconsConfigured` 门禁检查）
+
+前端动态路由图标库固定加载 `@vicons/antd`（`web/src/router/router-icons.ts`），缺失或写错会退化为默认四方块 `AppstoreOutlined`：
+
+1. **所有 `type IN (1, 2)` 目录与页面菜单必须显式配置 `icon`**（`type=3` 按钮可留空），格式须为 `@vicons/antd` 中真实存在的 `*Outlined` 图标名（可通过 `ls web/node_modules/@vicons/antd/es/ | grep Outlined` 核实，禁止编造不存在的图标名）。
+2. **禁止 `icon = ''` 留空**，也**禁止拿 `AppstoreOutlined` 敷衍占位**（会被 `ICON04`/`ICON06` 门禁拦截）。
+3. **语义贴合且禁止同级重复**：同一父级下的兄弟菜单图标不得重复，一级根目录之间图标不得重复（`ICON05` 门禁检查）。常用业务语义图标速查：
+   - 审批/流程：`AuditOutlined`（审批中心）、`CarryOutOutlined`（工作台/待办）、`NodeIndexOutlined`（流程定义/编排）、`CheckSquareOutlined`（审核）
+   - 内容/CMS：`GlobalOutlined`（门户站点）、`FolderOpenOutlined`（栏目/目录）、`FormOutlined`（文章/表单编辑）、`ReadOutlined`（知识库/文档）、`ControlOutlined`（策略/站点配置）
+   - 通用管理：`DashboardOutlined`（看板）、`TeamOutlined`（组织/租户）、`FileSearchOutlined`（检索/台账）、`ProfileOutlined`（单据/明细）、`TagsOutlined`（分类/标签）、`BarChartOutlined`（统计报表）、`BellOutlined`（提醒/通知）、`SettingOutlined`（设置）
 
 ## 4. 建表字段约定
 

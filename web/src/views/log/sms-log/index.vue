@@ -1,10 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="短信记录">
-        在这里，您可以方便地查看平台的所有短信发送记录
-      </n-card>
-    </div>
     <n-card :bordered="false" class="proCard">
       <BasicForm
         @register="register"

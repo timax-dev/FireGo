@@ -101,7 +101,7 @@ INSERT INTO hg_admin_menu
   (pid, level, tree, title, name, path, icon, type, redirect, permissions, permission_name,
    component, always_show, active_menu, is_root, is_frame, frame_src, keep_alive, hidden, affix,
    sort, remark, status, created_at, updated_at)
-SELECT 0, 1, '', '政务CMS', 'addon_cms', '/cms', 'FileTextOutlined', 1, '/cms/menu', '', '',
+SELECT 0, 1, '', '政务CMS', 'addon_cms', '/cms', 'GlobalOutlined', 1, '/cms/menu', '', '',
        'LAYOUT', 1, '', 0, 0, '', 0, 0, 0,
        120, '政务CMS插件根菜单', 1, now(), now()
 FROM DUAL
@@ -111,7 +111,7 @@ INSERT INTO hg_admin_menu
   (pid, level, tree, title, name, path, icon, type, redirect, permissions, permission_name,
    component, always_show, active_menu, is_root, is_frame, frame_src, keep_alive, hidden, affix,
    sort, remark, status, created_at, updated_at)
-SELECT p.id, p.level + 1, CONCAT(p.tree, 'tr_', p.id, ' '), '栏目管理', 'cms_menu', 'menu', '', 2, '',
+SELECT p.id, p.level + 1, CONCAT(p.tree, 'tr_', p.id, ' '), '栏目管理', 'cms_menu', 'menu', 'FolderOpenOutlined', 2, '',
        '/cms/menu/tree,/cms/menu/list,/cms/menu/view,/cms/menu/edit,/cms/menu/delete,/cms/menu/status,/cms/menu/options,/cms/config/meta',
        '栏目管理', '/addons/cms/menu/index', 0, '', 0, 0, '', 0, 0, 0,
        10, '政务栏目树管理', 1, now(), now()
@@ -123,7 +123,7 @@ INSERT INTO hg_admin_menu
   (pid, level, tree, title, name, path, icon, type, redirect, permissions, permission_name,
    component, always_show, active_menu, is_root, is_frame, frame_src, keep_alive, hidden, affix,
    sort, remark, status, created_at, updated_at)
-SELECT p.id, p.level + 1, CONCAT(p.tree, 'tr_', p.id, ' '), '文章管理', 'cms_article', 'article', '', 2, '',
+SELECT p.id, p.level + 1, CONCAT(p.tree, 'tr_', p.id, ' '), '文章管理', 'cms_article', 'article', 'FormOutlined', 2, '',
        '/cms/article/list,/cms/article/view,/cms/article/edit,/cms/article/delete,/cms/article/publish,/cms/article/offline,/cms/article/cancelApproval,/cms/article/approvalDetail,/cms/menu/options,/cms/config/get,/cms/config/meta',
        '文章管理', '/addons/cms/article/index', 0, '', 0, 0, '', 0, 0, 0,
        20, '政务文章与发布审批', 1, now(), now()
@@ -135,7 +135,7 @@ INSERT INTO hg_admin_menu
   (pid, level, tree, title, name, path, icon, type, redirect, permissions, permission_name,
    component, always_show, active_menu, is_root, is_frame, frame_src, keep_alive, hidden, affix,
    sort, remark, status, created_at, updated_at)
-SELECT p.id, p.level + 1, CONCAT(p.tree, 'tr_', p.id, ' '), '网站配置', 'cms_config', 'config', '', 2, '',
+SELECT p.id, p.level + 1, CONCAT(p.tree, 'tr_', p.id, ' '), '网站配置', 'cms_config', 'config', 'ControlOutlined', 2, '',
        '/cms/config/get,/cms/config/update,/cms/config/meta',
        '网站配置', '/addons/cms/config/index', 0, '', 0, 0, '', 0, 0, 0,
        30, '网站基础配置与发布审批策略', 1, now(), now()

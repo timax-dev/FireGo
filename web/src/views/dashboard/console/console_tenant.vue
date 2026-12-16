@@ -40,16 +40,12 @@
 
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="租户首页"> 这是租户的首页，如果需要，你可以定制TA </n-card>
-    </div>
-
     <n-card
       v-if="loaded && !info.isPlatform"
       :bordered="false"
       title="本租户"
       size="small"
-      style="margin-top: 12px"
+      class="proCard tenant-home-card"
     >
       <n-descriptions label-placement="left" :column="2" size="small">
         <n-descriptions-item label="租户名称">{{ info.name || '-' }}</n-descriptions-item>
@@ -66,14 +62,22 @@
         </n-descriptions-item>
       </n-descriptions>
 
-      <n-alert v-if="isExpired" type="warning" :bordered="false" style="margin-top: 12px">
+      <n-alert v-if="isExpired" type="warning" :bordered="false" class="tenant-expire-alert">
         租户已到期，部分功能可能不可用，请联系平台管理员续期。
       </n-alert>
-      <n-text depth="3" style="font-size: 12px">
+      <n-text depth="3" class="tenant-hint">
         更多信息见「个人中心 · 所属租户」。
       </n-text>
     </n-card>
   </div>
 </template>
 
-<style scoped lang="less"></style>
+<style scoped lang="less">
+  .tenant-expire-alert {
+    margin-top: 12px;
+  }
+
+  .tenant-hint {
+    font-size: 12px;
+  }
+</style>

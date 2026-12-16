@@ -1,10 +1,5 @@
 <template>
   <div>
-    <div class="n-layout-page-header">
-      <n-card :bordered="false" title="字典管理">
-        可代替后台管理系统，设置的大量枚举值和配置，统一标准化管理，随时修改或增加
-      </n-card>
-    </div>
     <n-grid cols="1 s:1 m:1 l:4 xl:4 2xl:4" responsive="screen" :x-gap="12">
       <n-gi span="1">
         <n-card :segmented="{ content: true }" :bordered="false" size="small" class="proCard">
