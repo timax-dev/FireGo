@@ -52,7 +52,6 @@
         <div
           class="layout-content-main"
           :class="{
-            'layout-content-main-fix': fixedMulti,
             'fluid-header': fixedHeader === 'static',
           }"
         >
@@ -66,7 +65,6 @@
           <div
             class="main-view"
             :class="{
-              'main-view-fix': fixedMulti,
               noMultiTabs: !isMultiTabs,
               'mt-3': !isMultiTabs,
             }"
@@ -146,10 +144,6 @@
 
   const isMultiTabs = computed(() => {
     return unref(getMultiTabsSetting).show;
-  });
-
-  const fixedMulti = computed(() => {
-    return unref(getMultiTabsSetting).fixed;
   });
 
   const inverted = computed(() => {
@@ -273,6 +267,25 @@
     .layout-content {
       flex: auto;
       min-height: 100vh;
+      overflow-x: clip;
+      overflow-y: visible;
+
+      :deep(> .n-layout-scroll-container) {
+        overflow-x: clip;
+        overflow-y: visible;
+      }
+    }
+
+    &.n-layout--static-positioned {
+      overflow-x: clip;
+      overflow-y: visible;
+
+      :deep(> .n-layout-scroll-container),
+      :deep(> .n-layout-scroll-container > .n-layout),
+      :deep(> .n-layout-scroll-container > .n-layout > .n-layout-scroll-container) {
+        overflow-x: clip;
+        overflow-y: visible;
+      }
     }
 
     .n-layout-header.n-layout-header--absolute-positioned {
@@ -298,16 +311,8 @@
     padding-top: 64px;
   }
 
-  .layout-content-main-fix {
-    padding-top: 64px;
-  }
-
   .fluid-header {
     padding-top: 0;
-  }
-
-  .main-view-fix {
-    padding-top: 44px;
   }
 
   .noMultiTabs {

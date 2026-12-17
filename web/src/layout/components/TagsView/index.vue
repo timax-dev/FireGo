@@ -3,11 +3,11 @@
     class="tabs-view"
     :class="{
       'tabs-view-fix': multiTabsSetting.fixed,
-      'tabs-view-fixed-header': isMultiHeaderFixed,
+      'tabs-view-below-header': multiTabsSetting.fixed && isHeaderFixed,
+      'tabs-view-top': multiTabsSetting.fixed && !isHeaderFixed,
       'tabs-view-default-background': getDarkTheme === false,
       'tabs-view-dark-background': getDarkTheme === true,
     }"
-    :style="getChangeStyle"
   >
     <div class="tabs-view-main">
       <div ref="navWrap" class="tabs-card" :class="{ 'tabs-card-scrollable': scrollable }">
@@ -139,10 +139,9 @@
         default: false,
       },
     },
-    setup(props) {
+    setup() {
       const { getDarkTheme, getAppTheme } = useDesignSetting();
-      const { getNavMode, getHeaderSetting, getMenuSetting, getMultiTabsSetting, getIsMobile } =
-        useProjectSetting();
+      const { getNavMode, getHeaderSetting, getMultiTabsSetting } = useProjectSetting();
 
       const message = useMessage();
       const route = useRoute();
@@ -181,8 +180,12 @@
         dropdownX: 0,
         dropdownY: 0,
         showDropdown: false,
-        isMultiHeaderFixed: false,
         multiTabsSetting: getMultiTabsSetting,
+      });
+
+      const isHeaderFixed = computed(() => {
+        if (unref(getNavMode) === 'double-column') return false;
+        return Boolean((unref(getHeaderSetting) as any)?.fixed);
       });
 
       // 获取简易的路由对象
@@ -190,40 +193,6 @@
         const { fullPath, hash, meta, name, params, path, query } = route;
         return { fullPath, hash, meta, name, params, path, query };
       };
-
-      const isMixMenuNoneSub = computed(() => {
-        const mixMenu = unref(getMenuSetting).mixMenu;
-        const navMode = unref(getNavMode);
-        if (unref(navMode) != 'horizontal-mix') return true;
-        return !(unref(navMode) === 'horizontal-mix' && mixMenu && route.meta.isRoot);
-      });
-
-      //动态组装样式 菜单缩进
-      const getChangeStyle = computed(() => {
-        const { collapsed, secondMenuCollapsed } = props;
-        const navMode = unref(getNavMode);
-        const { minMenuWidth, menuWidth }: any = unref(getMenuSetting);
-        const { fixed }: any = unref(getMultiTabsSetting);
-        let lenNum = '0px';
-        if (navMode === 'double-column') {
-          lenNum = secondMenuCollapsed ? '130px' : '240px';
-        } else if (navMode === 'horizontal' || !isMixMenuNoneSub.value) {
-          lenNum = '0px';
-        } else {
-          lenNum = collapsed ? `${minMenuWidth}px` : `${menuWidth}px`;
-        }
-
-        if (getIsMobile.value) {
-          return {
-            left: '0px',
-            width: '100%',
-          };
-        }
-        return {
-          left: lenNum,
-          width: `calc(100% - ${!fixed ? '0px' : lenNum})`,
-        };
-      });
 
       //tags 右侧下拉菜单
       const TabsMenuOptions = computed(() => {
@@ -299,24 +268,6 @@
       tabsViewStore.initTabs(accessibleRoutes.length ? accessibleRoutes : [simpleRoute]);
       // 同步回当前标签页的 sessionStorage 作用域缓存
       persistTabs();
-
-      //监听滚动条
-      function onScroll(e) {
-        let scrollTop =
-          e.target.scrollTop ||
-          document.documentElement.scrollTop ||
-          window.pageYOffset ||
-          document.body.scrollTop; // 滚动条偏移量
-        const headerFixed =
-          unref(getNavMode) === 'double-column' ? false : getHeaderSetting.value.fixed;
-        state.isMultiHeaderFixed = !!(
-          !headerFixed &&
-          getMultiTabsSetting.value.fixed &&
-          scrollTop >= 64
-        );
-      }
-
-      window.addEventListener('scroll', onScroll, true);
 
       // 移除缓存组件名称
       const delKeepAliveCompName = () => {
@@ -571,7 +522,7 @@
         closeOther,
         closeAll,
         reloadPage,
-        getChangeStyle,
+        isHeaderFixed,
         TabsMenuOptions,
         closeHandleSelect,
         scrollNext,
@@ -589,10 +540,12 @@
 
 <style lang="less" scoped>
   .tabs-view {
-    width: 100%;
-    padding: 6px 0;
+    width: calc(100% + 20px);
+    margin: 0 -10px;
+    padding: 6px 10px;
+    box-sizing: border-box;
     display: flex;
-    transition: all 0.2s ease-in-out;
+    transition: background-color 0.2s ease-in-out;
 
     &-main {
       height: 32px;
@@ -724,13 +677,15 @@
   }
 
   .tabs-view-fix {
-    position: fixed;
-    z-index: 5;
-    padding: 6px 19px 6px 10px;
-    left: 200px;
+    position: sticky;
+    z-index: 10;
   }
 
-  .tabs-view-fixed-header {
+  .tabs-view-below-header {
+    top: 64px;
+  }
+
+  .tabs-view-top {
     top: 0;
   }
 </style>
