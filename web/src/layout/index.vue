@@ -36,7 +36,7 @@
       <AsideMenu @clickMenuItem="collapsed = false" />
     </n-drawer>
 
-    <n-layout :inverted="inverted" :style="doubleColumnLayoutStyle">
+    <n-layout class="layout-main" :inverted="inverted" :style="doubleColumnLayoutStyle">
       <n-layout-header :inverted="getHeaderInverted" :position="fixedHeader">
         <PageHeader
           v-model:collapsed="collapsed"
@@ -264,27 +264,34 @@
       transition: all 0.2s ease-in-out;
     }
 
+    // 右侧主区域作为横向 flex 子项必须允许收缩到视口宽度以下，
+    // 否则含 scroll-x 的宽表格会把主区域撑出屏幕。
+    .layout-main {
+      min-width: 0;
+    }
+
     .layout-content {
       flex: auto;
+      min-width: 0;
       min-height: 100vh;
-      overflow-x: clip;
-      overflow-y: visible;
+      overflow: visible;
 
       :deep(> .n-layout-scroll-container) {
-        overflow-x: clip;
-        overflow-y: visible;
+        overflow: visible;
       }
     }
 
     &.n-layout--static-positioned {
-      overflow-x: clip;
-      overflow-y: visible;
+      overflow: visible;
+
+      .layout-content {
+        min-height: calc(100vh - 64px);
+      }
 
       :deep(> .n-layout-scroll-container),
       :deep(> .n-layout-scroll-container > .n-layout),
       :deep(> .n-layout-scroll-container > .n-layout > .n-layout-scroll-container) {
-        overflow-x: clip;
-        overflow-y: visible;
+        overflow: visible;
       }
     }
 

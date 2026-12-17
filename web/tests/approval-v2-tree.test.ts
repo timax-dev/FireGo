@@ -410,21 +410,27 @@ assert.ok(Number(wbHeightMatch[1]) >= 120, `task/index.vue .wb-body height offse
 assert.ok(Number(wbHeightMatch[1]) <= 140, `task/index.vue .wb-body height offset too large (${wbHeightMatch[1]}px), action bar will float above bottom`);
 assert.ok(taskIndexSrc.includes('class="approval-workbench-page"'), 'workbench page lock class missing');
 assert.ok(
-  taskIndexSrc.includes('.workbench-card :deep(.n-card-content)') &&
-    /\.workbench-card\s*:deep\(\.n-card-content\)\s*\{[\s\S]*?padding(-bottom)?:\s*0/.test(taskIndexSrc),
-  'workbench card bottom padding must be 0 so action bar sits flush at bottom'
+  taskIndexSrc.includes('.workbench-card :deep(.n-card-content:first-child)') &&
+    /\.workbench-card\s*:deep\(\.n-card-content:first-child\)\s*\{[\s\S]*?padding(-bottom)?:\s*0/.test(taskIndexSrc),
+  'workbench card :first-child padding must be 0 to beat common.less body .proCard specificity'
 );
 const commonLess = fs.readFileSync(path.resolve(currentDir, '../src/styles/common.less'), 'utf8');
-assert.ok(commonLess.includes('html:has(.approval-workbench-page)') && commonLess.includes('overflow: hidden'), 'workbench page must lock outer window scroll');
+assert.ok(!commonLess.includes('html:has(.approval-workbench-page)'), 'workbench page must not trap outer window with overflow: hidden');
 // 审批工作台：顶部视图 Tab 已迁移到左侧分类导航，标签每行最多 2 个汉字，且移除顶部刷新按钮。
 assert.ok(taskIndexSrc.includes('class="wb-nav"') && taskIndexSrc.includes('class="wb-nav-item"'), 'left category nav missing');
 assert.ok(/\.wb-nav-label\s*\{[\s\S]*?width:\s*2em;[\s\S]*?word-break:\s*break-all;/.test(taskIndexSrc), 'left tab labels must wrap every 2 Chinese characters');
 assert.ok(!taskIndexSrc.includes('view-tabs-right') && !taskIndexSrc.includes('@click="refreshAll"'), 'workbench top refresh button must be removed');
 const detailPaneSrc = fs.readFileSync(path.join(approvalViewsDir, 'task/ApprovalDetailPane.vue'), 'utf8');
-assert.ok(/\.detail-scroll-zone\s*\{[\s\S]*?flex:\s*1[^;]*;[\s\S]*?min-height:\s*0;[\s\S]*?overflow-y:\s*auto;/.test(detailPaneSrc), 'detail-scroll-zone must be flex:1/min-height:0/overflow-y:auto');
+assert.ok(/\.detail-scroll-zone\s*\{[\s\S]*?flex:\s*1[^;]*;[\s\S]*?min-height:\s*0;[\s\S]*?overflow:\s*hidden;/.test(detailPaneSrc), 'detail-scroll-zone must be flex:1/min-height:0/overflow:hidden so tab headers stay fixed');
+assert.ok(/\.detail-scroll-zone\s+\.detail-tabs\s+:deep\(\.n-tab-pane\)\s*\{[\s\S]*?overflow-y:\s*auto;/.test(detailPaneSrc), 'tab pane body must scroll independently while tab headers remain fixed');
 assert.ok(/\.action-bar\s*\{[\s\S]*?flex-shrink:\s*0;/.test(detailPaneSrc), 'action-bar must be flex-shrink:0 fixed footer');
 assert.ok(/@media print\s*\{[\s\S]*?\.action-bar\s*\{[\s\S]*?display:\s*none\s*!important;/.test(detailPaneSrc), 'action-bar must hide in print media');
-assert.ok(detailPaneSrc.includes(`querySelector('[data-runtime-status="current"]')`) && detailPaneSrc.includes("behavior: 'smooth', block: 'center', inline: 'center'"), 'flow chart tab must auto-scroll current node into center');
+assert.ok(
+  detailPaneSrc.includes(`querySelector('[data-runtime-status="current"]')`) &&
+    detailPaneSrc.includes("closest('.tree-canvas-viewport')") &&
+    detailPaneSrc.includes("behavior: 'smooth'"),
+  'flow chart tab must scroll only inside .tree-canvas-viewport without scrolling outer window'
+);
 // Naive UI NSpace 会给所有子项包裹固定 key:1 的 div，动态 v-if 子项切换时会累积重复按钮 DOM；固定操作栏禁止使用 n-space，且操作栏必须位于 #approval-print-area 之外以免 print-js 打出按钮。
 const printAreaStart = detailPaneSrc.indexOf('id="approval-print-area"');
 const actionBarMatch = detailPaneSrc.match(/<div[^>]*class="action-bar">/);
@@ -438,6 +444,12 @@ assert.ok(detailPaneSrc.includes('class="action-bar-buttons"'), 'action-bar-butt
 const tagsViewSrc = fs.readFileSync(path.resolve(currentDir, '../src/layout/components/TagsView/index.vue'), 'utf8');
 const layoutSrc = fs.readFileSync(path.resolve(currentDir, '../src/layout/index.vue'), 'utf8');
 assert.ok(/\.tabs-view-fix\s*\{[\s\S]*?position:\s*sticky;/.test(tagsViewSrc), 'TagsView .tabs-view-fix must use position: sticky');
-assert.ok(!tagsViewSrc.includes("window.addEventListener('scroll', onScroll"), 'TagsView must not attach leaky capture scroll listener');
-assert.ok(layoutSrc.includes('overflow-y: visible;'), 'layout must keep overflow-y: visible on sticky ancestor wrappers');
+assert.ok(!tagsViewSrc.includes('onScroll'), 'TagsView must not retain stale onScroll listener or removeEventListener reference');
+assert.ok(layoutSrc.includes('overflow: visible;'), 'layout must keep overflow: visible on sticky ancestor wrappers');
+assert.ok(
+  layoutSrc.includes('class="layout-main"') &&
+    /\.layout-main\s*\{[\s\S]*?min-width:\s*0;/.test(layoutSrc) &&
+    /\.layout-content\s*\{[\s\S]*?min-width:\s*0;/.test(layoutSrc),
+  'right layout flex item must set min-width: 0 so scroll-x tables shrink inside viewport instead of widening the page'
+);
 console.log('PASS approval v2 hardening (reparent, branch-remove, legacy-tree, no dict.getOptions)');

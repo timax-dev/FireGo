@@ -305,7 +305,6 @@
 
       onBeforeUnmount(() => {
         window.removeEventListener('beforeunload', handleBeforeUnload);
-        window.removeEventListener('scroll', onScroll, true);
       });
 
       // 关闭当前页面

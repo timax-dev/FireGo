@@ -47,7 +47,7 @@
           </n-alert>
           </div>
 
-          <div class="detail-scroll-zone">
+          <div class="detail-scroll-zone" :class="{ 'detail-scroll-zone-chart': activeTab === 'chart' }">
           <n-tabs v-model:value="activeTab" type="line" class="detail-tabs">
             <n-tab-pane name="info">
               <template #tab>审批信息</template>
@@ -145,96 +145,116 @@
 
             <n-tab-pane name="flow">
               <template #tab>审批记录</template>
-              <div class="flow-timeline">
-                <n-empty v-if="timelineItems.length === 0" description="暂无审批轨迹" />
-                <n-timeline v-else>
-                  <n-timeline-item
-                    v-for="item in timelineItems"
-                    :key="item.key"
-                    :type="item.timelineType"
-                    :title="item.title"
-                    :time="item.time"
-                  >
-                    <div class="timeline-row">
-                      <UserAvatar
-                        :src="memberOf(item.userId).avatar || ''"
-                        :name="item.userName || memberOf(item.userId).name || ''"
-                        :seed="item.userId || ''"
-                        :size="26"
-                      />
-                      <span class="timeline-user">{{ item.userName || memberOf(item.userId).name || item.userId || '待认领' }}</span>
-                      <n-tag :type="item.actionType" :bordered="false" size="small">{{ item.actionLabel }}</n-tag>
+              <div class="flow-record-panel">
+                <!-- 顶部单行紧凑节点进度条（替代原先重复占位的「节点进度」区块） -->
+                <div v-if="flowProgressSteps.length > 0" class="flow-step-strip">
+                  <template v-for="(step, idx) in flowProgressSteps" :key="step.key">
+                    <div class="flow-step-chip" :class="`flow-step-${step.state}`">
+                      <span class="flow-step-dot">{{ step.mark }}</span>
+                      <span class="flow-step-name">{{ step.name }}</span>
+                      <span v-if="step.modeText" class="flow-step-mode">{{ step.modeText }}</span>
                     </div>
-                    <div v-if="item.trail && item.trail.length" class="timeline-trail">
-                      <div v-for="(t, idx) in item.trail" :key="idx" class="timeline-trail-item">{{ t }}</div>
-                    </div>
-                    <div v-if="item.comment" class="timeline-comment">{{ item.comment }}</div>
-                    <div v-if="item.attachments && item.attachments.length" class="timeline-attachments">
-                      <a
-                        v-for="att in item.attachments"
-                        :key="att.id || att.fileUrl"
-                        :href="safeAttachmentUrl(att.fileUrl)"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="timeline-attachment"
-                      >
-                        <n-tag size="small" :bordered="false" type="info">
-                          {{ att.fileName || '附件' }}
-                        </n-tag>
-                        <span v-if="att.fileSize > 0" class="timeline-attachment-size">
-                          {{ formatFileSize(att.fileSize) }}
+                    <span v-if="idx < flowProgressSteps.length - 1" class="flow-step-arrow">→</span>
+                  </template>
+                </div>
+
+                <!-- 紧凑审批轨迹时间线（合并已办记录与后续待审） -->
+                <div class="flow-timeline">
+                  <n-empty
+                    v-if="timelineItems.length === 0 && upcomingNodes.length === 0"
+                    description="暂无审批轨迹"
+                  />
+                  <n-timeline v-else>
+                    <n-timeline-item
+                      v-for="item in timelineItems"
+                      :key="item.key"
+                      :type="item.timelineType"
+                    >
+                      <div class="tl-head">
+                        <div class="tl-head-left">
+                          <span class="tl-title">{{ item.title }}</span>
+                          <n-tag :type="item.actionType" :bordered="false" size="tiny">
+                            {{ item.actionLabel }}
+                          </n-tag>
+                        </div>
+                        <span v-if="item.time" class="tl-time">{{ item.time }}</span>
+                      </div>
+                      <div class="tl-actor">
+                        <UserAvatar
+                          :src="memberOf(item.userId).avatar || ''"
+                          :name="item.userName || memberOf(item.userId).name || ''"
+                          :seed="item.userId || ''"
+                          :size="20"
+                        />
+                        <span class="timeline-user">
+                          {{ item.userName || memberOf(item.userId).name || item.userId || '待认领' }}
                         </span>
-                      </a>
+                        <span v-for="(t, idx) in item.trail || []" :key="idx" class="tl-trail-pill">
+                          {{ t }}
+                        </span>
+                      </div>
+                      <div v-if="item.comment" class="timeline-comment">{{ item.comment }}</div>
+                      <div v-if="item.attachments && item.attachments.length" class="timeline-attachments">
+                        <a
+                          v-for="att in item.attachments"
+                          :key="att.id || att.fileUrl"
+                          :href="safeAttachmentUrl(att.fileUrl)"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="timeline-attachment"
+                        >
+                          <n-tag size="tiny" :bordered="false" type="info">
+                            {{ att.fileName || '附件' }}
+                          </n-tag>
+                          <span v-if="att.fileSize > 0" class="timeline-attachment-size">
+                            {{ formatFileSize(att.fileSize) }}
+                          </span>
+                        </a>
+                      </div>
+                    </n-timeline-item>
+
+                    <n-timeline-item
+                      v-for="(node, idx) in upcomingNodes"
+                      :key="`upcoming-${node.nodeId || idx}`"
+                      type="default"
+                    >
+                      <div class="tl-head tl-head-upcoming">
+                        <div class="tl-head-left">
+                          <span class="tl-title">{{ node.nodeName || node.nodeId }}</span>
+                          <n-tag size="tiny" :bordered="false">后续待审</n-tag>
+                        </div>
+                        <span class="tl-upcoming-who">
+                          <template v-if="node.assignees && node.assignees.length">
+                            {{ node.assignees.map((id: string) => memberOf(id).name || id).join('、') }}
+                          </template>
+                          <template v-else-if="node.unresolved">{{ node.unresolved }}</template>
+                          <template v-else>{{ node.approverType || '待定' }}</template>
+                        </span>
+                      </div>
+                    </n-timeline-item>
+                  </n-timeline>
+                </div>
+
+                <!-- 评论交流：仅在存在评论时展示，避免空状态白白拉长页面 -->
+                <div v-if="(detail.comments || []).length > 0" class="comment-section">
+                  <div class="comment-section-title">
+                    评论交流（{{ detail.comments.length }}）
+                  </div>
+                  <div class="comment-list">
+                    <div v-for="item in detail.comments" :key="item.id || item.createdAt" class="comment-item">
+                      <div class="comment-head">
+                        <UserAvatar
+                          :src="memberOf(item.userId).avatar || ''"
+                          :name="item.userName || ''"
+                          :seed="item.userId || ''"
+                          :size="20"
+                        />
+                        <span class="comment-user">{{ item.userName || item.userId || '成员' }}</span>
+                        <span class="comment-time">{{ item.createdAt || '' }}</span>
+                      </div>
+                      <div class="comment-content">{{ item.content }}</div>
                     </div>
-                  </n-timeline-item>
-                </n-timeline>
-              </div>
-
-              <template v-if="upcomingNodes.length > 0">
-                <n-divider>后续待审节点</n-divider>
-                <div class="upcoming-list">
-                  <div v-for="(node, idx) in upcomingNodes" :key="idx" class="upcoming-item">
-                    <n-tag size="small" :bordered="false" type="info">{{ node.nodeName || node.nodeId }}</n-tag>
-                    <span class="upcoming-desc">
-                      {{ node.approverType || '' }}
-                      <template v-if="node.assignees && node.assignees.length">
-                        ：{{ node.assignees.map((id: string) => memberOf(id).name || id).join('、') }}
-                      </template>
-                      <span v-if="node.unresolved">（{{ node.unresolved }}）</span>
-                    </span>
                   </div>
-                </div>
-              </template>
-
-              <template v-if="(detail.nodes || []).length > 0">
-                <n-divider>节点进度</n-divider>
-                <div class="node-progress">
-                  <div v-for="(node, idx) in detail.nodes" :key="node.nodeKey || idx" class="node-progress-item">
-                    <n-tag :type="nodeTagType(node.status)" :bordered="false" size="small">
-                      {{ idx + 1 }}. {{ node.nodeName }}
-                    </n-tag>
-                    <span class="node-progress-label">
-                      {{ signModeLabel(node.signMode) }} · {{ dict.getLabel('approvalNodeStatus', node.status) || node.status }}
-                    </span>
-                  </div>
-                </div>
-              </template>
-
-              <n-divider>评论交流</n-divider>
-              <n-empty v-if="(detail.comments || []).length === 0" description="暂无评论" />
-              <div v-else class="comment-list">
-                <div v-for="item in detail.comments" :key="item.id || item.createdAt" class="comment-item">
-                  <div class="comment-head">
-                    <UserAvatar
-                      :src="memberOf(item.userId).avatar || ''"
-                      :name="item.userName || ''"
-                      :seed="item.userId || ''"
-                      :size="24"
-                    />
-                    <span class="comment-user">{{ item.userName || item.userId || '成员' }}</span>
-                    <span class="comment-time">{{ item.createdAt || '' }}</span>
-                  </div>
-                  <div class="comment-content">{{ item.content }}</div>
                 </div>
               </div>
             </n-tab-pane>
@@ -486,7 +506,20 @@
     nextTick(() => {
       const container = flowChartRef.value || document.querySelector('#approval-print-area');
       const el = container?.querySelector('[data-runtime-status="current"]') as HTMLElement | null;
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+      if (!el) return;
+      // 仅滚动流程图内部视口，禁止使用冒泡到 window 的 scrollIntoView 把顶栏顶出视口。
+      const viewport = el.closest('.tree-canvas-viewport') as HTMLElement | null;
+      if (viewport) {
+        const vpRect = viewport.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        const targetTop = viewport.scrollTop + (elRect.top - vpRect.top) - (vpRect.height - elRect.height) / 2;
+        const targetLeft = viewport.scrollLeft + (elRect.left - vpRect.left) - (vpRect.width - elRect.width) / 2;
+        viewport.scrollTo({
+          top: Math.max(0, targetTop),
+          left: Math.max(0, targetLeft),
+          behavior: 'smooth',
+        });
+      }
     });
   }
   const formPermissions = computed(
@@ -583,7 +616,18 @@
     const s = String(status || '').toLowerCase();
     const fromDict = dict.getLabel('approvalTaskStatus', s);
     if (fromDict) return fromDict;
-    return endReason || status || '-';
+    const fallback: Record<string, string> = {
+      completed: '已通过',
+      approved: '已通过',
+      active: '审批中',
+      pending: '待处理',
+      returned: '已驳回',
+      rejected: '已驳回',
+      terminated: '已终止',
+      withdrawn: '已撤回',
+      canceled: '已撤回',
+    };
+    return fallback[s] || endReason || status || '-';
   }
 
   const timelineItems = computed(() => {
@@ -662,6 +706,35 @@
 
   const upcomingNodes = computed(() => detail.value?.upcoming || []);
 
+  const flowProgressSteps = computed(() => {
+    const nodes = detail.value?.nodes || [];
+    if (!Array.isArray(nodes) || nodes.length === 0) return [];
+    return nodes.map((node: any, idx: number) => {
+      const raw = String(node?.status || 'pending').toLowerCase();
+      let state: 'done' | 'current' | 'rejected' | 'pending' = 'pending';
+      let mark = String(idx + 1);
+      if (raw === 'approved' || raw === 'completed') {
+        state = 'done';
+        mark = '✓';
+      } else if (raw === 'current' || raw === 'active') {
+        state = 'current';
+        mark = '●';
+      } else if (raw === 'rejected' || raw === 'returned') {
+        state = 'rejected';
+        mark = '✕';
+      }
+      const mode = signModeLabel(node?.signMode);
+      const modeText = mode && mode !== '单人审批' ? mode : '';
+      return {
+        key: `${node?.nodeKey || idx}-${idx}`,
+        name: node?.nodeName || node?.nodeKey || `节点 ${idx + 1}`,
+        state,
+        mark,
+        modeText,
+      };
+    });
+  });
+
   function actionVisible(key: string) {
     if (key === 'comment') return isActionVisible(detail.value?.actionPermissions, 'addComment');
     return isActionVisible(detail.value?.actionPermissions, key);
@@ -707,16 +780,6 @@
   const currentTaskId = computed(
     () => detail.value?.currentUserActivityTask?.currentUserTaskId || detail.value?.actionableTaskId || ''
   );
-
-  function nodeTagType(status: string) {
-    const map: Record<string, string> = {
-      pending: 'default',
-      current: 'primary',
-      approved: 'success',
-      rejected: 'error',
-    };
-    return (map[status] || 'default') as any;
-  }
 
   function loadDetail() {
     if (!props.instanceId) {
@@ -841,18 +904,62 @@
   .detail-scroll-zone {
     flex: 1 1 auto;
     min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .detail-scroll-zone .detail-tabs {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .detail-scroll-zone .detail-tabs :deep(.n-tabs-nav) {
+    flex-shrink: 0;
+  }
+
+  .detail-scroll-zone .detail-tabs :deep(.n-tabs-pane-wrapper) {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .detail-scroll-zone .detail-tabs :deep(.n-tab-pane) {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
     overflow-y: auto;
     padding-right: 4px;
+    padding-bottom: 12px;
+    box-sizing: border-box;
+  }
+
+  .detail-scroll-zone-chart .detail-tabs :deep(.n-tab-pane) {
+    overflow: hidden;
+    padding-right: 0;
+    padding-bottom: 0;
+    display: flex;
+    flex-direction: column;
   }
 
   .flow-chart-pane {
-    height: max(460px, calc(100vh - 400px));
-    min-height: 460px;
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
   }
 
   .flow-chart-canvas {
+    flex: 1 1 auto;
     width: 100%;
     height: 100%;
+    min-height: 0;
   }
 
   .detail-header {
@@ -1015,38 +1122,146 @@
     word-break: break-all;
   }
 
-  .flow-timeline {
-    padding-top: 6px;
+  .flow-record-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 2px;
   }
 
-  .timeline-row {
+  .flow-step-strip {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: #f8fafc;
+    border: 1px solid #eef1f6;
+  }
+
+  .flow-step-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 12px;
+    line-height: 20px;
+    color: #64748b;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+  }
+
+  .flow-step-dot {
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .flow-step-name {
+    font-weight: 500;
+  }
+
+  .flow-step-mode {
+    font-size: 11px;
+    opacity: 0.78;
+  }
+
+  .flow-step-done {
+    color: #0f8a4a;
+    background: #eefaf2;
+    border-color: #b7ebcf;
+  }
+
+  .flow-step-current {
+    color: #1668d9;
+    background: #edf5ff;
+    border-color: #91caff;
+    font-weight: 600;
+  }
+
+  .flow-step-rejected {
+    color: #c92a45;
+    background: #fff1f3;
+    border-color: #fda4af;
+  }
+
+  .flow-step-arrow {
+    font-size: 12px;
+    color: #cbd5e1;
+  }
+
+  .flow-timeline {
+    padding-top: 2px;
+  }
+
+  .flow-timeline :deep(.n-timeline-item-content) {
+    padding-bottom: 12px;
+  }
+
+  .tl-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tl-head-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .tl-head-upcoming {
+    opacity: 0.75;
+  }
+
+  .tl-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #1f2329;
+  }
+
+  .tl-time,
+  .tl-upcoming-who {
+    font-size: 12px;
+    color: #8c8c8c;
+    flex-shrink: 0;
+  }
+
+  .tl-actor {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
   }
 
   .timeline-user {
-    font-size: 13px;
-    color: #333;
-  }
-
-  .timeline-trail {
-    margin-top: 4px;
-  }
-
-  .timeline-trail-item {
     font-size: 12px;
-    color: #8c8c8c;
-    line-height: 1.7;
+    color: #4e5969;
+  }
+
+  .tl-trail-pill {
+    font-size: 11px;
+    color: #64748b;
+    background: #f2f4f8;
+    padding: 0 6px;
+    border-radius: 3px;
+    line-height: 18px;
   }
 
   .timeline-comment {
-    margin-top: 4px;
-    font-size: 13px;
-    color: #595959;
-    padding: 6px 10px;
-    background: #fafafa;
-    border-radius: 4px;
+    margin-top: 6px;
+    font-size: 12px;
+    color: #4e5969;
+    padding: 5px 9px;
+    background: #f8fafc;
+    border-left: 2px solid #cbd5e1;
+    border-radius: 3px;
+    line-height: 1.5;
   }
 
   .timeline-attachments {
@@ -1054,7 +1269,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    margin-top: 6px;
+    margin-top: 5px;
   }
 
   .timeline-attachment {
@@ -1065,62 +1280,56 @@
   }
 
   .timeline-attachment-size {
+    font-size: 11px;
+    color: #8c8c8c;
+  }
+
+  .comment-section {
+    padding-top: 8px;
+    border-top: 1px dashed #ebeef5;
+  }
+
+  .comment-section-title {
     font-size: 12px;
-    color: #8c8c8c;
-  }
-
-  .upcoming-list,
-  .node-progress {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .upcoming-item,
-  .node-progress-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 13px;
-  }
-
-  .upcoming-desc,
-  .node-progress-label {
-    color: #8c8c8c;
+    font-weight: 600;
+    color: #64748b;
+    margin-bottom: 8px;
   }
 
   .comment-list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
 
   .comment-item {
-    padding: 8px 10px;
-    background: #fafafa;
+    padding: 6px 10px;
+    background: #f8fafc;
     border-radius: 4px;
   }
 
   .comment-head {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 4px;
+    gap: 6px;
+    margin-bottom: 3px;
   }
 
   .comment-user {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 500;
+    color: #1f2329;
   }
 
   .comment-time {
-    font-size: 12px;
-    color: #bfbfbf;
+    font-size: 11px;
+    color: #94a3b8;
+    margin-left: auto;
   }
 
   .comment-content {
-    font-size: 13px;
-    color: #333;
+    font-size: 12px;
+    color: #4e5969;
     white-space: pre-wrap;
     word-break: break-word;
   }
@@ -1128,7 +1337,7 @@
   .action-bar {
     flex-shrink: 0;
     padding: 12px 0;
-    margin-top: 8px;
+    margin-top: 0;
     border-top: 1px solid #efeff5;
     box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.04);
     background: #fff;
@@ -1153,10 +1362,14 @@
       overflow: visible !important;
     }
 
-    .detail-scroll-zone {
+    .detail-scroll-zone,
+    .detail-scroll-zone .detail-tabs,
+    .detail-scroll-zone .detail-tabs :deep(.n-tabs-pane-wrapper),
+    .detail-scroll-zone .detail-tabs :deep(.n-tab-pane) {
       overflow: visible !important;
       height: auto !important;
       max-height: none !important;
+      display: block !important;
     }
 
     .action-bar {

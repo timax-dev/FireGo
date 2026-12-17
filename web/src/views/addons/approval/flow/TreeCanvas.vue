@@ -209,7 +209,9 @@
   }
 
   .tree-canvas-shell.tree-canvas-readonly {
-    min-height: 460px;
+    min-height: 0;
+    height: 100%;
+    border-radius: 6px;
   }
 
   .tree-canvas-readonly .tree-canvas-viewport {

@@ -98,7 +98,7 @@
                   />
                   <span class="inbox-card-title">{{ item.bizTitle || item.title || '未命名审批单' }}</span>
                   <n-tag :type="statusTagType(item.status)" :bordered="false" size="small">
-                    {{ dict.getLabel('approvalInstanceStatus', item.status) || item.status || '-' }}
+                    {{ statusLabel(item.status) }}
                   </n-tag>
                 </div>
                 <div class="inbox-card-summary">{{ item.summary || item.flowName || '-' }}</div>
@@ -120,6 +120,7 @@
               v-model:page-size="pageSize"
               :item-count="totalCount"
               :page-sizes="[10, 20, 50]"
+              :page-slot="5"
               size="small"
               @update:page="handlePageChange"
               @update:page-size="handlePageSizeChange"
@@ -147,7 +148,7 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, nextTick, onMounted, ref, watch } from 'vue';
+  import { computed, nextTick, onActivated, onMounted, ref, watch } from 'vue';
   import { useRoute } from 'vue-router';
   import { useMessage } from 'naive-ui';
   import {
@@ -184,6 +185,7 @@
   const loading = ref(false);
   const buckets = ref<Record<string, any>>({});
   const selectedInstanceId = ref('');
+  const pendingQueryInstanceId = ref('');
   const selectedMap = ref<Record<string, boolean>>({});
   const listRef = ref<any>(null);
   const detailRef = ref<any>(null);
@@ -211,7 +213,31 @@
 
   function statusTagType(status: string) {
     const type = dict.getType('approvalInstanceStatus', status) as any;
-    return type && type !== 'default' ? type : 'default';
+    if (type && type !== 'default') return type;
+    const fallback: Record<string, string> = {
+      active: 'primary',
+      suspended: 'warning',
+      approved: 'success',
+      completed: 'success',
+      rejected: 'error',
+    };
+    return (fallback[String(status || '').toLowerCase()] || 'default') as any;
+  }
+
+  function statusLabel(status: string) {
+    const key = String(status || '').toLowerCase();
+    const map: Record<string, string> = {
+      draft: '草稿',
+      active: '审批中',
+      suspended: '已挂起',
+      approved: '已通过',
+      completed: '已完成',
+      rejected: '已驳回',
+      canceled: '已撤回',
+      cancelled: '已撤回',
+      terminated: '已终止',
+    };
+    return dict.getLabel('approvalInstanceStatus', status) || map[key] || status || '-';
   }
 
   function tabCount(tab: { countKey: string }) {
@@ -253,12 +279,12 @@
         items.value = res?.list || [];
         totalCount.value = Number(res?.totalCount || 0);
         if (items.value.length > 0) {
-          const queryInstance = String(route.query?.instanceId || '').trim();
+          const queryInstance = pendingQueryInstanceId.value;
           const hasSelected = items.value.some((it) => it.instanceId === selectedInstanceId.value);
           if (!selectedInstanceId.value || (!hasSelected && selectedInstanceId.value !== queryInstance)) {
             selectedInstanceId.value = items.value[0].instanceId;
           }
-        } else if (!route.query?.instanceId) {
+        } else if (!pendingQueryInstanceId.value) {
           selectedInstanceId.value = '';
         }
       })
@@ -290,13 +316,16 @@
     bucketKey.value = 'all';
     page.value = 1;
     selectedMap.value = {};
+    pendingQueryInstanceId.value = '';
     loadInbox();
+    loadBuckets();
   }
 
   function setBucket(b: any) {
     bucketKey.value = b.key;
     page.value = 1;
     selectedMap.value = {};
+    pendingQueryInstanceId.value = '';
     loadInbox();
   }
 
@@ -339,8 +368,17 @@
     if (nextIdx >= items.value.length) nextIdx = items.value.length - 1;
     selectedInstanceId.value = items.value[nextIdx].instanceId;
     nextTick(() => {
+      const listEl = listRef.value as HTMLElement | null;
       const el = document.getElementById(`inbox-card-${nextIdx}`);
-      el?.scrollIntoView({ block: 'nearest' });
+      if (!listEl || !el) return;
+      // 仅在左侧列表容器内滚动，避免外层窗口滚动把顶栏顶走。
+      const listRect = listEl.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      if (elRect.top < listRect.top) {
+        listEl.scrollTop -= listRect.top - elRect.top;
+      } else if (elRect.bottom > listRect.bottom) {
+        listEl.scrollTop += elRect.bottom - listRect.bottom;
+      }
     });
   }
 
@@ -498,28 +536,49 @@
   watch(
     () => route.query.instanceId,
     (val) => {
-      if (val) {
-        selectedInstanceId.value = String(val);
+      const id = String(val || '').trim();
+      pendingQueryInstanceId.value = id;
+      if (id) {
+        selectedInstanceId.value = id;
       }
     }
   );
 
+  function resetOuterScroll() {
+    window.scrollTo({ top: 0, left: 0 });
+    document.querySelectorAll('.n-layout-scroll-container').forEach((node) => {
+      if (node instanceof HTMLElement && node.scrollTop > 0) {
+        node.scrollTop = 0;
+      }
+    });
+  }
+
+  onActivated(() => {
+    resetOuterScroll();
+  });
+
   onMounted(() => {
+    resetOuterScroll();
     loadOptions();
     loadMembers();
-    const qid = route.query.instanceId;
-    if (qid) selectedInstanceId.value = String(qid);
+    const qid = String(route.query.instanceId || '').trim();
+    if (qid) {
+      pendingQueryInstanceId.value = qid;
+      selectedInstanceId.value = qid;
+    }
     loadBuckets();
     loadInbox();
   });
 </script>
 
 <style lang="less" scoped>
-  .workbench-card {
+  .approval-workbench-page .workbench-card {
+    margin-top: 4px;
     padding: 0;
   }
 
-  .workbench-card :deep(.n-card-content) {
+  .approval-workbench-page .workbench-card :deep(.n-card-content),
+  .approval-workbench-page .workbench-card :deep(.n-card-content:first-child) {
     padding: 0;
   }
 
@@ -578,8 +637,8 @@
   .wb-body {
     display: flex;
     align-items: stretch;
-    // 顶部导航(64px) + 多页签(44px) + 内容区下边距(10px) + 卡片边框余量合计 124px，确保底栏首屏完整可见。
-    height: calc(100vh - 124px);
+    // 顶部导航(64px) + 多页签(44px) + 卡片上间距(4px) + 内容区下边距(10px) = 122px，确保底栏完整露出不裁切。
+    height: calc(100vh - 122px);
     min-height: 480px;
   }
 
