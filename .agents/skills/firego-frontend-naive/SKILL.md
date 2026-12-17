@@ -94,7 +94,7 @@ export function loadOptions() {
 | 表格（含抽屉内列表） | **必须使用 `BasicTable`**（复用 `#tableTitle` 与 `#toolbar` 插槽，自动获得斑马纹、刷新、密度、列设置与分页；禁止手写裸 `n-data-table` + 手写分页替代标准列表） |
 | 表格行操作列 | **必须统一使用 `TableAction`**（`style: 'button'`，`actions` + `dropDownActions` + `select`），与 `org/user/list.vue`、`curdDemo/index.vue` 保持同一套 `small` 按钮尺寸、语义配色与「更多 ∨」下拉；**禁止手写 `h(NButton, { size: 'tiny', secondary: true })` 拼操作列** |
 | 搜索表单 | **必须使用 `BasicForm`**（配合 `useForm` + `schemas`），禁止手写一排 `n-space` + `n-input` 拼搜索栏 |
-| 卡片模式操作区 | 与 `TableAction` 保持视觉一致：`size="small"` + 同语义 `type` + 带 `DownOutlined` 图标的「更多」按钮；视图切换器在列表模式放 `#toolbar`、卡片模式与表头工具栏同排对齐 |
+| 卡片模式操作区 | 参考 `system/tenant/TenantCardGrid.vue`：默认优先卡片视图时采用 2 列紧凑信息格（`grid-template-columns: repeat(2, minmax(0, 1fr))`），高频运维操作按主/次/弱三级（`primary` / `secondary` / `tertiary`、`size="small"`）在卡片底部直接平铺展示，日期字符串做 Safari 兼容解析并在窄格中用紧凑 `YYYY-MM-DD` + `:title` 完整悬停提示避免溢出；视图切换器在列表模式放 `#toolbar`、卡片模式与表头工具栏同排对齐 |
 | 新增/编辑/详情 | **统一右侧抽屉 `n-drawer` + `n-drawer-content` + `:width="adaModalWidth(720~840)"`**（与 `web.edit.vue.template` 一致，不再使用旧 `n-modal` 弹窗；嵌套抽屉同样遵循本规则） |
 | 按钮 | `n-button`（`primary`/`info`/`default`/`error` 等语义值） |
 | 选择器 | `n-select`；树形 `n-tree-select` |
@@ -160,6 +160,9 @@ disabled: !hasPermission(['/xxxModule/switch'])
 | `web/src/views/addons/approval/form/FormRenderer.vue` | 动态表单渲染器（支持 `edit`/`readonly`/`preview` 三态、`formPermissions` 的 `w`/`r`/`h` 字段级读写隐藏过滤、12 栅格宽度、金额自动中文大写、自动按字段 `dictType` 加载字典、受控数据源 `dataSourceKey` 自动查询与只读翻译、`dept` 部门树选择器（`n-tree-select`，支持 `multiple`）、`subtable` 明细子表（增删行、合计行 `showSummary`、`sumColumn` + `bindTotalField` 自动回写顶层字段，参与条件表达式/摘要）、只读附件展示） |
 | `web/src/views/addons/approval/flow/TreeCanvas.vue` + `TreeCanvasNode.vue` | GFlow / 钉钉风格居中树形流程图画布（编辑态：点阵底 + `75%`～`125%` 缩放 + 彩色顶条卡片 + 居中 `+` 气泡菜单 + 水平并排分叉/汇合条件分支树 + 终点卡片；只读运行态：传 `readonly` + `nodeStates` + `matchedBranchKeys` + `starterName` + `startedAt`，自动隐藏全部编辑按钮、左侧展示状态图例、当前节点呼吸脉冲双边框高亮并展示待办人与停留时长、已通过/已驳回终态色标与已走分支高亮，供审批工作台「流程图」Tab 复用） |
 | `web/src/views/addons/approval/flow/NodeConfigDrawer.vue` + `BranchConfigDrawer.vue` | 节点配置抽屉（行内改名、三段式切页、Radio 策略说明）与条件分支快捷构造器（自动读取表单字段或外部业务模块声明的 `msg.<field>` 变量） |
+| `web/src/components/PermissionMenuTree/index.vue` + `web/src/utils/permissionTree.ts` | 统一权限菜单树组件（菜单/动作左右分栏多选、父子节点双向级联、抽屉 `fillHeight` 自适应高度、关键字搜索与祖先链归一化） |
+| `web/src/views/system/tenant/TenantFeaturePicker.vue` + `featureAuth.ts` | 模块卡片三态（`none`/`partial`/`all`）+ 细粒度权限菜单树双向联动组件（支持树感知共享祖先目录保护、空目录自动裁剪与孤立 ID 过滤），供租户功能授权与租户开通复用 |
+| `web/src/components/UserAvatar/index.vue` + `web/src/utils/boringAvatar.ts` | 零依赖确定性 Boring Avatars 用户头像兜底组件（自定义头像优先，空值/破图自动回退专属几何头像） |
 
 ### 9.2 Naive UI 高频防坑铁律
 
@@ -172,6 +175,10 @@ disabled: !hasPermission(['/xxxModule/switch'])
    - `<n-tab-pane>` 禁止自闭合写法 `<n-tab-pane name="..." tab="..." />`（无子节点时运行期标签标题会渲染为空、无法切换），必须使用 `<template #tab>标题</template>` 插槽；
    - `<n-code :code="..." language="json">` 必须按需注册 `highlight.js/lib/core` 对应语言并显式传入 `:hljs="hljs"`，否则运行期控制台报 `[naive/code]: hljs is not set.`；
    - 文件/图片上传组件的 API 前缀必须经 `getPlaneApiPrefix(globSetting.urlPrefix || '')` 解析，确保租户面走 `/tenant/upload/file`、平台面走 `/platform/upload/file`，严禁退回旧 `/admin/upload/file`。
+7. **布局滚动与固定多页签**：
+   - 固定多页签（`TabsView`）与局部固定 Tab 头/底部操作栏统一使用 CSS `position: sticky` 或独立内部 flex 滚动容器，**禁止**对 `html`/`body` 设置全局 `overflow: hidden` 或在双栏菜单布局中把 `100vh` 与顶部 `64px` 头部叠加导致幽灵滚动。
+8. **复用抽屉的异步竞态防线**：
+   - 多行/多租户复用同一个右侧抽屉（如 `TenantAuthDrawer.vue`）时，打开时必须递增单调 `loadSeq` 并立即重置旧状态，异步回包先校验 `seq === loadSeq` 再写入；加载/复制态必须禁用保存与表单控件，防止把上一行的旧数据误写到新目标。
 
 ## 10. 新增 CRUD 页面检查清单
 

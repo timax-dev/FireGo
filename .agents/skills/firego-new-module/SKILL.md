@@ -113,7 +113,7 @@ func newModule() {
             Label:       "插件显示名",
             Name:        "<addonName>",              // 与目录名一致
             Scope:       consts.ModuleScopeTenant,   // platform/tenant/account（必填）
-            MenuRoot:    "<addonName>",              // 对应 hg_admin_menu.name，供套餐按模块授权
+            MenuRoot:    "<addonName>",              // 对应 hg_admin_menu.name，供「租户功能授权」按模块卡片自动分组
             Repo:        "",                         // 可选：来源仓库
             Group:       1,                          // 1业务 2外部集成 3平台扩展 4开发示例
             Brief:       "简介",
@@ -138,7 +138,7 @@ func (m *module) Start(option *addons.Option) (err error) {
 // 其余方法：Stop、Ctx、GetSkeleton、Install、Upgrade、UnInstall（默认留空）
 ```
 
-⚠️ `Scope` 必须显式声明合法值（`ARCH-05` 强制）；`MenuRoot` 用于套餐按模块授权。
+⚠️ `Scope` 必须显式声明合法值（`ARCH-05` 强制）；`MenuRoot` 用于「租户功能授权」及「开通租户」中的模块卡片自动分组（`TenantAuthModuleGroups`）。
 
 ## 4. global / router / genrouter
 
@@ -240,7 +240,7 @@ if !addons.IsModuleEnabled(ctx, global.GetSkeleton().Name) {
 ```
 
 - `hg_sys_addons_config` 按 `tenant_id` 隔离：`0` 平台默认模板，`T` 租户覆盖。配置读写必须经 `service.SysAddonsConfig()`，**禁止裸查/裸写**；租户只能覆盖平台模板已有 key；平台与 `platform` 域模块配置强制 `hgorm.RequirePlatformIdentity`；只读代管态禁止写入。
-- `platform` 域模块必须在 `consts.PlatformOnlyModules` 登记权限前缀与 `MenuRoot`，禁止进入租户套餐；`tenant`/`account` 域的非空 `MenuRoot` 会自动出现在套餐按模块快捷分组中。
+- `platform` 域模块必须在 `consts.PlatformOnlyModules` 登记权限前缀与 `MenuRoot`，禁止进入租户功能授权与开通授权；`tenant`/`account` 域的非空 `MenuRoot` 会自动出现在平台「租户管理 → 功能授权」和「开通租户」的模块卡片分组中（由 `TenantAuthModuleGroups` 实时聚合，无需手改前端），独立「套餐管理」菜单自 `v3.6.0`（`p30`）起默认隐藏仅留后端兼容。
 
 ## 7. 插件调用主模块服务（避免 import cycle）
 

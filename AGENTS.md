@@ -20,7 +20,7 @@ FireGo 是**多租户 C 架构 + 单二进制双面分离**框架，**不是**�
 **② 单二进制双面分离**（同进程同端口，按身份强制隔离，`ARCH-08`）：
 
 ```
-控制面    ?plane=platform → /platform/* → PlatformAuth → PlatformLoginRequiredRouter（仅租户/套餐/模块/菜单/运维/开发工具）
+控制面    ?plane=platform → /platform/* → PlatformAuth → PlatformLoginRequiredRouter（仅租户含功能授权/模块/菜单/运维/开发工具）
 业务面    ?plane=tenant   → /tenant/*   → TenantAuth    → LoginRequiredRouter（全部租户业务研发与 AI 调试默认入口）
 平台→租户 租户列表签发 30s 一次性 Handoff 票据（super/readonly 双模式，独立标签页 sessionStorage 隔离）
 旧入口    /admin/* 仅 router.admin.legacyCompat=true 兼容过渡，禁止作为新业务开发/验证入口
@@ -68,7 +68,7 @@ FireGo 是**多租户 C 架构 + 单二进制双面分离**框架，**不是**�
 | CRUD / 给表加字段 | `.agents/skills/firego-crud-codegen/SKILL.md`、`.agents/skills/firego-change-recipes/SKILL.md` | `cd server && go run main.go gen crud --table <t> --scope tenant --dry-run --json` |
 | 迁移 / 种子 | `.agents/skills/firego-db-migration/SKILL.md` | `cd server && go run main.go inspect --json \| jq '.migrations'` |
 | 前端页面 | `.agents/skills/firego-frontend-naive/SKILL.md` | `cd web && pnpm typecheck` |
-| 菜单 / 权限 / 套餐授权 | `.agents/skills/firego-change-recipes/SKILL.md`、`.agents/skills/firego-new-module/SKILL.md` | `cd server && go run main.go doctor --json` |
+| 菜单 / 权限 / 租户功能授权 | `.agents/skills/firego-change-recipes/SKILL.md`、`.agents/skills/firego-new-module/SKILL.md` | `cd server && go run main.go doctor --json` |
 | 运行期 / 测试排障 | `.agents/skills/firego-change-recipes/SKILL.md` | `bash scripts/preflight.sh` |
 | 验证门禁 | `AGENTS.md`、`.agents/skills/firego-change-recipes/SKILL.md` | `bash scripts/verify.sh --fast --json` |
 
@@ -135,10 +135,12 @@ api（HTTP契约） → controller（参数透传） → service（接口） →
 1. **业务表必须含归属列**（`tenant_id` 或 `account_id`），增改经 `handler.Model` + `hook.SaveTenant`
    维护；**禁止裸 `g.DB()` 绕过租户过滤**写业务表。
 2. **平台专属能力必须双保险**：`hgorm.RequirePlatformIdentity(ctx, "<动作>")` + 在
-   `consts.PlatformOnlyModules` 登记（权限前缀/`MenuRoot`），**禁止进入租户套餐与开通授权**。
-3. **共享表必须显式登记**：无 `tenant_id` 的表只有在 `hgorm.SharedTables` 白名单内才允许身份请求访问，
-   未登记 fail-closed；角色关联表（`hg_admin_role_menu`/`_casbin`）不得登记。
-4. **插件配置必须经 `service.SysAddonsConfig()`** 读写 `hg_sys_addons_config`（0 平台模板 / T 租户覆盖），
+   `consts.PlatformOnlyModules` 登记（权限前缀/`MenuRoot`），**禁止进入租户功能授权与开通授权**；
+   逗号分隔菜单权限统一经 `consts.IsPlatformOnlyMenuPermissions` 判定（豁免 `home_account` 的 `/tenant/info`）。
+3. **两层租户权限天花板**：第一层由平台「租户功能授权」（`hg_sys_tenant_menu` + `member_limit`）划定租户可用模块/菜单与成员上限；第二层租户角色授权全部读写入口须受 `GetTenantAllowedMenuIds` 约束，回收模块时事务内级联裁剪全部角色并刷新 Casbin；新增/恢复成员须在事务内调 `AssertTenantMemberLimit`。
+4. **共享表必须显式登记**：无 `tenant_id` 的表只有在 `hgorm.SharedTables` 白名单内才允许身份请求访问，
+   未登记 fail-closed；角色关联表（`hg_admin_role_menu`/`_casbin`）与 `hg_sys_tenant_menu` 不得登记。
+5. **插件配置必须经 `service.SysAddonsConfig()`** 读写 `hg_sys_addons_config`（0 平台模板 / T 租户覆盖），
    **禁止裸查裸写**；租户只能覆盖平台模板已有 key，平台配置强制平台身份，只读代管态禁止写入。
 
 ## 5. 插件（Addon）核心规范
@@ -146,7 +148,7 @@ api（HTTP契约） → controller（参数透传） → service（接口） →
 - 定位：按业务域聚合目录、便于整块删除与菜单售卖，不追求跨项目零耦合热插拔；插件间**完全隔离**，
   **禁止 import 另一个插件的包**（`ARCH-02`），跨插件协作只能经主模块 service。
 - 入口 `main.go` 注册 `addons.Skeleton`，**必须显式声明合法 `Scope`**（`platform`/`tenant`/`account`，
-  `ARCH-05`）与 `MenuRoot`（对应 `hg_admin_menu.name`，供套餐按模块授权）。
+  `ARCH-05`）与 `MenuRoot`（对应 `hg_admin_menu.name`，供「租户功能授权」按模块卡片自动分组）。
 - 双面插件路由用 `PlaneRouterPrefix(ctx, scope, name)` 并选 `PlatformAuth`/`TenantAuth`；
   `platform` 入 `/platform`，`tenant`/`account` 入 `/tenant`，禁止跨面注册（`ARCH-08`）。
 - 旧 `/admin` 前缀仍用 `addons.RouterPrefix` 生成，仅在 `router.admin.legacyCompat=true` 时保留；
@@ -247,6 +249,8 @@ Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用 `dict
 | `web/src/views/develop/aiCode/` | 零漂移只读工作台（实时数据驱动） |
 | `server/addons/cms/logic/sys/approval_callback.go` | 外部业务插件经 `RegisterBizApprovalModule` 零耦合接入审批中心样板 |
 | `web/src/views/addons/approval/{form/FormDesignerCore.vue,flow/TreeCanvas.vue}` | 可复用所见即所得表单设计器与 GFlow 钉钉式树形流程设计器 |
+| `server/internal/logic/sys/tenant_auth.go` | 两层租户功能授权天花板、事务级联回收与成员上限行锁校验样板 |
+| `web/src/views/system/tenant/{TenantCardGrid.vue,TenantFeaturePicker.vue,TenantAuthDrawer.vue}` | 默认卡片运维视图、树感知模块卡片+菜单树联动授权与抽屉竞态防线样板 |
 | `server/resource/generate/default/{curd,addon}/` | 生成模板（参考，禁止修改） |
 
 ## 12. 升级与专题文档
@@ -261,4 +265,6 @@ Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用 `dict
 - 多租户文档入口（现状与回归基线）：`docs/multi-tenant/README.md`
 - AI 协作工作流指南：`docs/framework-upgrade/14-ai-goal-workflow-guide.md`
 - AI 研发闭环加固（UPG-A3）：`docs/framework-upgrade/15-ai-dev-loop-hardening-goal-executable.md`
+- 清除冗余页头与菜单图标规范（UPG-UX2）：`docs/framework-upgrade/18-remove-page-header-card-goal-executable.md`
+- 租户功能授权天花板与卡片运维升级（UPG-AUTH1）：`docs/framework-upgrade/19-tenant-feature-auth-and-card-ux-goal-executable.md`
 - 历史接入指南（SUPERSEDED，已由 `firego-new-module` 取代）：`docs/framework-upgrade/03-ai-module-integration-guide.md`

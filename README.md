@@ -23,7 +23,7 @@
 		    <img src="https://img.shields.io/badge/vite-%3E6.4.4-yellow" alt="vite">
 		</a>
 		<img src="https://img.shields.io/badge/license-MIT-success" alt="license">
-		<img src="https://img.shields.io/badge/version-v3.5.0-orange" alt="version">
+		<img src="https://img.shields.io/badge/version-v3.6.0-orange" alt="version">
 		<img src="https://img.shields.io/badge/multi--tenant-C%20architecture-purple" alt="multi-tenant">
 	</p>
 </div>
@@ -36,7 +36,7 @@ Naive UI + Vite + TypeScript），重点扩展**多租户能力**，并落地「
 C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营、审计与代管。
 
 > **品牌与发版**：FireGo 使用独立版本线，不沿用上游 2.x 编号。
-> 版本线：`v1.0.0` 品牌首版 → `v2.x` 二开阶段（沿用上游编号，已冻结）→ **`v3.0.0` 起品牌自主发版**（当前 `v3.5.0`）。
+> 版本线：`v1.0.0` 品牌首版 → `v2.x` 二开阶段（沿用上游编号，已冻结）→ **`v3.0.0` 起品牌自主发版**（当前 `v3.6.0`）。
 > 上游基线版本见下表「二次开发基线」，两者是不同维度的编号。
 
 ## 二次开发基线
@@ -46,7 +46,7 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 | 上游项目 | [bufanyun/hotgo](https://github.com/bufanyun/hotgo)（HotGo v2.0 分支） |
 | 二次开发基线版本 | **HotGo v2.0 / `2.19.0`**，上游提交 `5f6aae1`（2026-11-21） |
 | 基线技术栈 | GoFrame v2、Vue 3、Naive UI、Vite、TypeScript、Casbin、JWT |
-| 当前平台版本 | **`v3.5.0`**（后端 `consts.VersionApp`、前端 `web/package.json`） |
+| 当前平台版本 | **`v3.6.0`**（后端 `consts.VersionApp`、前端 `web/package.json`） |
 | 变更记录 | [更新历史](docs/guide-zh-CN/start-update-log.md) |
 | 品牌 | FireGo / 火狗（展示名：FireGo管理系统） |
 
@@ -68,6 +68,7 @@ C 架构：一套系统承载多个互相隔离的租户，平台侧统一运营
 | **AI 研发闭环与上手体验（v3.4.0）** | 新 AI 首屏架构心智模型 + 薄多工具入口（`CLAUDE.md`/Copilot）+ `inspect --json` 架构段（UPG-A2）；AI 双角色 Goal 工作流指南；统一门禁 `scripts/verify.sh`（fast/full + JSON）、自动发现 30 个测试包的 `test-tenant.sh` 与 PG/Redis `preflight.sh`、`doctor` 永可解析与 `DOC-01`（9 规则）、双面 `smoke-tenant.sh`、`gen` CLI 统一契约与可审阅 dry-run、渐进式前端 `vue-tsc` + `test:unit`、按需 `inspect --json --map`、`firego-change-recipes` Skill 与同源 CI（UPG-A3） |
 | **确定性默认头像升级（v3.4.1）** | 零依赖原生 Boring Avatars（经典笑脸 `beam` / 流体 `marble`）确定性 SVG 引擎与 `<UserAvatar />` 统一兜底组件（UPG-UI1），全站 5 处用户头像位统一接入；修复新增/注册/个人资料保存时未上传头像的默认替代问题并清理种子默认 logo 头像 |
 | **租户运维与菜单权限体验升级（v3.5.0）** | 租户端新增全局默认菜单/主题配置（个人配置优先，`p28`）；平台运营租户管理新增卡片模式及租户级用户/角色运维抽屉（`p29`），统一遵循 `BasicTable`+`BasicForm`+`TableAction`+右侧 `n-drawer` 规范；重构统一 `<PermissionMenuTree />`（动作权限右侧多选、父子节点双向级联、自适应全高、平台专属菜单严格过滤与按面分类）；修复多标签页浏览器缓存跨会话残留缺陷 |
+| **租户功能授权天花板、审批中心 2.0 与政务 CMS（v3.6.0）** | **UPG-AUTH1**：落地「租户功能授权天花板（`hg_sys_tenant_menu`）→ 租户角色授权」两层权限模型（`p30`），隐藏独立套餐菜单并保留兼容、支持模块回收事务级联裁剪全部角色与 Casbin 实时刷新、新增/恢复成员事务行锁校验 `member_limit`；租户管理默认卡片视图、2 列紧凑信息格、全部操作直出与共享 `<TenantFeaturePicker />` 模块卡片+菜单树联动。<br>**BIZ-GOV1～GOV4**：集成 `rulego/gflow-engine v1.4.1` 打造纯 Naive UI 零额外依赖**企业级审批中心 2.0**（所见即所得表单设计器 + 明细子表/部门选择器/受控数据源/历史快照与差异对比、GFlow 钉钉式树形流程设计器 + 只读运行态高亮回显、工作台固定办理栏/紧凑记录、停用保护与在途删除审计留痕、表单数据统计与 CSV 导出）及**政务 CMS 插件**（栏目/文章/站点配置），通过主模块零耦合桥接契约（`RegisterBizApprovalModule` / `RegisterFormDataSource`）实现跨插件协同。<br>**UPG-UX2 & 布局打磨**：全局清除冗余 `n-layout-page-header` 说明卡片并固化 `ARCH-06` 门禁与菜单语义图标约束；固定多页签改用 CSS `sticky` 覆盖全导航模式并消除双栏菜单 `64px` 幽灵滚动；独立验证库全量回归达 **1272 断言（0 失败 / 0 跳过）** |
 
 > 升级过程与设计细节见 [多租户文档](docs/multi-tenant/README.md) 与 [框架升级文档](docs/framework-upgrade/README.md)。
 
@@ -112,7 +113,7 @@ cp server/manifest/config/config.example.yaml server/manifest/config/config.yaml
 bash scripts/preflight.sh                # 检查 PostgreSQL/Redis 可达（失败会打印修复命令）
 bash scripts/verify.sh --fast            # 统一快速门禁（arch-doctor/go-build/go-vet/web-build/frontend-typecheck/frontend-unit-test）
 
-# 全量多租户回归（自动发现测试包，独立全新种子库，不影响开发库，当前 983 断言）
+# 全量多租户回归（自动发现测试包，独立全新种子库，不影响开发库，当前 1272 断言）
 bash scripts/test-tenant.sh --fresh
 bash scripts/verify.sh --full --json     # 完整门禁 + 机器可读报告 server/.temp/verify-report.json
 
@@ -159,7 +160,7 @@ bash scripts/start.sh --install-service  # 生成 systemd unit（长期运行）
 
 - 高生产率：极强的可扩展性，应用化、模块化机制敏捷开发，配合 `inspect`/`doctor`/`gen` AI-Native CLI 与 `AGENTS.md` + Skills 快速构建规范业务。
 - 双面多应用入口：后台划分为 Platform（平台控制面）与 Tenant（租户业务面，保留 Admin 兼容入口），并配 Home（前台页面）、Api（对外通用接口）、WebSocket（即时通讯接口）。
-- 业务模块隔离：按业务域聚合目录（`server/addons/<name>`），插件间完全隔离，支持模块中心运行期启停、租户配置覆盖与套餐分组授权闭环。
+- 业务模块隔离：按业务域聚合目录（`server/addons/<name>`），插件间完全隔离，支持模块中心运行期启停、租户配置覆盖与租户功能授权天花板闭环，并内置主模块零耦合审批桥接契约。
 - 快速生成代码：支持 Web 可视化与本地无头 CLI（`go run main.go gen ...`）生成多租户三域 CURD、树表与插件骨架，内置 9 条架构体检门禁（含文档路径真实性 DOC-01）。
 - 认证机制：采用 JWT 的用户状态认证及 casbin 的权限认证
 - 路由模式：得益于 GoFrame 提供了规范化的路由注册方式，无需注解自动生成api文档
@@ -182,7 +183,7 @@ bash scripts/start.sh --install-service  # 生成 systemd unit（长期运行）
 13. 在线用户：当前系统中活跃用户状态监控。
 14. 定时任务：在线（添加、修改、删除)任务调度包含执行结果日志。
 15. 代码生成与 AI 工作台：支持自动化生成三域前后端代码（CURD/树表/插件骨架），内置本地 CLI（`inspect`/`doctor`/`gen`）与零漂移只读 AI 代码工作台。
-16. 模块中心与套餐授权：统一管理已编译业务模块，支持运行期启停熔断、多租户配置覆盖并与套餐管理形成 SaaS 售卖闭环。
+16. 模块中心与租户功能授权：统一管理已编译业务模块，支持运行期启停熔断、多租户配置覆盖，并在租户管理内以「模块卡片 + 细粒度菜单树 + 成员上限」形成租户功能授权天花板与级联回收闭环。
 17. 服务监控：监视当前系统CPU、内存、磁盘、网络、堆栈等相关信息。
 18. 附件管理：文件图片上传，大文件分片上传、断点续传，支持本地、阿里云oss、腾讯云cos、ucloud对象存储、七牛云对象存储、minio等多种上传驱动，后台一键切换配置，并集成了文件选择器。
 19. TCP服务：基于gtcp的服务应用，支持长连接、断线重连、服务认证、路由分发、RPC消息、拦截器和数据绑定等。简化和规范了服务器开发流程。
@@ -190,7 +191,9 @@ bash scripts/start.sh --install-service  # 生成 systemd unit（长期运行）
 21. 通知公告：采用WebSocket实时推送在线用户最新通知、公告、私信消息。
 22. 地区编码：整合国内通用省市区编码，运用于项目于一身，支持动态省市区选项。
 23. 常用工具：集成常用的工具包和命令行工具，可以快速开发自定义命令行，多种启动入口。
-24. **多租户（SaaS）与双面分离**：行级隔离 + 共享表白名单 + 系统作用域；「全局账号 + 租户成员关系」C 架构；平台控制面（`/platform`）与租户业务面（`/tenant`）分离、新窗口一次性票据安全跳转（超管维护/只读排查）、登录选租户与会话内切换、邀请/两阶段开通、跨租户审计、租户维度统计。详见 [多租户文档](docs/multi-tenant/README.md) 与 [框架升级文档](docs/framework-upgrade/README.md)。
+24. **多租户（SaaS）与双面分离**：行级隔离 + 共享表白名单 + 系统作用域；「全局账号 + 租户成员关系」C 架构；平台控制面（`/platform`）与租户业务面（`/tenant`）分离、新窗口一次性票据安全跳转（超管维护/只读排查）、登录选租户与会话内切换、租户功能授权两层天花板、邀请/两阶段开通、跨租户审计、租户维度统计。详见 [多租户文档](docs/multi-tenant/README.md) 与 [框架升级文档](docs/framework-upgrade/README.md)。
+25. **企业级审批中心 2.0（Approval 插件）**：基于 `gflow-engine v1.4.1` 与纯 Naive UI 打造，内置所见即所得表单设计器（16+ 控件、明细子表合计回写、部门选择器、受控数据源、历史版本快照与字段级 Diff）、GFlow 钉钉式树形流程设计器（编辑态 + 只读运行态高亮）、工作台（待办/已办/发起/抄送、加签/减签/转办/委派/回退/催办/离岗代审、固定办理栏）、流程停用保护与在途删除审计留痕、表单数据统计与导出，并经 `RegisterBizApprovalModule` 向外部业务插件提供零耦合审批接入能力。
+26. **政务内容管理（CMS 插件）**：多租户栏目树管理、文章发布与站点头尾配置，示范外部业务插件如何通过 `RegisterBizApprovalModule` 零耦合接入审批中心实现「发布审批 → 自动上下线」闭环。
 
 ## 感谢(排名不分先后)
 

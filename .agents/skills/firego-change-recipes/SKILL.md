@@ -21,13 +21,13 @@ bash scripts/verify.sh --full --json   # 完整门禁（含 test-tenant --fresh 
 
 - **触发场景**：已有 `tenant_id` 业务表需要新增列（如 `remark`/`audit_note`），并同步后端模型、DAO 与前端 CRUD 页面。
 - **涉及文件**：
-  - 迁移：`server/storage/data/migrate/biz_<domain>_<NNN>_<topic>_{pgsql,mysql}.sql`（双端成对，严禁改已有 `p1`～`p27`）
+  - 迁移：`server/storage/data/migrate/biz_<domain>_<NNN>_<topic>_{pgsql,mysql}.sql`（双端成对，严禁改已有 `p1`～`p30`）
   - 种子：`server/storage/data/hotgo-pg.sql` 末尾追加同一幂等 SQL
   - 生成物：`server/internal/model/{entity,do}/<table>.go`、`server/internal/dao/<table>.go`、`server/internal/dao/internal/<table>.go`
   - 业务层：`server/internal/model/input/sysin/<module>.go`、`server/internal/logic/sys/<module>.go`、`server/internal/controller/admin/sys/<module>.go`、`server/api/admin/<module>/<module>.go`
   - 前端：`web/src/api/<module>/index.ts`、`web/src/views/<module>/{model.ts,index.vue,edit.vue}`（黄金样板参考 `web/src/views/curdDemo/`）
 - **步骤命令**：
-  1. `cd server && go run main.go inspect --json | jq '.migrations'` 取 `nextPrefix`（当前基线 p27 后为 `p28_`）。
+  1. `cd server && go run main.go inspect --json | jq '.migrations'` 取 `nextPrefix`（当前基线 p30 后为 `p31_`）。
   2. 新增 `biz_<domain>_<NNN>_add_<col>_{pgsql,mysql}.sql`，PG 用 `ADD COLUMN IF NOT EXISTS`，MySQL 用 `information_schema` 幂等守卫，并追加到 `server/storage/data/hotgo-pg.sql` 末尾。
   3. `cd server && go run main.go gen dao --dry-run --json` 审阅后去掉 `--dry-run` 刷新 entity/do/dao。
   4. 按 `firego-crud-codegen` 更新 input/logic/controller/api 与前端 `State`/`rules`/`schemas`/`columns`/编辑表单。
@@ -40,24 +40,24 @@ bash scripts/verify.sh --full --json   # 完整门禁（含 test-tenant --fresh 
 
 ---
 
-## 配方 2：新增菜单 + 页面/按钮权限 + 角色/套餐授权
+## 配方 2：新增菜单 + 页面/按钮权限 + 租户功能授权与角色授权
 
-- **触发场景**：新增页面/按钮权限并授权给角色、套餐或租户开通流程。
+- **触发场景**：新增页面/按钮权限并授权给租户功能天花板、角色或租户开通流程。
 - **涉及文件**：
   - 菜单迁移：`server/storage/data/migrate/biz_<domain>_<NNN>_menu_{pgsql,mysql}.sql` 与 `server/storage/data/hotgo-pg.sql`
-  - 平台专属登记：`server/internal/consts/tenant.go` 的 `PlatformOnlyModules`（`platform`/`account` 域菜单必须登记）
+  - 平台专属登记：`server/internal/consts/tenant.go` 的 `PlatformOnlyModules`（`platform`/`account` 域菜单必须登记；逗号分隔权限判定统一用 `IsPlatformOnlyMenuPermissions`）
   - 路由：`server/internal/router/genrouter/<module>.go` 或 `server/internal/router/dual_plane.go`
   - 前端权限：`web/src/views/<module>/index.vue` 的 `usePermission()`/`hasPermission([...])`
 - **步骤命令**：
-  1. 在 `hg_admin_menu` 选择当前可用父级（如 `Org`/`System`/`Monitors`，不要使用已停用目录），插入页面菜单（`type=2`）与按钮（`type=3`，`permissions` 为接口路径）；**所有 `type=1/2` 菜单必须显式配置 `@vicons/antd` 中贴合语义的 `*Outlined` 图标，严禁留空、`AppstoreOutlined` 占位或同级重复**（见 `firego-db-migration §3.1`）。
-  2. 为 `platform`/`account` 域模块在 `consts.PlatformOnlyModules` 登记权限前缀与菜单名，避免进入租户套餐。
-  3. 需要角色授权时在迁移中补充 `hg_admin_role_menu` 幂等授权；套餐侧通过模块 `MenuRoot` 分组授权。
+  1. 在 `hg_admin_menu` 选择当前可用父级（如 `Org`/`System`/`Monitors`，不要使用已停用目录），插入页面菜单（`type=2`）与按钮（`type=3`，`permissions` 为接口路径且总长 `<= 512` 字符）；**所有 `type=1/2` 菜单必须显式配置 `@vicons/antd` 中贴合语义的 `*Outlined` 图标，严禁留空、`AppstoreOutlined` 占位或同级重复**（见 `firego-db-migration §3.1`）。
+  2. 为 `platform`/`account` 域模块在 `consts.PlatformOnlyModules` 登记权限前缀与菜单名，避免进入租户功能授权与开通授权。
+  3. **两层授权落盘**：若要给存量租户默认开通该菜单，迁移中需同时幂等写入 `hg_sys_tenant_menu`（第一层租户功能授权天花板）与 `hg_admin_role_menu`（第二层角色权限）；平台运维日常通过「租户管理 → 功能授权」按模块卡片（`Skeleton.MenuRoot` 自动聚合）或细粒度权限树动态开通/回收，回收时事务级联裁剪该租户全部角色并刷新 Casbin（原独立「套餐管理」左侧菜单已隐藏，仅保留后端兼容）。
 - **验证命令**：
   ```bash
   cd server && go run main.go doctor --json
   bash scripts/verify.sh --fast --json
   ```
-- **常见坑**：菜单父级不能用停用菜单；`permissions` 必须与双面 API 相对路径一致；平台菜单不得授予租户；写库测试只能用 verify/test 库。
+- **常见坑**：菜单父级不能用停用菜单；`permissions` 必须与双面 API 相对路径一致且 `<= 512` 字符；只写 `hg_admin_role_menu` 不写 `hg_sys_tenant_menu` 会被天花板拦截；平台菜单不得授予租户；写库测试只能用 verify/test 库。
 
 ---
 

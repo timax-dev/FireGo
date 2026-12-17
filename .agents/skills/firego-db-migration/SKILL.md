@@ -30,7 +30,7 @@ description: FireGo PostgreSQL + MySQL 双端幂等迁移与种子同步规范�
 ```bash
 cd server && go run main.go inspect --json | jq '.migrations'
 # 输出 latestNumber / latestFile / nextPrefix / total / files；nextPrefix 以实时 inspect 结果为准
-# 当前基线最新为 p27，下一可用前缀为 p28_（不要写死旧示例编号）
+# 当前基线最新为 p30，下一可用前缀为 p31_（不要写死旧示例编号）
 ```
 
 `latestNumber` 按**数值序**计算（不是字典序，p9 < p17），`nextPrefix` 直接可用于新脚本名；**以 `inspect --json` 的 `nextPrefix` 为准**，不要沿用历史示例编号。
@@ -110,7 +110,8 @@ MySQL 在 `INSERT ... SELECT` 的同表 `NOT EXISTS` 必须包一层派生表（
 ## 5. 多租户与共享表
 
 - 业务表必须含 `tenant_id`（或 `account_id`）；无归属列的表若要在身份请求中访问，必须在 `server/internal/library/hgorm/shared_tables.go` 的 `sharedTables` 显式登记理由，否则 fail-closed 被拦截。
-- 角色关联表 `hg_admin_role_menu` / `hg_admin_role_casbin` **不得**登记为共享表，必须经租户内角色作用域方法访问。
+- 角色关联表 `hg_admin_role_menu` / `hg_admin_role_casbin` 与租户功能授权表 `hg_sys_tenant_menu`（带 `tenant_id`）**不得**登记为共享表，必须经租户作用域或平台校验后的专用访问方法读写。
+- `hg_admin_menu.permissions` 为 `VARCHAR(512)`，新增菜单/按钮时单条权限串必须 `<= 512` 字符（`T1.07` 门禁检查）。
 - 平台级主数据（菜单、租户、套餐、定时任务、黑名单、代码生成、许可证、迁移版本等）已登记；新增平台表需补登记。
 - `hg_sys_addons_config` 按 `tenant_id` 隔离（0 平台模板 / T 租户覆盖），读写必须经 `service.SysAddonsConfig()`，禁止裸查裸写。
 
@@ -135,5 +136,8 @@ bash scripts/test-tenant.sh --fresh --keep   # 保留验证库便于排查
 - 软删除/审计：`p6_tenant_soft_delete_*`、`p7_tenant_audit_*`
 - 模块中心菜单：`p17_module_center_menu_*`
 - AI 代码工作台菜单：`p18_ai_code_menu_*`（页面 `develop_ai_code` + 按钮 `/aiCode/inspect`、`/aiCode/doctor`）
+- 租户默认菜单主题与运维抽屉：`p28_tenant_theme_default_*`、`p29_tenant_ops_menu_*`
+- 租户功能授权天花板：`p30_tenant_feature_auth_*`（`hg_sys_tenant_menu` + `member_limit`/`auth_initialized` 幂等回填 + 隐藏 `/package` + 新增 `/tenant/auth`）
+- 业务插件迁移示例：`biz_approval_001`～`004_*`、`biz_cms_001`～`002_*`
 
 新增迁移后必须执行：`hotgo-pg.sql` 末尾同步 → `bash scripts/verify.sh --fast --json` → `bash scripts/verify.sh --full --json`（底层调用 `test-tenant.sh --fresh` 与 `doctor`）。

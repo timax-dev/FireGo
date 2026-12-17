@@ -11,6 +11,27 @@
 
 > 如果升级(覆盖)代码后打开会出现 sql 报错, 请检查更新的数据库格式或自行调整
 
+### v3.6.0（租户功能授权天花板、审批中心 2.0、政务 CMS 与布局体验升级）
+
+updated 2026.12.18
+
+**租户功能授权天花板与卡片运维体验升级（UPG-AUTH1）**
+- 架构：新增租户功能授权关联表 `hg_sys_tenant_menu` 与 `hg_sys_tenant.{member_limit, auth_initialized}`（`p30` PG/MySQL 双端幂等迁移与种子同步），正式建立「第一层：租户功能授权天花板 → 第二层：租户角色授权」两层权限模型；隐藏独立「套餐管理」左侧菜单（保留后端接口与历史回归兼容），开通租户支持「直接模块/菜单勾选」或「从已有租户复制授权」
+- 安全：平台/租户全部角色可授权树与保存入口强制按 `hg_sys_tenant_menu` 天花板裁剪与拦截；回收模块/菜单时单事务级联裁剪该租户全部角色授权并刷新集群 Casbin；`SyncRootRole` 按差量语义仅向根角色追加本次新加入天花板的菜单；成员新增与软删恢复（`AdminMember.Edit` / `Restore`、`TenantMemberEdit`）均在事务内加行锁执行 `AssertTenantMemberLimit` 防止并发超配；新增统一 `consts.IsPlatformOnlyMenuPermissions` 对齐逗号分隔平台权限判定并豁免 `home_account` 的 `/tenant/info`
+- 体验：平台「租户管理」默认卡片视图、2 列紧凑信息格（含已开通模块标签与菜单计数、Safari 兼容紧凑到期标签）、8 项核心运维操作全部直出；新增共享 `<TenantFeaturePicker />` 模块卡片与细粒度菜单树双向联动组件（支持树感知共享祖先目录保护、孤立 ID 过滤与抽屉竞态防线）
+
+**企业级审批中心 2.0 与政务 CMS 跨插件协同（BIZ-GOV1～GOV4）**
+- 新增：基于 `rulego/gflow-engine v1.4.1` 构建纯 Naive UI 零额外依赖审批中心 2.0 插件（`server/addons/approval`、`web/src/views/addons/approval`）：
+  - 所见即所得三栏表单设计器（`FormDesignerCore.vue`）与渲染器（`FormRenderer.vue`）：16+ 控件、12 栅格宽度、金额大写、明细子表（`subtable` 合计行自动回写顶层变量）、部门树选择器、静态/字典/受控数据源三选一、字段级读写隐藏权限、历史版本快照与修改前后 Diff
+  - GFlow 钉钉式树形流程设计器（`TreeCanvas.vue`）：点阵缩放画布、条件分支快捷构造器、7 种审批人、5 种多人审批方式、超时策略与只读运行态节点高亮/停留时长回显
+  - 审批工作台与企业治理：待办/已办/我发起/抄送/离岗代审/任务监控/表单数据统计与 CSV 导出、详情页固定 Tab 头与底部固定办理栏、紧凑审批记录、流程停用保护（有实例禁止删除，仅停用并保留历史查看）与在途实例强制删除原因留痕审计（`hg_approval_delete_log`）
+- 新增：政务 CMS 插件（`server/addons/cms`、`web/src/views/addons/cms`），含栏目树、文章发布与站点配置；通过主模块零耦合桥接契约（`RegisterBizApprovalModule` / `RegisterFormDataSource`）接入审批中心，实现单一生产源流程绑定（0 引导 / 1 自动关联 / N 选择）与审批回调自动驱动文章发布状态，外部业务分类支持 `isExternal` 标识并在独立发起页自动隐藏
+
+**全局 UI 规范化与布局体验打磨（UPG-UX2 & 布局修复）**
+- 清理：全局移除冗余 `n-layout-page-header` 顶部说明卡片并更新代码生成模板，固化至 `ARCH-06` 架构体检门禁；强化菜单图标语义化规范（`@vicons/antd` `*Outlined`，`TestMenuIconsConfigured` 门禁检查）
+- 修复：固定多页签由脆弱 JS 定位改为纯 CSS `position: sticky` 覆盖全部导航模式；彻底消除双栏菜单下 `100vh + 64px` 幽灵滚动与 `html { overflow: hidden }` 滚动陷阱
+- 回归：`scripts/verify.sh --full --json` **8/8 PASS**，独立验证库全量回归达 **1272 断言（0 失败 / 0 跳过）**
+
 ### v3.5.0（租户运维增强、全局默认菜单配置与权限菜单树升级）
 
 updated 2026.12.16
