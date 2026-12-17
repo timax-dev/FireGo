@@ -261,6 +261,52 @@ return service.SysAddonsConfig().UpdateConfigByGroup(ctx, in.UpdateAddonsConfigI
 
 **插件间完全隔离**：禁止 import 另一个插件的包（`ARCH-02` 强制），跨插件协作只能经主模块 service。
 
+### 7.1 业务插件接入审批中心标准 SOP（`RegisterBizApprovalModule`）
+
+任何垂直业务插件（CMS、合同、采购、资产、工单等）需要接入审批流时，**严禁 `import "hotgo/addons/approval/..."`**，必须通过主模块桥接契约（`server/internal/model/input/sysin/approval_bridge.go` + `server/internal/service/sys.go`）完成标准接入：
+
+1. **一次声明模块元数据与回调出口**（在插件 `logic/sys/approval_callback.go` 的 `init()` 中）：
+
+```go
+func init() {
+    isc.RegisterBizApprovalModule(&sysin.BizApprovalModuleMeta{
+        BizType:     "contract_sign",       // 全局唯一业务标识
+        AddonName:   "contract",            // 所属插件名（模块中心停用时自动隐藏）
+        ModuleLabel: "合同管理 · 合同签署",  // 流程设计器与审批详情展示名
+        Description: "合同提交审批后驱动签署/驳回/撤回状态流转",
+        JumpPath:    "/contract/list",      // 审批详情回跳业务单据路由
+        Fields: []*sysin.BizApprovalField{  // 提交审批时透传的路由变量（供条件分支构造器与只读回显）
+            {Name: "contractAmount", Label: "合同金额", Type: "number", Description: "条件分支可用 msg.contractAmount"},
+            {Name: "isUrgent", Label: "是否加急", Type: "switch"},
+        },
+        Events: []string{
+            sysin.BizApprovalEventApproved,
+            sysin.BizApprovalEventRejected,
+            sysin.BizApprovalEventCanceled,
+            sysin.BizApprovalEventNodePassed,
+        },
+    }, &contractApprovalCallback{})
+}
+```
+
+2. **实现幂等回调 `IBizApprovalCallback.OnApprovalEvent`**：
+   - 入口先守卫 `addons.IsModuleEnabled(ctx, "<addonName>")`；
+   - 按 `tenant_id + id + 当前审批中状态 + approval_instance_id` 条件更新业务表，防止旧实例回调覆盖新状态。
+3. **业务提交审批（先 CAS 锁状态再调引擎）**：
+   - 先校验 `isc.HasBizApproval() && isc.BizApproval().IsAvailable(ctx)`；
+   - CAS 将单据状态改为审批中（`RowsAffected == 0` 防重复提交），再调用 `isc.BizApproval().SubmitApproval(ctx, &mainsysin.BizApprovalSubmitInp{...})`；
+   - `Variables` 中**必须透传与 `Fields` 同名的变量**，失败时立即回滚单据状态。
+4. **业务配置页拉取可选审批流**：
+   - 调用 `isc.BizApproval().ListEnabledFlows(ctx, "")`，优先展示 `BizType == "" || BizType == "<mine>"` 的流程。
+
+**完成以上 4 步后，审批中心前后端零改代码自动获得**：
+- 「流程设计 → 外部业务免表单」自动出现该业务模块选项与标准契约卡片；
+- 「③ 流程设计 → 条件分支快捷构造器」自动载入 `Fields` 声明的 `msg.<name>` 变量；
+- 「审批工作台 → 单据详情」自动展示 `ModuleLabel`、用 `Fields` 中文化只读回显业务变量并提供单据回跳；
+- 已绑定外部业务模块的流程自动从独立「发起申请」页隐藏，避免员工误发起空单据。
+
+标杆参考：`server/addons/cms/logic/sys/approval_callback.go`、`server/addons/cms/logic/sys/article.go`。
+
 ## 8. 隐式注册
 
 `server/addons/modules/<addonName>.go` 仅一行匿名导入：
@@ -334,6 +380,7 @@ queue.SendDelayMsg(consts.QueueMyTopic, data, 10) // redis: 秒；rocketmq: 延�
 ## 12. 参考实现
 
 - 参考插件（非运行期模块）：`server/addons/hgexample/`（main/global/router/genrouter/logic/config；已从生产 `addons/modules/` 摘除，仅作代码结构参考与测试夹具）
+- 跨插件接入审批中心标准样板：`server/addons/cms/logic/sys/approval_callback.go`、`server/internal/model/input/sysin/approval_bridge.go`、`server/addons/approval/logic/sys/bridge.go`
 - 插件路由注册：`server/addons/hgexample/router/admin.go`
 - 插件 genrouter：`server/addons/hgexample/router/genrouter/`
 - 插件调用主模块服务：`server/addons/hgexample/logic/sys/config.go`

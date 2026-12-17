@@ -158,7 +158,7 @@ if !dict.HasOptionKey(consts.XxxStatusOptions, in.Status) {
 
 - 加载：`dict.loadOptions(['XxxStatusOptions', 'sys_normal_disable'])`
 - 渲染：`dict.getLabel('XxxStatusOptions', row.status)`
-- 下拉：`options: computed(() => dict.getOptions('XxxStatusOptions'))`
+- 下拉：`options: dict.getOption('XxxStatusOptions')`（或 `computed(() => dict.getOptionUnRef('XxxStatusOptions'))`）
 - **禁止**前端硬编码枚举值文本
 
 ## 5. 数据权限与多租户

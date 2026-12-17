@@ -26,7 +26,7 @@ web/src/
 │   ├── edit.vue                  # 新增/编辑弹窗
 │   └── model.ts                  # State、rules、schemas、columns、loadOptions
 ├── components/                   # BasicTable / BasicForm / BasicModal 等
-├── store/modules/dict.ts         # loadOptions / getLabel / getOptions / getOptionUnRef
+├── store/modules/dict.ts         # loadOptions / getLabel / getOption / getOptionUnRef（无 getOptions）
 └── utils/
     ├── http/axios.ts             # http.request / jumpExport
     └── dateUtil.ts               # defRangeShortcuts 等
@@ -81,7 +81,7 @@ export function loadOptions() {
   component: 'NSelect',
   label: '状态',
   componentProps: {
-    options: computed(() => dict.getOptions('XxxStatusOptions')),
+    options: dict.getOption('XxxStatusOptions'),
     placeholder: '请选择状态',
   },
 }
@@ -130,7 +130,7 @@ disabled: !hasPermission(['/xxxModule/switch'])
 
 - `<script setup lang="ts">` + Composition API
 - 响应式用 `ref` / `reactive`，派生用 `computed`
-- 字典选项传组件必须 `computed(() => dict.getOptions('XxxOptions'))` 保持响应式
+- 字典选项传组件用 `dict.getOption('XxxOptions')`（返回 `ComputedRef`）或 `computed(() => dict.getOptionUnRef('XxxOptions'))` 保持响应式（**`useDictStore` 不存在 `dict.getOptions()`，调用会导致运行期 `TypeError`**）
 - 表格列操作按钮按权限计算，不要用后端未提供的字段臆造行为
 
 ## 8. 样式规范
@@ -149,6 +149,24 @@ disabled: !hasPermission(['/xxxModule/switch'])
 | `@/utils`（`renderImage`/`renderFile`/`renderPopoverMemberSumma`） | 表格渲染 |
 | `@/store/modules/dict`（`useDictStore`） | 字典加载与渲染 |
 | `@/hooks/web/usePermission`（`hasPermission`） | 权限判断 |
+
+### 9.1 可复用企业级审批与设计器组件（禁止重复造轮子）
+
+项目已内置完整的纯 Naive UI 零额外依赖设计器与渲染器组件，新业务需要动态表单、所见即所得设计或树形编排时直接复用：
+
+| 组件路径 | 能力与适用场景 |
+|----------|----------------|
+| `web/src/views/addons/approval/form/FormDesignerCore.vue` | 三栏所见即所得表单设计器（16 种分组控件、拖拽排序、选中悬浮条、30 步撤销重做、静态/字典数据源、金额小数/大写配置、试填预览、JSON 导入导出）；通过 `v-model` 绑定 `FormFieldSchema[]`，支持 `#toolbar-left` / `#toolbar-right` 插槽 |
+| `web/src/views/addons/approval/form/FormRenderer.vue` | 动态表单渲染器（支持 `edit`/`readonly`/`preview` 三态、`formPermissions` 的 `w`/`r`/`h` 字段级读写隐藏过滤、金额自动中文大写、自动按字段 `dictType` 加载字典、只读附件展示） |
+| `web/src/views/addons/approval/flow/TreeCanvas.vue` + `TreeCanvasNode.vue` | GFlow / 钉钉风格居中树形流程图画布（点阵底 + `75%`～`125%` 缩放 + 彩色顶条卡片 + 居中 `+` 气泡菜单 + 水平并排分叉/汇合条件分支树 + 终点卡片） |
+| `web/src/views/addons/approval/flow/NodeConfigDrawer.vue` + `BranchConfigDrawer.vue` | 节点配置抽屉（行内改名、三段式切页、Radio 策略说明）与条件分支快捷构造器（自动读取表单字段或外部业务模块声明的 `msg.<field>` 变量） |
+
+### 9.2 Naive UI 高频防坑铁律
+
+1. **字典读取**：`useDictStore` 仅提供 `getOption(type)`（返回 `ComputedRef`）与 `getOptionUnRef(type)`（返回数组），**禁止调用不存在的 `dict.getOptions()`**。
+2. **日期选择器格式化**：`<n-date-picker value-format="yyyy-MM-dd">` 必须绑定 `v-model:formatted-value`（或 `:formatted-value` + `@update:formatted-value`），**禁止与 `v-model:value` 混用**（`value` 始终是毫秒时间戳）。
+3. **表格下拉操作**：`TableAction` 的 `dropDownActions` 每项必须提供唯一 `key`，并在 `TableAction` props 传入 `select: (key) => ...`（Naive UI `NDropdown` 不会触发 `option.onClick`）。
+4. **菜单权限字段长度**：`hg_admin_menu.permissions` 为 `VARCHAR(512)`，设计单菜单权限串须控制在 512 字符内，非管理员可访问的成员下拉优先复用轻量接口（如 `/approval/task/transferOptions`）。
 
 ## 10. 新增 CRUD 页面检查清单
 

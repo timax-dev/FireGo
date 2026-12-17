@@ -110,3 +110,23 @@ bash scripts/verify.sh --full --json   # 完整门禁（含 test-tenant --fresh 
   bash scripts/verify.sh --full --json
   ```
 - **常见坑**：不要绕过租户过滤直接 `g.DB()` 批量插入；不要在事务外写审计/附件；错误报告不要泄露其他租户数据；大文件需限制大小并流式读取。
+
+---
+
+## 配方 6：给业务模块接入审批中心（零耦合标准流程）
+
+- **触发场景**：任意垂直业务插件（CMS、合同、采购、工单等）需要把单据提交审批中心审核，并在审批通过/驳回/撤回后自动驱动业务状态。
+- **涉及文件**：
+  - 业务插件：`server/addons/<name>/logic/sys/approval_callback.go`、`server/addons/<name>/logic/sys/<biz>.go`
+  - 只读契约参考：`server/internal/model/input/sysin/approval_bridge.go`、`server/internal/service/sys.go`（`RegisterBizApprovalModule` / `IBizApproval`）
+- **步骤**：
+  1. 在 `approval_callback.go` 的 `init()` 调用 `isc.RegisterBizApprovalModule(meta, cb)`，声明唯一 `BizType`、`AddonName`、`ModuleLabel`、`JumpPath`、提交时必传的 `Fields`（供流程设计器条件分支构造器与工作台只读回显）以及 `Events`。
+  2. 在 `OnApprovalEvent` 回调中先检查 `addons.IsModuleEnabled(ctx, "<name>")`，再按 `tenant_id + id + pending状态 + approval_instance_id` 幂等更新业务单据状态。
+  3. 业务发起接口先 CAS 锁状态，再调 `isc.BizApproval().SubmitApproval` 透传与 `Fields` 一致的 `Variables`（失败立即回滚状态）。
+  4. 前端无需改审批中心任何代码：重启后端后，在「流程设计 → 外部业务免表单 → 绑定业务模块」即可直接选择该模块并用 `msg.<field>` 配置条件分支。
+- **验证命令**：
+  ```bash
+  cd server && go test ./internal/service -run TestBizApprovalBridge -count=1
+  bash scripts/verify.sh --full --json
+  ```
+- **常见坑**：禁止跨插件 `import "hotgo/addons/approval/..."`（会触发 `ARCH-02`）；`Variables` 字段名与 `Fields.Name` 不一致会导致条件分支求值失败；忘记校验 `approval_instance_id` 可能导致重提后的旧实例回调串写新单据。

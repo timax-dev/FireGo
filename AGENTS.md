@@ -64,6 +64,7 @@ FireGo 是**多租户 C 架构 + 单二进制双面分离**框架，**不是**�
 | 任务 | 先读文档 / Skill | 第一条命令 |
 |------|------------------|------------|
 | 新增模块 / 外部集成 | `.agents/skills/firego-new-module/SKILL.md` | `cd server && go run main.go inspect --json` |
+| 业务模块接入审批 / 复用设计器 | `.agents/skills/firego-new-module/SKILL.md`、`.agents/skills/firego-change-recipes/SKILL.md` | `cd server && go test ./internal/service -run TestBizApprovalBridge` |
 | CRUD / 给表加字段 | `.agents/skills/firego-crud-codegen/SKILL.md`、`.agents/skills/firego-change-recipes/SKILL.md` | `cd server && go run main.go gen crud --table <t> --scope tenant --dry-run --json` |
 | 迁移 / 种子 | `.agents/skills/firego-db-migration/SKILL.md` | `cd server && go run main.go inspect --json \| jq '.migrations'` |
 | 前端页面 | `.agents/skills/firego-frontend-naive/SKILL.md` | `cd web && pnpm typecheck` |
@@ -164,12 +165,12 @@ api（HTTP契约） → controller（参数透传） → service（接口） →
 1. HTTP 只走 `@/utils/http/axios` 的 `http.request`，**禁止直接使用 axios**（`ARCH-06`）。
 2. UI 只用 Naive UI（及项目在其上封装的 `BasicTable`/`BasicForm`/`BasicModal`），**禁止引入
    Element Plus、Ant Design Vue 等其他 UI 库**。
-3. 字典值一律 `useDictStore` 渲染（`dict.getLabel` / `dict.getOptions`），**禁止硬编码枚举文本**。
+3. 字典值一律 `useDictStore` 渲染（`dict.getLabel` / `dict.getOption` / `dict.getOptionUnRef`，**无 `dict.getOptions`**），**禁止硬编码枚举文本**。
 4. **禁止内联 `style`**（用 props 或 scoped class，穿透用 `:deep(...)`）；**禁止在源码里硬编码
    菜单路由路径**（路由由后端菜单驱动，权限用 `hasPermission`）。
 
-Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用
-`computed(() => dict.getOptions('XxxOptions'))` 保持响应式。组件矩阵、model.ts、API 封装与完整
+Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用 `dict.getOption('XxxOptions')`（返回
+`ComputedRef`）或 `computed(() => dict.getOptionUnRef('XxxOptions'))` 保持响应式。组件矩阵、model.ts、API 封装与完整
 检查清单见 `.agents/skills/firego-frontend-naive/SKILL.md`。
 
 ## 7. AI 工具链命令速查
@@ -244,6 +245,8 @@ Vue 3 使用 `<script setup>` + Composition API；字典选项传组件用
 | `web/src/views/curdDemo/{model.ts,index.vue,edit.vue}` | 前端 CRUD 标准写法 |
 | `web/src/views/system/module/index.vue` | 最新干净风格（`:deep`） |
 | `web/src/views/develop/aiCode/` | 零漂移只读工作台（实时数据驱动） |
+| `server/addons/cms/logic/sys/approval_callback.go` | 外部业务插件经 `RegisterBizApprovalModule` 零耦合接入审批中心样板 |
+| `web/src/views/addons/approval/{form/FormDesignerCore.vue,flow/TreeCanvas.vue}` | 可复用所见即所得表单设计器与 GFlow 钉钉式树形流程设计器 |
 | `server/resource/generate/default/{curd,addon}/` | 生成模板（参考，禁止修改） |
 
 ## 12. 升级与专题文档
