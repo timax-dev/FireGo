@@ -139,26 +139,67 @@ func (s *sSysAddons) List(ctx context.Context, in *sysin.AddonsListInp) (list []
 		}
 	}
 
+	tenantCols := dao.SysTenant.Columns()
+	var activeTenants []*entity.SysTenant
+	if err = handler.Model(dao.SysTenant.Ctx(ctx), sharedOption).
+		Fields(tenantCols.Id, tenantCols.PackageId, tenantCols.AuthInitialized).
+		Where(tenantCols.Status, consts.TenantStatusEnabled).
+		WhereNull(tenantCols.DeletedAt).Scan(&activeTenants); err != nil {
+		return nil, 0, gerror.Wrap(err, "统计模块活跃租户失败")
+	}
+
+	// 已初始化租户按功能授权天花板（hg_sys_tenant_menu）统计覆盖模块；
+	// auth_initialized=0 的历史夹具租户保留套餐归属回退口径。
 	tenantCounts := make(map[int64]int64)
-	if len(packageIds) > 0 {
-		var tenantRows []*entity.SysTenant
-		if err = handler.Model(dao.SysTenant.Ctx(ctx), sharedOption).
-			Fields(dao.SysTenant.Columns().Id, dao.SysTenant.Columns().PackageId).
-			WhereIn(dao.SysTenant.Columns().PackageId, packageIds).
-			Where(dao.SysTenant.Columns().Status, consts.TenantStatusEnabled).
-			WhereNull(dao.SysTenant.Columns().DeletedAt).Scan(&tenantRows); err != nil {
-			return nil, 0, gerror.Wrap(err, "统计模块活跃租户失败")
+	initializedTenantIds := make([]int64, 0, len(activeTenants))
+	for _, tenant := range activeTenants {
+		if tenant == nil {
+			continue
 		}
-		seenTenants := make(map[int64]map[int64]struct{})
-		for _, row := range tenantRows {
-			if seenTenants[row.PackageId] == nil {
-				seenTenants[row.PackageId] = make(map[int64]struct{})
+		if tenant.AuthInitialized == 1 {
+			initializedTenantIds = append(initializedTenantIds, tenant.Id)
+			continue
+		}
+		if tenant.PackageId > 0 {
+			tenantCounts[tenant.PackageId]++
+		}
+	}
+
+	ceilingTenantCounts := make(map[string]int64)
+	if len(initializedTenantIds) > 0 && len(menuTrees) > 0 {
+		menuModuleNames := make(map[int64][]string)
+		for name, tree := range menuTrees {
+			for _, menuId := range tree.MenuIds {
+				menuModuleNames[menuId] = append(menuModuleNames[menuId], name)
 			}
-			if _, exists := seenTenants[row.PackageId][row.Id]; exists {
+		}
+		tmCols := dao.SysTenantMenu.Columns()
+		var tenantMenuRows []*entity.SysTenantMenu
+		if err = handler.Model(dao.SysTenantMenu.Ctx(ctx), sharedOption).
+			Fields(tmCols.TenantId, tmCols.MenuId).
+			WhereIn(tmCols.TenantId, initializedTenantIds).Scan(&tenantMenuRows); err != nil {
+			return nil, 0, gerror.Wrap(err, "读取租户功能授权失败")
+		}
+		tenantMenuIds := make(map[int64]map[int64]struct{}, len(initializedTenantIds))
+		for _, item := range tenantMenuRows {
+			if item == nil || item.TenantId <= 0 || item.MenuId <= 0 {
 				continue
 			}
-			seenTenants[row.PackageId][row.Id] = struct{}{}
-			tenantCounts[row.PackageId]++
+			if tenantMenuIds[item.TenantId] == nil {
+				tenantMenuIds[item.TenantId] = make(map[int64]struct{})
+			}
+			tenantMenuIds[item.TenantId][item.MenuId] = struct{}{}
+		}
+		for _, tenantId := range initializedTenantIds {
+			hitModules := make(map[string]struct{})
+			for menuId := range tenantMenuIds[tenantId] {
+				for _, name := range menuModuleNames[menuId] {
+					hitModules[name] = struct{}{}
+				}
+			}
+			for name := range hitModules {
+				ceilingTenantCounts[name]++
+			}
 		}
 	}
 
@@ -201,6 +242,9 @@ func (s *sSysAddons) List(ctx context.Context, in *sysin.AddonsListInp) (list []
 					row.TenantCount += tenantCounts[packageId]
 				}
 			}
+		}
+		if count := ceilingTenantCounts[skeleton.Name]; count > 0 {
+			row.TenantCount += count
 		}
 		if row.Logo == "" {
 			row.Logo = consts.AddonsGroupIconMap[row.Group]

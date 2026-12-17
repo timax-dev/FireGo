@@ -1,14 +1,6 @@
 <template>
-  <div>
-    <n-modal
-      v-model:show="showModal"
-      :mask-closable="false"
-      :show-icon="false"
-      preset="dialog"
-      transform-origin="center"
-      :title="`租户续期 #${formValue.id}`"
-      :style="{ width: dialogWidth }"
-    >
+  <n-drawer v-model:show="showModal" :width="dialogWidth" placement="right">
+    <n-drawer-content :title="`租户续期 #${formValue.id}`" closable :native-scrollbar="false">
       <n-spin :show="loading" description="请稍候...">
         <n-form
           ref="formRef"
@@ -34,14 +26,14 @@
           </n-form-item>
         </n-form>
       </n-spin>
-      <template #action>
+      <template #footer>
         <n-space>
           <n-button @click="closeForm">取消</n-button>
           <n-button type="info" :loading="formBtnLoading" @click="confirmForm">确定</n-button>
         </n-space>
       </template>
-    </n-modal>
-  </div>
+    </n-drawer-content>
+  </n-drawer>
 </template>
 
 <script lang="ts" setup>
@@ -69,7 +61,7 @@
 
   const dialogWidth = computed(() => adaModalWidth(560));
 
-  function confirmForm(e) {
+  function confirmForm(e: Event) {
     e.preventDefault();
     formBtnLoading.value = true;
     // expireAt 留空 → 后端写 NULL（不限期）；仅传 id 与 expireAt，不含其它字段

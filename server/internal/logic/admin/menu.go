@@ -407,16 +407,7 @@ func (s *sAdminMenu) treeList(pid int64, nodes []*entity.AdminMenu, scopeMap map
 
 // menuPermissionsPlatformOnly 判断权限串（可能是逗号分隔多项）是否命中平台专属前缀。
 func menuPermissionsPlatformOnly(permissions string) bool {
-	if permissions == "" {
-		return false
-	}
-	for _, p := range gstr.Explode(",", permissions) {
-		p = strings.TrimSpace(p)
-		if p != "" && consts.IsPlatformOnlyPermission(p) {
-			return true
-		}
-	}
-	return false
+	return consts.IsPlatformOnlyMenuPermissions(permissions)
 }
 
 // menuNodeIsPlatformOnly 判断单个菜单节点自身是否为平台专属。
@@ -571,7 +562,7 @@ func FilterEnabledMenuTree(nodes []*adminin.MenuTree) []*adminin.MenuTree {
 	return out
 }
 
-// filterMenuTreeByAllowedIds 按允许的菜单 ID 集合裁剪树（保留命中节点完整祖先链）。
+// filterMenuTreeByAllowedIds 按允许的菜单 ID 集合裁剪树（保留命中节点完整祖先链，自底向上裁剪空目录）。
 func filterMenuTreeByAllowedIds(nodes []*adminin.MenuTree, allowed map[int64]struct{}) []*adminin.MenuTree {
 	if len(nodes) == 0 {
 		return nil
@@ -582,6 +573,9 @@ func filterMenuTreeByAllowedIds(nodes []*adminin.MenuTree, allowed map[int64]str
 			continue
 		}
 		children := filterMenuTreeByAllowedIds(n.Children, allowed)
+		if n.Type == 1 && len(children) == 0 {
+			continue
+		}
 		_, ok := allowed[n.Id]
 		if !ok && len(children) == 0 {
 			continue
@@ -685,6 +679,24 @@ func (s *sAdminMenu) GrantableMenuTree(ctx context.Context, in *adminin.Grantabl
 			}
 		}
 		tenantTree = filterMenuTreeByAllowedIds(tenantTree, allowed)
+
+		// 租户身份：忽略客户端 targetTenantId，强制按自身租户功能授权天花板裁剪
+		ceiling, enforced, e := service.SysTenant().GetTenantAllowedMenuIds(ctx, contexts.GetTenantId(ctx))
+		if e != nil {
+			return nil, e
+		}
+		if enforced {
+			tenantTree = filterMenuTreeByAllowedIds(tenantTree, ceiling)
+		}
+	} else if in.TargetTenantId > 0 {
+		// 平台身份指定目标租户：按该租户功能授权天花板裁剪（自动补齐命中节点祖先目录）
+		ceiling, enforced, e := service.SysTenant().GetTenantAllowedMenuIds(ctx, in.TargetTenantId)
+		if e != nil {
+			return nil, e
+		}
+		if enforced {
+			tenantTree = filterMenuTreeByAllowedIds(tenantTree, ceiling)
+		}
 	}
 
 	res = new(adminin.GrantableMenusModel)

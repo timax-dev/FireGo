@@ -113,9 +113,10 @@ func (s *sSysTenant) List(ctx context.Context, in *sysin.TenantListInp) (list []
 	if err != nil {
 		return
 	}
-	// 冗余填充套餐名称与成员/角色统计（平台级主数据，批量查询零 N+1）
+	// 冗余填充套餐名称与成员/角色/功能授权统计（平台级主数据，批量查询零 N+1）
 	fillTenantPackageName(ctx, list)
 	fillTenantListStats(ctx, list)
+	fillTenantAuthListStats(ctx, list)
 	return
 }
 
@@ -139,6 +140,7 @@ func (s *sSysTenant) View(ctx context.Context, in *sysin.TenantViewInp) (res *sy
 		err = gerror.New("租户不存在或已被删除！")
 		return
 	}
+	fillTenantAuthViewStats(ctx, res)
 	return
 }
 
@@ -350,6 +352,12 @@ func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sy
 	if !service.AdminMember().VerifySuperId(ctx, contexts.GetUserId(ctx)) {
 		return nil, gerror.New("开通租户仅限平台超管操作")
 	}
+	if in.MemberLimit < 0 {
+		return nil, gerror.New("成员数上限不能为负")
+	}
+	if in.CopyFromTenantId < 0 {
+		return nil, gerror.New("复制来源租户ID不正确")
+	}
 
 	cols := dao.SysTenant.Columns()
 	if err = s.assertCodeAvailable(ctx, in.Code, 0); err != nil {
@@ -403,6 +411,8 @@ func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sy
 			cols.Status:             tStatus,
 			cols.ExpireAt:           in.ExpireAt,
 			cols.PackageId:          in.PackageId,
+			cols.MemberLimit:        in.MemberLimit,
+			cols.AuthInitialized:    1,
 			cols.Domain:             in.Domain,
 			cols.Remark:             in.Remark,
 			cols.ProvisioningStatus: tProv,
@@ -470,6 +480,19 @@ func (s *sSysTenant) Open(ctx context.Context, in *sysin.TenantOpenInp) (res *sy
 			}
 			if _, err = handler.Model(dao.AdminRoleMenu.Ctx(ctx)).Data(list).OmitEmptyData().Insert(); err != nil {
 				return gerror.Wrap(err, "开通租户失败：授予菜单权限出错")
+			}
+			// UPG-AUTH1：同步写入租户功能授权天花板，新租户开箱即拥有完整能力边界
+			tmCols := dao.SysTenantMenu.Columns()
+			tmList := make(g.List, 0, len(menuIds))
+			for _, v := range menuIds {
+				tmList = append(tmList, g.Map{
+					tmCols.TenantId:  tenantId,
+					tmCols.MenuId:    v,
+					tmCols.CreatedAt: gtime.Now(),
+				})
+			}
+			if _, err = tx.Model(dao.SysTenantMenu.Table()).Safe().Ctx(ctx).Data(tmList).Insert(); err != nil {
+				return gerror.Wrap(err, "开通租户失败：写入租户功能授权出错")
 			}
 		}
 
@@ -547,6 +570,21 @@ func (s *sSysTenant) resolveOpenMenuIds(ctx context.Context, in *sysin.TenantOpe
 	// 都没有时保持最小权限，不隐式放开全量。
 	if len(in.MenuIds) > 0 {
 		ids = convert.UniqueSlice(in.MenuIds)
+	} else if in.CopyFromTenantId > 0 {
+		var source *entity.SysTenant
+		if err = s.Model(ctx).Fields(dao.SysTenant.Columns().Id).WherePri(in.CopyFromTenantId).Scan(&source); err != nil {
+			return nil, gerror.Wrap(err, consts.ErrorORM)
+		}
+		if source == nil {
+			return nil, gerror.New("复制来源租户不存在或已被删除")
+		}
+		values, e := handler.Model(dao.SysTenantMenu.Ctx(ctx), handler.PlatformOpsOption()).
+			Fields(dao.SysTenantMenu.Columns().MenuId).
+			Where(dao.SysTenantMenu.Columns().TenantId, in.CopyFromTenantId).Array()
+		if e != nil {
+			return nil, gerror.Wrap(e, consts.ErrorORM)
+		}
+		ids = g.NewVar(values).Int64s()
 	} else if in.TemplateRoleId > 0 {
 		var role *entity.AdminRole
 		// P0-03：模板角色可能属于目标租户，平台开通需跨租户读取。

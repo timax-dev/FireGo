@@ -5,12 +5,6 @@ import { useDictStore } from '@/store/modules/dict';
 
 const dict = useDictStore();
 
-export interface ModulePackageRef {
-  id: number;
-  name: string;
-  code: string;
-}
-
 export interface ModuleItem {
   label: string;
   name: string;
@@ -24,7 +18,6 @@ export interface ModuleItem {
   enabled: boolean;
   menuId: number;
   menuCount: number;
-  packages: ModulePackageRef[];
   tenantCount: number;
   statusLoading?: boolean;
 }
@@ -79,7 +72,6 @@ export const schemas = ref<FormSchema[]>([
 interface ColumnActions {
   canStatus: () => boolean;
   onStatus: (row: ModuleItem, enabled: boolean) => void;
-  onPackage: () => void;
 }
 
 export function createColumns(actions: ColumnActions) {
@@ -126,33 +118,6 @@ export function createColumns(actions: ColumnActions) {
       width: 160,
       render(row: ModuleItem) {
         return h(NText, { code: true }, { default: () => row.routePrefix });
-      },
-    },
-    {
-      title: '已纳入套餐',
-      key: 'packages',
-      width: 190,
-      render(row: ModuleItem) {
-        if (!row.packages?.length) {
-          return h(NText, { depth: 3 }, { default: () => '未纳入' });
-        }
-        return h(
-          'div',
-          { class: 'module-tags' },
-          row.packages.map((pkg) =>
-            h(
-              NTag,
-              {
-                key: pkg.id,
-                size: 'small',
-                type: 'primary',
-                class: 'module-tag--clickable',
-                onClick: actions.onPackage,
-              },
-              { default: () => pkg.name }
-            )
-          )
-        );
       },
     },
     { title: '覆盖租户数', key: 'tenantCount', width: 110 },

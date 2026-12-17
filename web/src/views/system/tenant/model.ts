@@ -18,10 +18,14 @@ export class State {
   public code = ''; // 租户编码
   public status = TenantStatusEnum.Enabled; // 状态：1启用 2停用
   public expireAt: string | null = null; // 到期时间，null 表示不限期
-  public packageId = 0; // 套餐ID
-  public packageName = ''; // 套餐名称（列表冗余展示）
+  public packageId = 0; // 套餐ID（兼容字段）
+  public packageName = ''; // 套餐名称（兼容字段）
   public memberCount = 0; // 成员数（后端批量聚合）
+  public memberLimit = 0; // 成员数上限，0 表示不限
   public roleCount = 0; // 角色数（后端批量聚合）
+  public moduleCount = 0; // 已开通业务模块数
+  public moduleNames: string[] = []; // 已开通业务模块名称列表
+  public menuCount = 0; // 已开通菜单数
   public domain = ''; // 独立域名（域名路由待产品口径，当前仅存储）
   public config: any = null; // 租户扩展配置（内部字段，不展示）
   public remark = ''; // 备注
@@ -124,7 +128,9 @@ export function renderExpireAt(row: State) {
   if (!row.expireAt) {
     return h(NTag, { size: 'small', type: 'success', bordered: false }, { default: () => '长期有效' });
   }
-  const expired = new Date(row.expireAt).getTime() < Date.now();
+  const raw = String(row.expireAt).trim();
+  const ts = new Date(raw.includes('T') ? raw : raw.replace(/-/g, '/')).getTime();
+  const expired = Number.isFinite(ts) && ts < Date.now();
   if (expired) {
     return h(
       NTag,
@@ -174,21 +180,24 @@ export const columns = [
     },
   },
   {
-    title: '套餐',
-    key: 'packageName',
+    title: '已开通模块',
+    key: 'moduleNames',
     align: 'left',
-    width: 120,
+    width: 240,
     render(row: State) {
-      return row.packageName || (row.packageId > 0 ? '#' + row.packageId : '—');
+      const names = row.moduleNames ?? [];
+      if (!names.length) return `0 个模块（${row.menuCount ?? 0} 项菜单）`;
+      return `${names.join(' / ')}（${row.menuCount ?? 0} 项菜单）`;
     },
   },
   {
-    title: '成员数',
+    title: '成员/上限',
     key: 'memberCount',
     align: 'left',
-    width: 90,
+    width: 120,
     render(row: State) {
-      return row.memberCount ?? 0;
+      const limit = row.memberLimit && row.memberLimit > 0 ? row.memberLimit : '不限';
+      return `${row.memberCount ?? 0} / ${limit}`;
     },
   },
   {

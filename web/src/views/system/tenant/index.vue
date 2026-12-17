@@ -128,6 +128,7 @@
           <TenantCardGrid
             :data="cardList"
             @enter="handleHandoff"
+            @auth="handleAuth"
             @members="handleMembers"
             @roles="handleRoles"
             @edit="handleEdit"
@@ -155,6 +156,7 @@
     <Renew ref="renewRef" @reloadTable="reloadTable" />
     <TenantMemberDrawer ref="memberDrawerRef" @changed="reloadTable" />
     <TenantRoleDrawer ref="roleDrawerRef" @changed="reloadTable" />
+    <TenantAuthDrawer ref="authDrawerRef" @changed="reloadTable" />
 
     <n-drawer v-model:show="handoffVisible" :width="handoffDrawerWidth" placement="right">
       <n-drawer-content title="进入租户" closable :native-scrollbar="false">
@@ -206,6 +208,7 @@
   import TenantCardGrid from './TenantCardGrid.vue';
   import TenantMemberDrawer from './TenantMemberDrawer.vue';
   import TenantRoleDrawer from './TenantRoleDrawer.vue';
+  import TenantAuthDrawer from './TenantAuthDrawer.vue';
 
   const VIEW_MODE_KEY = 'TENANT-VIEW-MODE';
   const dict = useDictStore();
@@ -220,6 +223,7 @@
   const renewRef = ref();
   const memberDrawerRef = ref();
   const roleDrawerRef = ref();
+  const authDrawerRef = ref();
 
   const checkedIds = ref([]);
   const handoffVisible = ref(false);
@@ -228,9 +232,8 @@
   const handoffTarget = ref<Recordable>({ id: 0, name: '' });
   const handoffDrawerWidth = computed(() => adaModalWidth(460));
 
-  // 视图模式：本地持久化用户偏好（按平面隔离）
-  const storedMode = planeStorage.get(VIEW_MODE_KEY, 'list');
-  const viewMode = ref<'list' | 'card'>(storedMode === 'card' ? 'card' : 'list');
+  // 视图模式：默认进入 Card 卡片模式，仍保留卡片 / 列表切换
+  const viewMode = ref<'list' | 'card'>('card');
 
   // 卡片模式数据（复用 BasicForm 搜索条件与 /tenant/list 接口）
   const cardList = ref<State[]>([]);
@@ -297,7 +300,7 @@
   }
 
   const actionColumn = reactive({
-    width: 340,
+    width: 420,
     title: '操作',
     key: 'action',
     fixed: 'right',
@@ -313,6 +316,12 @@
             ifShow: () =>
               (userStore.isPlatformView || userStore.isImpersonating) &&
               record.status === TenantStatusEnum.Enabled,
+          },
+          {
+            label: '功能授权',
+            type: 'primary',
+            onClick: handleAuth.bind(null, record),
+            auth: ['/tenant/auth/get'],
           },
           {
             label: '用户管理',
@@ -416,6 +425,10 @@
     roleDrawerRef.value.openModal(record);
   }
 
+  function handleAuth(record: Recordable) {
+    authDrawerRef.value.openModal(record);
+  }
+
   function handleToggleStatusFromCard(record: Recordable) {
     handleStatus(
       record,
@@ -489,9 +502,7 @@
 
   onMounted(() => {
     loadOptions();
-    if (viewMode.value === 'card') {
-      loadCardData(1);
-    }
+    loadCardData(1);
   });
 </script>
 

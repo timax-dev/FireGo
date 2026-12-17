@@ -108,9 +108,12 @@ func defaultIdentityVerifier(ctx context.Context, user *model.Identity) (*model.
 	}
 
 	fresh := &model.Identity{
-		Id:      user.Id,
-		App:     user.App,
-		LoginAt: user.LoginAt,
+		Id:            user.Id,
+		AccountId:     user.AccountId,
+		App:           user.App,
+		LoginAt:       user.LoginAt,
+		AuthVersion:   user.AuthVersion,
+		MemberVersion: user.MemberVersion,
 	}
 
 	// 通过 service 层重绑（含成员存在/启用、租户可用性校验）。

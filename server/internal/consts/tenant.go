@@ -6,6 +6,7 @@
 package consts
 
 import (
+	"strings"
 	"time"
 
 	"hotgo/internal/library/dict"
@@ -126,6 +127,25 @@ func PlatformOnlyMenuNames() []string {
 func IsPlatformOnlyPermission(permission string) bool {
 	for _, prefix := range PlatformOnlyPermissionPrefixes {
 		if len(permission) >= len(prefix) && permission[:len(prefix)] == prefix {
+			return true
+		}
+	}
+	return false
+}
+
+// IsPlatformOnlyMenuPermissions 判断菜单的 permissions 字段（支持逗号分隔多项）是否包含平台专属权限。
+// 特例：/tenant/info 是租户面只读接口（挂在个人设置 home_account 上），不视为平台专属菜单权限；
+// 写操作仍由 DualPlaneAuth 中间件按 HTTP Method 拒绝。
+func IsPlatformOnlyMenuPermissions(permissions string) bool {
+	if permissions == "" {
+		return false
+	}
+	for _, part := range strings.Split(permissions, ",") {
+		p := strings.TrimSpace(part)
+		if p == "" || p == "/tenant/info" {
+			continue
+		}
+		if IsPlatformOnlyPermission(p) {
 			return true
 		}
 	}

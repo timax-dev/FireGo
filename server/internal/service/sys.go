@@ -554,6 +554,17 @@ type (
 		TenantMemberStatus(ctx context.Context, in *sysin.TenantMemberStatusInp) (err error)
 		TenantMemberResetPwd(ctx context.Context, in *sysin.TenantMemberResetPwdInp) (err error)
 		TenantMemberDelete(ctx context.Context, in *sysin.TenantMemberDeleteInp) (err error)
+		// ===== UPG-AUTH1：租户功能授权天花板（平台专属） =====
+		// TenantAuthModuleGroups 返回所有非平台域可授权业务模块分组与基础系统能力菜单。
+		TenantAuthModuleGroups(ctx context.Context) (res *sysin.TenantAuthModuleGroupsModel, err error)
+		// TenantAuthGet 返回目标租户当前已授权的菜单、成员上限与命中模块。
+		TenantAuthGet(ctx context.Context, in *sysin.TenantAuthGetInp) (res *sysin.TenantAuthGetModel, err error)
+		// TenantAuthUpdate 保存目标租户功能授权（全量覆盖 + 事务内级联裁剪角色权限 + 刷新 Casbin）。
+		TenantAuthUpdate(ctx context.Context, in *sysin.TenantAuthUpdateInp) (res *sysin.TenantAuthUpdateModel, err error)
+		// GetTenantAllowedMenuIds 读取租户功能授权天花板（兼容 auth_initialized=0 的历史夹具租户）。
+		GetTenantAllowedMenuIds(ctx context.Context, tenantId int64) (allowed map[int64]struct{}, enforced bool, err error)
+		// AssertTenantMemberLimit 成员数上限硬校验（仅新增成员时调用）。
+		AssertTenantMemberLimit(ctx context.Context, tenantId int64) error
 		// ExpireInvite 过期邀请（由定时任务调用，见 internal/crons/tenant_invite.go）：
 		// pending 且已过期 → expired，同时租户 pending → expired 并停用。
 		ExpireInvite(ctx context.Context, inviteId int64, tenantId int64) error

@@ -373,7 +373,7 @@ func partitionPackageMenuSafety(ctx context.Context, menuIds []int64) (safe []in
 	}
 	blockedSet := make(map[int64]struct{})
 	for _, menu := range menus {
-		if consts.IsPlatformOnlyMenuName(menu.Name) || consts.IsPlatformOnlyPermission(menu.Permissions) {
+		if consts.IsPlatformOnlyMenuName(menu.Name) || consts.IsPlatformOnlyMenuPermissions(menu.Permissions) {
 			blockedSet[menu.Id] = struct{}{}
 		}
 	}

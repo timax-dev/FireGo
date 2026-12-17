@@ -204,3 +204,26 @@ func TestPlatformOnlyModules_AiCodeRegistered(t *testing.T) {
 		t.Error("PlatformOnlyModules 缺少 /aiCode/ 登记项")
 	}
 }
+
+// TestIsPlatformOnlyMenuPermissions 逗号分隔菜单权限判定：
+//   - home_account 携带租户只读 /tenant/info 不得误伤；
+//   - 混合串中一旦包含其它平台专属前缀（/tenant/list、/menu/edit 等）必须拒绝。
+func TestIsPlatformOnlyMenuPermissions(t *testing.T) {
+	cases := []struct {
+		perms string
+		want  bool
+	}{
+		{"", false},
+		{"/member/info,/member/updateProfile,/member/updatePwd,/tenant/info", false},
+		{"/tenant/info", false},
+		{"/member/info,/tenant/list", true},
+		{"/member/info, /menu/edit", true},
+		{"/tenant/auth/get,/tenant/auth/update,/tenant/auth/moduleGroups", true},
+		{"/role/list,/role/edit", false},
+	}
+	for _, c := range cases {
+		if got := consts.IsPlatformOnlyMenuPermissions(c.perms); got != c.want {
+			t.Errorf("IsPlatformOnlyMenuPermissions(%q) = %v, want %v", c.perms, got, c.want)
+		}
+	}
+}

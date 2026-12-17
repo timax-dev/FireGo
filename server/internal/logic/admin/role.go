@@ -158,7 +158,12 @@ func (s *sAdminRole) UpdatePermissions(ctx context.Context, in *adminin.UpdatePe
 	if len(in.MenuIds) > 0 {
 		roleCols := dao.AdminRole.Columns()
 		var targetRole *entity.AdminRole
-		if err = handler.Model(dao.AdminRole.Ctx(ctx), &handler.Option{FilterAuth: false, SkipFilterTenant: true}).
+		// 平台身份可跨租户定位目标角色；租户身份必须带本租户过滤（避免多租户审计拦截）
+		roleOpt := &handler.Option{FilterAuth: false}
+		if contexts.IsCompanyDept(ctx) {
+			roleOpt = &handler.Option{FilterAuth: false, SkipFilterTenant: true}
+		}
+		if err = handler.Model(dao.AdminRole.Ctx(ctx), roleOpt).
 			Fields(roleCols.Id, roleCols.TenantId).
 			WherePri(in.RoleId).Scan(&targetRole); err != nil {
 			return gerror.Wrap(err, consts.ErrorORM)
@@ -173,6 +178,22 @@ func (s *sAdminRole) UpdatePermissions(ctx context.Context, in *adminin.UpdatePe
 			}
 			if len(blockedNames) > 0 {
 				return gerror.Newf("租户角色不能授予平台专属菜单或权限：%s", strings.Join(blockedNames, "、"))
+			}
+			// UPG-AUTH1：目标租户已启用功能授权天花板时，角色授权不得越界
+			allowed, enforced, e := service.SysTenant().GetTenantAllowedMenuIds(ctx, targetRole.TenantId)
+			if e != nil {
+				return e
+			}
+			if enforced {
+				exceeded := make([]int64, 0)
+				for _, menuId := range in.MenuIds {
+					if _, ok := allowed[menuId]; !ok {
+						exceeded = append(exceeded, menuId)
+					}
+				}
+				if len(exceeded) > 0 {
+					return gerror.Newf("角色不能授予租户未开通的菜单或权限：%s，请先在租户功能授权中开通对应模块或菜单", strings.Join(roleMenuLabels(ctx, exceeded), "、"))
+				}
 			}
 		}
 	}
@@ -612,4 +633,41 @@ func (s *sAdminRole) GetSubRoleIds(ctx context.Context, roleId int64, isSuper bo
 
 	ids = g.NewVar(columns).Int64s()
 	return
+}
+
+// roleMenuLabels 解析菜单 ID 列表为可读名称，用于授权越界提示。
+func roleMenuLabels(ctx context.Context, ids []int64) []string {
+	if len(ids) == 0 {
+		return nil
+	}
+	cols := dao.AdminMenu.Columns()
+	rows, err := handler.Model(dao.AdminMenu.Ctx(ctx), &handler.Option{FilterAuth: false, SkipFilterTenant: true}).
+		Fields(cols.Id, cols.Name, cols.Permissions, cols.Title).WhereIn(cols.Id, ids).All()
+	if err != nil {
+		return nil
+	}
+	byId := make(map[int64]string, len(rows))
+	for _, r := range rows {
+		id := r[cols.Id].Int64()
+		label := r[cols.Name].String()
+		if label == "" {
+			label = r[cols.Permissions].String()
+		}
+		if label == "" {
+			label = r[cols.Title].String()
+		}
+		if label == "" {
+			label = "#" + g.NewVar(id).String()
+		}
+		byId[id] = label
+	}
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if label, ok := byId[id]; ok {
+			out = append(out, label)
+		} else {
+			out = append(out, "#"+g.NewVar(id).String())
+		}
+	}
+	return out
 }

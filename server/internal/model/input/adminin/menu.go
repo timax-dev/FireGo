@@ -85,7 +85,8 @@ type MenuListModel struct {
 
 // GrantableMenusInp 可授权菜单树查询入参
 type GrantableMenusInp struct {
-	Scope string `json:"scope" dc:"授权范围：tenant（默认受限）| platform"`
+	Scope          string `json:"scope"          dc:"授权范围：tenant（默认受限）| platform"`
+	TargetTenantId int64  `json:"targetTenantId" dc:"目标租户ID（仅平台身份可指定；按该租户功能授权天花板裁剪）"`
 }
 
 // GrantableMenusModel 可授权菜单树出参

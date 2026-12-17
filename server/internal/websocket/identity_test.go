@@ -19,6 +19,8 @@ import (
 
 	"github.com/gogf/gf/v2/errors/gerror"
 
+	"hotgo/internal/consts"
+	"hotgo/internal/library/contexts"
 	"hotgo/internal/model"
 )
 
@@ -72,6 +74,43 @@ func TestRevalidateClient(t *testing.T) {
 			t.Fatal("nil 身份应视为失效")
 		}
 	})
+}
+
+// TestDefaultIdentityVerifierKeepsVersion 确认默认重验器会把账号/成员版本传给
+// BindUserContext，避免返回身份版本归零导致 sameVersion 误判会话失效。
+func TestDefaultIdentityVerifierKeepsVersion(t *testing.T) {
+	origBinder := binder
+	t.Cleanup(func() { binder = origBinder })
+
+	binder = func(ctx context.Context, identity *model.Identity) error {
+		contexts.SetUser(ctx, &model.Identity{
+			AccountId:     identity.AccountId,
+			Id:            identity.Id,
+			App:           identity.App,
+			LoginAt:       identity.LoginAt,
+			AuthVersion:   identity.AuthVersion,
+			MemberVersion: identity.MemberVersion,
+		})
+		return nil
+	}
+
+	user := &model.Identity{
+		AccountId:     8,
+		Id:            8,
+		App:           consts.AppAdmin,
+		AuthVersion:   1,
+		MemberVersion: 0,
+	}
+	latest, err := defaultIdentityVerifier(context.Background(), user)
+	if err != nil {
+		t.Fatalf("默认重验器不应报错: %+v", err)
+	}
+	if latest == nil || latest.AccountId != 8 || latest.AuthVersion != 1 || latest.MemberVersion != 0 {
+		t.Fatalf("重验结果应保留账号版本字段，got=%+v", latest)
+	}
+	if !sameVersion(user, latest) {
+		t.Fatalf("版本一致的会话不应被误判失效: user=%+v latest=%+v", user, latest)
+	}
 }
 
 // TestSetIdentityVerifierIgnoreNil 确认注入 nil 不会破坏默认校验器。

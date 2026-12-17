@@ -1,6 +1,6 @@
 <template>
   <div class="tenant-cards">
-    <n-grid cols="1 s:1 m:2 l:3 xl:4" responsive="screen" :x-gap="14" :y-gap="14">
+    <n-grid cols="1 s:1 m:2 l:2 xl:3 2xl:3" responsive="screen" :x-gap="14" :y-gap="14">
       <n-grid-item v-for="item in data" :key="item.id">
         <n-card size="small" :bordered="true" class="tenant-card">
           <template #header>
@@ -19,41 +19,77 @@
             </div>
           </template>
 
-          <div class="tenant-card__metrics">
-            <div class="tenant-card__metric">
-              <span class="tenant-card__metric-label">套餐</span>
-              <span class="tenant-card__metric-value">
-                {{ item.packageName || (item.packageId > 0 ? '#' + item.packageId : '—') }}
-              </span>
+          <div class="tenant-card__grid">
+            <div class="tenant-card__cell">
+              <span class="tenant-card__cell-label">已开通模块</span>
+              <div class="tenant-card__cell-value">
+                <template v-if="item.moduleNames && item.moduleNames.length">
+                  <div class="tenant-card__modules">
+                    <n-tag
+                      v-for="name in item.moduleNames"
+                      :key="name"
+                      size="tiny"
+                      :bordered="false"
+                      type="info"
+                    >
+                      {{ name }}
+                    </n-tag>
+                    <span class="tenant-card__menu-count">{{ item.menuCount ?? 0 }} 项菜单</span>
+                  </div>
+                </template>
+                <span v-else class="tenant-card__muted">
+                  0 个模块 · {{ item.menuCount ?? 0 }} 项菜单
+                </span>
+              </div>
             </div>
-            <div class="tenant-card__metric">
-              <span class="tenant-card__metric-label">成员数</span>
-              <span class="tenant-card__metric-value">{{ item.memberCount ?? 0 }}</span>
-            </div>
-            <div class="tenant-card__metric">
-              <span class="tenant-card__metric-label">角色数</span>
-              <span class="tenant-card__metric-value">{{ item.roleCount ?? 0 }}</span>
-            </div>
-            <div class="tenant-card__metric">
-              <span class="tenant-card__metric-label">到期状态</span>
-              <span class="tenant-card__metric-value">
-                <n-tag size="tiny" :bordered="false" :type="expireInfo(item).type">
+
+            <div class="tenant-card__cell">
+              <span class="tenant-card__cell-label">到期状态</span>
+              <div class="tenant-card__cell-value">
+                <n-tag
+                  size="tiny"
+                  :bordered="false"
+                  :type="expireInfo(item).type"
+                  :title="expireInfo(item).title"
+                  class="tenant-card__expire-tag"
+                >
                   {{ expireInfo(item).text }}
                 </n-tag>
-              </span>
+              </div>
             </div>
-            <div class="tenant-card__metric">
-              <span class="tenant-card__metric-label">独立域名</span>
-              <span class="tenant-card__metric-value">{{ item.domain || '—' }}</span>
+
+            <div class="tenant-card__cell">
+              <span class="tenant-card__cell-label">成员数</span>
+              <div class="tenant-card__cell-value">
+                {{ item.memberCount ?? 0 }} / {{ item.memberLimit && item.memberLimit > 0 ? item.memberLimit : '不限' }}
+              </div>
             </div>
-            <div class="tenant-card__metric">
-              <span class="tenant-card__metric-label">创建时间</span>
-              <span class="tenant-card__metric-value">{{ item.createdAt || '—' }}</span>
+
+            <div class="tenant-card__cell">
+              <span class="tenant-card__cell-label">角色数</span>
+              <div class="tenant-card__cell-value">{{ item.roleCount ?? 0 }}</div>
+            </div>
+
+            <div class="tenant-card__cell">
+              <span class="tenant-card__cell-label">独立域名</span>
+              <div class="tenant-card__cell-value tenant-card__ellipsis" :title="item.domain || ''">
+                {{ item.domain || '—' }}
+              </div>
+            </div>
+
+            <div class="tenant-card__cell">
+              <span class="tenant-card__cell-label">创建时间</span>
+              <div
+                class="tenant-card__cell-value tenant-card__ellipsis"
+                :title="item.createdAt || ''"
+              >
+                {{ shortDate(item.createdAt) }}
+              </div>
             </div>
           </div>
 
           <template #footer>
-            <div class="tenant-card__footer">
+            <div class="tenant-card__actions">
               <n-button
                 v-if="hasPermission(['/tenant/handoff'])"
                 size="small"
@@ -67,9 +103,19 @@
                 进入租户
               </n-button>
               <n-button
+                v-if="hasPermission(['/tenant/auth/get'])"
+                size="small"
+                type="primary"
+                secondary
+                @click="emit('auth', item)"
+              >
+                功能授权
+              </n-button>
+              <n-button
                 v-if="hasPermission(['/tenant/member/list'])"
                 size="small"
                 type="info"
+                secondary
                 @click="emit('members', item)"
               >
                 用户管理
@@ -82,21 +128,40 @@
               >
                 角色管理
               </n-button>
-              <n-dropdown
-                v-if="moreOptions(item).length"
-                trigger="hover"
-                :options="moreOptions(item)"
-                @select="(key) => onMoreSelect(item, String(key))"
+              <n-button
+                v-if="hasPermission(['/tenant/edit'])"
+                size="small"
+                tertiary
+                @click="emit('edit', item)"
               >
-                <n-button size="small" type="default" icon-placement="right">
-                  <div class="tenant-card__more">
-                    <span>更多</span>
-                    <n-icon size="14" class="tenant-card__more-icon">
-                      <DownOutlined />
-                    </n-icon>
-                  </div>
-                </n-button>
-              </n-dropdown>
+                编辑
+              </n-button>
+              <n-button
+                v-if="hasPermission(['/tenant/renew'])"
+                size="small"
+                tertiary
+                @click="emit('renew', item)"
+              >
+                续期
+              </n-button>
+              <n-button
+                v-if="hasPermission(['/tenant/status'])"
+                size="small"
+                :type="item.status === TenantStatusEnum.Enabled ? 'warning' : 'success'"
+                tertiary
+                @click="emit('toggleStatus', item)"
+              >
+                {{ item.status === TenantStatusEnum.Enabled ? '停用' : '启用' }}
+              </n-button>
+              <n-button
+                v-if="hasPermission(['/tenant/delete'])"
+                size="small"
+                type="error"
+                tertiary
+                @click="emit('delete', item)"
+              >
+                删除
+              </n-button>
             </div>
           </template>
         </n-card>
@@ -107,7 +172,6 @@
 </template>
 
 <script lang="ts" setup>
-  import { DownOutlined } from '@vicons/antd';
   import { useDictStore } from '@/store/modules/dict';
   import { usePermission } from '@/hooks/web/usePermission';
   import { useUserStore } from '@/store/modules/user';
@@ -118,11 +182,12 @@
     defineProps<{
       data?: State[];
     }>(),
-    { data: () => [] }
+    { data: () => [] },
   );
 
   const emit = defineEmits<{
     (e: 'enter', record: any): void;
+    (e: 'auth', record: any): void;
     (e: 'members', record: any): void;
     (e: 'roles', record: any): void;
     (e: 'edit', record: any): void;
@@ -135,36 +200,42 @@
   const { hasPermission } = usePermission();
   const userStore = useUserStore();
 
-  function expireInfo(item: State) {
+  function parseDateMs(value?: string | null): number {
+    if (!value) return Number.NaN;
+    const raw = String(value).trim();
+    const normalized = raw.includes('T') ? raw : raw.replace(/-/g, '/');
+    return new Date(normalized).getTime();
+  }
+
+  function shortYmd(value?: string | null): string {
+    if (!value) return '—';
+    const text = String(value).trim();
+    return text.length >= 10 ? text.slice(0, 10) : text;
+  }
+
+  function expireInfo(
+    item: State,
+  ): { text: string; title: string; type: 'success' | 'error' | 'default' } {
     if (!item.expireAt) {
-      return { text: '长期有效', type: 'success' };
+      return { text: '长期有效', title: '长期有效', type: 'success' };
     }
-    const expired = new Date(item.expireAt).getTime() < Date.now();
+    const ts = parseDateMs(item.expireAt);
+    const expired = Number.isFinite(ts) && ts < Date.now();
+    const day = shortYmd(item.expireAt);
     if (expired) {
-      return { text: `${item.expireAt}（已到期）`, type: 'error' };
+      return {
+        text: `${day}（已到期）`,
+        title: `${item.expireAt}（已到期）`,
+        type: 'error',
+      };
     }
-    return { text: item.expireAt, type: 'default' };
+    return { text: day, title: String(item.expireAt), type: 'default' };
   }
 
-  function moreOptions(item: State) {
-    const options: Array<{ label: string; key: string }> = [];
-    if (hasPermission(['/tenant/edit'])) options.push({ label: '编辑', key: 'edit' });
-    if (hasPermission(['/tenant/renew'])) options.push({ label: '续期', key: 'renew' });
-    if (hasPermission(['/tenant/status'])) {
-      options.push({
-        label: item.status === TenantStatusEnum.Enabled ? '停用' : '启用',
-        key: 'toggleStatus',
-      });
-    }
-    if (hasPermission(['/tenant/delete'])) options.push({ label: '删除', key: 'delete' });
-    return options;
-  }
-
-  function onMoreSelect(item: State, key: string) {
-    if (key === 'edit') emit('edit', item);
-    else if (key === 'renew') emit('renew', item);
-    else if (key === 'toggleStatus') emit('toggleStatus', item);
-    else if (key === 'delete') emit('delete', item);
+  function shortDate(value?: string) {
+    if (!value) return '—';
+    const text = String(value);
+    return text.length >= 16 ? text.slice(0, 16) : text;
   }
 </script>
 
@@ -181,8 +252,8 @@
     height: 100%;
 
     :deep(.n-card__content) {
-      padding-top: 8px;
-      padding-bottom: 8px;
+      padding-top: 10px;
+      padding-bottom: 10px;
     }
 
     :deep(.n-card-header) {
@@ -222,46 +293,74 @@
       color: #999;
     }
 
-    &__metrics {
+    &__grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 14px;
+    }
+
+    &__cell {
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 3px;
+      min-width: 0;
     }
 
-    &__metric {
+    &__cell-label {
+      font-size: 12px;
+      color: #8c8c8c;
+      line-height: 16px;
+    }
+
+    &__cell-value {
+      font-size: 13px;
+      min-height: 24px;
+      line-height: 20px;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 13px;
+      min-width: 0;
     }
 
-    &__metric-label {
-      color: #888;
-      flex: 0 0 auto;
+    &__modules {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
     }
 
-    &__metric-value {
-      flex: 1 1 auto;
-      text-align: right;
+    &__menu-count {
+      font-size: 12px;
+      color: #8c8c8c;
+      margin-left: 2px;
+    }
+
+    &__muted {
+      color: #999;
+    }
+
+    &__expire-tag {
+      max-width: 100%;
+
+      :deep(.n-tag__content) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    }
+
+    &__ellipsis {
+      display: block;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      line-height: 24px;
     }
 
-    &__footer {
+    &__actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    &__more {
-      display: flex;
       align-items: center;
-    }
-
-    &__more-icon {
-      margin-left: 4px;
+      gap: 6px;
     }
   }
 </style>

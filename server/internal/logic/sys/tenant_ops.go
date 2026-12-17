@@ -458,6 +458,28 @@ func (s *sSysTenant) TenantRoleUpdatePermissions(ctx context.Context, in *sysin.
 		}
 		menuIds = safe
 	}
+	// UPG-AUTH1：目标租户已启用功能授权天花板时，角色授权不得越界
+	if len(menuIds) > 0 {
+		allowed, enforced, e := s.GetTenantAllowedMenuIds(ctx, in.TenantId)
+		if e != nil {
+			return e
+		}
+		if enforced {
+			exceeded := make([]int64, 0)
+			for _, menuId := range menuIds {
+				if _, ok := allowed[menuId]; !ok {
+					exceeded = append(exceeded, menuId)
+				}
+			}
+			if len(exceeded) > 0 {
+				labels := tenantAuthMenuLabels(ctx, exceeded)
+				if len(labels) == 0 {
+					labels = []string{"超出功能授权范围"}
+				}
+				return gerror.Newf("角色不能授予租户未开通的菜单或权限：%s，请先在租户功能授权中开通对应模块或菜单", strings.Join(labels, "、"))
+			}
+		}
+	}
 	err = g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) error {
 		rmCols := dao.AdminRoleMenu.Columns()
 		if _, e := tx.Model(dao.AdminRoleMenu.Table()).Safe().Ctx(ctx).
@@ -948,6 +970,9 @@ func (s *sSysTenant) TenantMemberEdit(ctx context.Context, in *sysin.TenantMembe
 		mcols.UpdatedAt:    gtime.Now(),
 	}
 	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (e error) {
+		if e = s.AssertTenantMemberLimit(ctx, in.TenantId); e != nil {
+			return e
+		}
 		id, ie := handler.Model(dao.AdminMember.Ctx(ctx), tenantOpsSharedOption()).
 			Data(data).InsertAndGetId()
 		if ie != nil {

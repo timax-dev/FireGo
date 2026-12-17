@@ -19,26 +19,28 @@ import (
 
 // TenantInsertFields 新增租户字段过滤（平台主数据，不含 tenant_id）
 type TenantInsertFields struct {
-	Name      string      `json:"name"      dc:"租户名称"`
-	Code      string      `json:"code"      dc:"租户编码"`
-	Status    int         `json:"status"    dc:"状态"`
-	ExpireAt  *gtime.Time `json:"expireAt"  dc:"到期时间"`
-	PackageId int64       `json:"packageId" dc:"套餐ID"`
-	Domain    string      `json:"domain"    dc:"独立域名"`
-	Config    *gjson.Json `json:"config"    dc:"租户扩展配置"`
-	Remark    string      `json:"remark"    dc:"备注"`
+	Name        string      `json:"name"        dc:"租户名称"`
+	Code        string      `json:"code"        dc:"租户编码"`
+	Status      int         `json:"status"      dc:"状态"`
+	ExpireAt    *gtime.Time `json:"expireAt"    dc:"到期时间"`
+	PackageId   int64       `json:"packageId"   dc:"套餐ID"`
+	MemberLimit int         `json:"memberLimit" dc:"成员数上限，0表示不限"`
+	Domain      string      `json:"domain"      dc:"独立域名"`
+	Config      *gjson.Json `json:"config"      dc:"租户扩展配置"`
+	Remark      string      `json:"remark"      dc:"备注"`
 }
 
 // TenantUpdateFields 修改租户字段过滤
 type TenantUpdateFields struct {
-	Name      string      `json:"name"      dc:"租户名称"`
-	Code      string      `json:"code"      dc:"租户编码"`
-	Status    int         `json:"status"    dc:"状态"`
-	ExpireAt  *gtime.Time `json:"expireAt"  dc:"到期时间"`
-	PackageId int64       `json:"packageId" dc:"套餐ID"`
-	Domain    string      `json:"domain"    dc:"独立域名"`
-	Config    *gjson.Json `json:"config"    dc:"租户扩展配置"`
-	Remark    string      `json:"remark"    dc:"备注"`
+	Name        string      `json:"name"        dc:"租户名称"`
+	Code        string      `json:"code"        dc:"租户编码"`
+	Status      int         `json:"status"      dc:"状态"`
+	ExpireAt    *gtime.Time `json:"expireAt"    dc:"到期时间"`
+	PackageId   int64       `json:"packageId"   dc:"套餐ID"`
+	MemberLimit int         `json:"memberLimit" dc:"成员数上限，0表示不限"`
+	Domain      string      `json:"domain"      dc:"独立域名"`
+	Config      *gjson.Json `json:"config"      dc:"租户扩展配置"`
+	Remark      string      `json:"remark"      dc:"备注"`
 }
 
 // TenantListInp 获取租户列表
@@ -59,9 +61,12 @@ func (in *TenantListInp) Filter(ctx context.Context) (err error) {
 
 type TenantListModel struct {
 	entity.SysTenant
-	PackageName string `json:"packageName" dc:"套餐名称（冗余展示）"`
-	MemberCount int64  `json:"memberCount" dc:"成员数（批量聚合）"`
-	RoleCount   int64  `json:"roleCount"   dc:"角色数（批量聚合）"`
+	PackageName string   `json:"packageName" dc:"套餐名称（冗余展示）"`
+	MemberCount int64    `json:"memberCount" dc:"成员数（批量聚合）"`
+	RoleCount   int64    `json:"roleCount"   dc:"角色数（批量聚合）"`
+	ModuleCount int      `json:"moduleCount" dc:"已开通业务模块数"`
+	ModuleNames []string `json:"moduleNames" dc:"已开通业务模块名称列表"`
+	MenuCount   int      `json:"menuCount"   dc:"已开通菜单数"`
 }
 
 // TenantViewInp 获取指定租户信息
@@ -75,7 +80,10 @@ func (in *TenantViewInp) Filter(ctx context.Context) (err error) {
 
 type TenantViewModel struct {
 	entity.SysTenant
-	PackageName string `json:"packageName" dc:"套餐名称（冗余展示）"`
+	PackageName string   `json:"packageName" dc:"套餐名称（冗余展示）"`
+	ModuleCount int      `json:"moduleCount" dc:"已开通业务模块数"`
+	ModuleNames []string `json:"moduleNames" dc:"已开通业务模块名称列表"`
+	MenuCount   int      `json:"menuCount"   dc:"已开通菜单数"`
 }
 
 // TenantInfoModel 租户端只读本租户信息（/tenant/info）。
@@ -124,6 +132,9 @@ func (in *TenantEditInp) Filter(ctx context.Context) (err error) {
 	}
 	if !validate.InSlice(consts.TenantStatusSlice, in.Status) {
 		return gerror.New("租户状态不正确")
+	}
+	if in.MemberLimit < 0 {
+		return gerror.New("成员数上限不能为负")
 	}
 	return
 }
@@ -177,22 +188,24 @@ type TenantExportModel struct {
 // 仅平台超管可执行：开通必然跨租户写入，且负责人账号的角色校验需要看到新租户角色。
 type TenantOpenInp struct {
 	// 租户主数据
-	Name      string      `json:"name"      v:"required#租户名称不能为空" dc:"租户名称"`
-	Code      string      `json:"code"      v:"required#租户编码不能为空" dc:"租户编码"`
-	ExpireAt  *gtime.Time `json:"expireAt"  dc:"到期时间，留空表示不限"`
-	PackageId int64       `json:"packageId" dc:"套餐ID"`
-	Domain    string      `json:"domain"    dc:"独立域名"`
-	Remark    string      `json:"remark"    dc:"备注"`
+	Name        string      `json:"name"      v:"required#租户名称不能为空" dc:"租户名称"`
+	Code        string      `json:"code"      v:"required#租户编码不能为空" dc:"租户编码"`
+	ExpireAt    *gtime.Time `json:"expireAt"    dc:"到期时间，留空表示不限"`
+	PackageId   int64       `json:"packageId"   dc:"套餐ID（兼容旧入参）"`
+	MemberLimit int         `json:"memberLimit" dc:"成员数上限，0表示不限"`
+	Domain      string      `json:"domain"      dc:"独立域名"`
+	Remark      string      `json:"remark"      dc:"备注"`
 
 	// 根部门（type=tenant）
 	DeptName string `json:"deptName" dc:"根部门名称，留空取租户名称"`
 	DeptPid  int64  `json:"deptPid"  dc:"上级部门ID，留空取平台根公司部门"`
 
 	// 租户管理员角色
-	RoleName       string  `json:"roleName"       dc:"角色名称，留空为租户管理员"`
-	RoleKey        string  `json:"roleKey"        dc:"角色编码，留空为 tenant；super 为平台保留"`
-	MenuIds        []int64 `json:"menuIds"        dc:"授予该角色的菜单ID；留空且未指定模板角色则不授权任何菜单"`
-	TemplateRoleId int64   `json:"templateRoleId" dc:"模板角色ID，从中复制菜单授权；与 menuIds 二选一，menuIds 优先"`
+	RoleName         string  `json:"roleName"       dc:"角色名称，留空为租户管理员"`
+	RoleKey          string  `json:"roleKey"        dc:"角色编码，留空为 tenant；super 为平台保留"`
+	MenuIds          []int64 `json:"menuIds"          dc:"授予该角色的菜单ID；留空且未指定复制来源/模板角色则不授权任何菜单"`
+	CopyFromTenantId int64   `json:"copyFromTenantId" dc:"从已有租户复制功能授权（读取其 hg_sys_tenant_menu）；menuIds 优先"`
+	TemplateRoleId   int64   `json:"templateRoleId"   dc:"模板角色ID，从中复制菜单授权；兼容旧入参，优先级低于 copyFromTenantId"`
 
 	// 负责人账号
 	Username string `json:"username" v:"required#负责人用户名不能为空" dc:"负责人用户名"`
@@ -223,6 +236,12 @@ func (in *TenantOpenInp) Filter(ctx context.Context) (err error) {
 	}
 	if in.ExpireAt != nil && in.ExpireAt.Before(gtime.Now()) {
 		return gerror.New("到期时间不能早于当前时间")
+	}
+	if in.MemberLimit < 0 {
+		return gerror.New("成员数上限不能为负")
+	}
+	if in.CopyFromTenantId < 0 {
+		return gerror.New("复制来源租户ID不正确")
 	}
 	return
 }
@@ -488,4 +507,70 @@ type TenantMemberResetPwdInp struct {
 type TenantMemberDeleteInp struct {
 	TenantId int64 `json:"tenantId" v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
 	Id       int64 `json:"id"       v:"required|min:1#成员ID不能为空|成员ID不正确" dc:"成员ID"`
+}
+
+// ==================== UPG-AUTH1：租户功能授权天花板（平台专属） ====================
+
+// TenantAuthModuleGroup 可授权业务模块分组（非平台域插件模块）
+type TenantAuthModuleGroup struct {
+	Name       string  `json:"name"       dc:"模块编码"`
+	Label      string  `json:"label"      dc:"模块名称"`
+	Version    string  `json:"version"    dc:"模块版本"`
+	Scope      string  `json:"scope"      dc:"归属域"`
+	Brief      string  `json:"brief"      dc:"模块简介"`
+	Enabled    bool    `json:"enabled"    dc:"运行期是否启用"`
+	RootMenuId int64   `json:"rootMenuId" dc:"模块菜单根节点ID"`
+	MenuIds    []int64 `json:"menuIds"    dc:"模块菜单ID集合"`
+}
+
+// TenantAuthModuleGroupsModel 租户功能授权模块分组出参
+type TenantAuthModuleGroupsModel struct {
+	List        []*TenantAuthModuleGroup `json:"list"        dc:"业务模块分组（按 Name 稳定排序）"`
+	BaseMenuIds []int64                  `json:"baseMenuIds" dc:"基础系统能力菜单ID集合（不属于任何业务插件）"`
+}
+
+// TenantAuthGetInp 查询目标租户功能授权
+type TenantAuthGetInp struct {
+	TenantId int64 `json:"tenantId" v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
+}
+
+func (in *TenantAuthGetInp) Filter(ctx context.Context) (err error) {
+	if in.TenantId <= 0 {
+		return gerror.New("租户ID不能为空")
+	}
+	return
+}
+
+// TenantAuthGetModel 目标租户功能授权详情
+type TenantAuthGetModel struct {
+	MenuIds        []int64  `json:"menuIds"        dc:"已授权菜单ID集合"`
+	MemberLimit    int      `json:"memberLimit"    dc:"成员数上限，0表示不限"`
+	MemberCount    int      `json:"memberCount"    dc:"当前有效成员数"`
+	EnabledModules []string `json:"enabledModules" dc:"已命中模块编码列表"`
+}
+
+// TenantAuthUpdateInp 保存目标租户功能授权（全量覆盖）
+type TenantAuthUpdateInp struct {
+	TenantId     int64   `json:"tenantId"     v:"required|min:1#租户ID不能为空|租户ID不正确" dc:"目标租户ID"`
+	MenuIds      []int64 `json:"menuIds"      dc:"租户菜单天花板（空数组表示收回全部菜单）"`
+	MemberLimit  *int    `json:"memberLimit"  dc:"成员数上限（nil 表示不修改，0 表示不限）"`
+	SyncRootRole bool    `json:"syncRootRole" d:"true" dc:"是否将新增授权同步到租户管理员根角色，默认 true"`
+}
+
+func (in *TenantAuthUpdateInp) Filter(ctx context.Context) (err error) {
+	if in.TenantId <= 0 {
+		return gerror.New("租户ID不能为空")
+	}
+	if in.MemberLimit != nil && *in.MemberLimit < 0 {
+		return gerror.New("成员数上限不能为负")
+	}
+	return
+}
+
+// TenantAuthUpdateModel 保存租户功能授权结果摘要
+type TenantAuthUpdateModel struct {
+	MenuCount        int `json:"menuCount"        dc:"保存后菜单总数"`
+	PrunedRoleCount  int `json:"prunedRoleCount"  dc:"被裁剪授权的角色数"`
+	PrunedMenuCount  int `json:"prunedMenuCount"  dc:"从角色回收的权限条数"`
+	AddedToRootCount int `json:"addedToRootCount" dc:"同步追加到根角色的菜单条数"`
 }

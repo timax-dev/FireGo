@@ -7,7 +7,7 @@
           <n-tag size="small" :bordered="false">编码：{{ tenant.code }}</n-tag>
           <n-tag size="small" :bordered="false">ID：{{ tenant.id }}</n-tag>
           <n-text depth="3" class="tenant-role__tip">
-            菜单权限数据源已严格过滤运营平台专属菜单与停用菜单
+            仅展示该租户已开通的功能范围；如需新增业务模块，请先在『功能授权』中开通
           </n-text>
         </div>
 
@@ -443,7 +443,7 @@
     menuCheckedKeys.value = [];
     try {
       const [menus, perms] = await Promise.all([
-        GetGrantableMenus({ scope: 'tenant' }),
+        GetGrantableMenus({ scope: 'tenant', targetTenantId: tenant.value.id }),
         TenantRolePermissions({ tenantId: tenant.value.id, roleId: row.id }),
       ]);
       grantableTree.value = menus?.list ?? [];

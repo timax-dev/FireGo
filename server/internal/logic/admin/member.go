@@ -607,6 +607,11 @@ func (s *sAdminMember) Restore(ctx context.Context, in *adminin.MemberRestoreInp
 		return gerror.New("成员未被删除，无需恢复")
 	}
 	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
+		if mb.TenantId > 0 {
+			if err = service.SysTenant().AssertTenantMemberLimit(ctx, mb.TenantId); err != nil {
+				return err
+			}
+		}
 		// Unscoped：行已被软删，普通 Update 会被 deleted_at IS NULL 过滤而影响 0 行
 		if _, err = tx.Model(dao.AdminMember.Table()).Safe().Ctx(ctx).Unscoped().
 			WherePri(mb.Id).Data(g.Map{cols.DeletedAt: gdb.Raw("NULL")}).Update(); err != nil {
@@ -782,6 +787,11 @@ func (s *sAdminMember) Edit(ctx context.Context, in *adminin.MemberEditInp) (err
 	data.TenantId = deptTenantId.Int64()
 
 	return g.DB().Transaction(ctx, func(ctx context.Context, tx gdb.TX) (err error) {
+		if data.TenantId > 0 {
+			if err = service.SysTenant().AssertTenantMemberLimit(ctx, data.TenantId); err != nil {
+				return err
+			}
+		}
 		id, err := s.Model(ctx).Data(data).OmitEmptyData().InsertAndGetId()
 		if err != nil {
 			if uErr := translateMemberUniqueErr(err); uErr != err {

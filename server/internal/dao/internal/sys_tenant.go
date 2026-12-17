@@ -21,36 +21,40 @@ type SysTenantDao struct {
 
 // SysTenantColumns defines and stores column names for the table hg_sys_tenant.
 type SysTenantColumns struct {
-	Id        string // 租户ID
-	Name      string // 租户名称
-	Code      string // 租户编码
-	Status    string // 状态：1启用 2停用
-	ExpireAt  string // 到期时间，NULL 表示不限
-	PackageId string // 套餐ID
-	Domain    string // 独立域名
-	Config    string // 租户扩展配置
-	Remark    string // 备注
-	CreatedAt string // 创建时间
-	UpdatedAt string // 更新时间
+	Id                 string // 租户ID
+	Name               string // 租户名称
+	Code               string // 租户编码
+	Status             string // 状态：1启用 2停用
+	ExpireAt           string // 到期时间，NULL 表示不限
+	PackageId          string // 套餐ID
+	Domain             string // 独立域名
+	Config             string // 租户扩展配置
+	Remark             string // 备注
+	CreatedAt          string // 创建时间
+	UpdatedAt          string // 更新时间
 	DeletedAt          string // 软删除时间，NULL 表示未删除
-	ProvisioningStatus string // 开通状态
+	ProvisioningStatus string // 开通状态：pending/active/cancelled/expired
+	MemberLimit        string // 成员数上限，0表示不限
+	AuthInitialized    string // 功能授权是否已初始化：1是 0否
 }
 
 // sysTenantColumns holds the columns for the table hg_sys_tenant.
 var sysTenantColumns = SysTenantColumns{
-	Id:        "id",
-	Name:      "name",
-	Code:      "code",
-	Status:    "status",
-	ExpireAt:  "expire_at",
-	PackageId: "package_id",
-	Domain:    "domain",
-	Config:    "config",
-	Remark:    "remark",
-	CreatedAt: "created_at",
-	UpdatedAt: "updated_at",
+	Id:                 "id",
+	Name:               "name",
+	Code:               "code",
+	Status:             "status",
+	ExpireAt:           "expire_at",
+	PackageId:          "package_id",
+	Domain:             "domain",
+	Config:             "config",
+	Remark:             "remark",
+	CreatedAt:          "created_at",
+	UpdatedAt:          "updated_at",
 	DeletedAt:          "deleted_at",
 	ProvisioningStatus: "provisioning_status",
+	MemberLimit:        "member_limit",
+	AuthInitialized:    "auth_initialized",
 }
 
 // NewSysTenantDao creates and returns a new DAO object for table data access.

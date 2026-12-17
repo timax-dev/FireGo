@@ -171,3 +171,57 @@ export function TenantMemberResetPwd(params: {
 export function TenantMemberDelete(params: { tenantId: number; id: number }) {
   return http.request({ url: '/tenant/member/delete', method: 'POST', params });
 }
+
+// ==================== UPG-AUTH1：租户功能授权（平台专属，仅 /platform 控制面） ====================
+
+export interface TenantAuthModuleGroup {
+  name: string;
+  label: string;
+  version?: string;
+  scope?: string;
+  brief?: string;
+  enabled: boolean;
+  rootMenuId?: number;
+  menuIds: number[];
+}
+
+export interface TenantAuthModuleGroupsResult {
+  list: TenantAuthModuleGroup[];
+  baseMenuIds: number[];
+}
+
+export interface TenantAuthGetResult {
+  menuIds: number[];
+  memberLimit: number;
+  memberCount: number;
+  enabledModules: string[];
+}
+
+export interface TenantAuthUpdateParams {
+  tenantId: number;
+  menuIds: number[];
+  memberLimit?: number;
+  syncRootRole?: boolean;
+}
+
+export interface TenantAuthUpdateResult {
+  menuCount: number;
+  prunedRoleCount: number;
+  prunedMenuCount: number;
+  addedToRootCount: number;
+}
+
+// 获取可授权业务模块分组与基础系统能力菜单
+export function TenantAuthModuleGroups(): Promise<TenantAuthModuleGroupsResult> {
+  return http.request({ url: '/tenant/auth/moduleGroups', method: 'GET' });
+}
+
+// 获取目标租户当前功能授权
+export function TenantAuthGet(params: { tenantId: number }): Promise<TenantAuthGetResult> {
+  return http.request({ url: '/tenant/auth/get', method: 'GET', params });
+}
+
+// 保存目标租户功能授权（全量覆盖，事务内级联回收角色权限）
+export function TenantAuthUpdate(params: TenantAuthUpdateParams): Promise<TenantAuthUpdateResult> {
+  return http.request({ url: '/tenant/auth/update', method: 'POST', params });
+}

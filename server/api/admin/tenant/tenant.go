@@ -220,3 +220,34 @@ type TenantMemberDeleteReq struct {
 }
 
 type TenantMemberDeleteRes struct{}
+
+// ==================== UPG-AUTH1：租户功能授权（平台专属，仅 /platform 控制面） ====================
+
+// TenantAuthModuleGroupsReq 获取租户可授权业务模块分组
+type TenantAuthModuleGroupsReq struct {
+	g.Meta `path:"/tenant/auth/moduleGroups" method:"get" tags:"租户功能授权" summary:"获取租户可授权模块分组"`
+}
+
+type TenantAuthModuleGroupsRes struct {
+	*sysin.TenantAuthModuleGroupsModel
+}
+
+// TenantAuthGetReq 获取目标租户功能授权
+type TenantAuthGetReq struct {
+	g.Meta `path:"/tenant/auth/get" method:"get" tags:"租户功能授权" summary:"获取目标租户功能授权"`
+	sysin.TenantAuthGetInp
+}
+
+type TenantAuthGetRes struct {
+	*sysin.TenantAuthGetModel
+}
+
+// TenantAuthUpdateReq 保存目标租户功能授权
+type TenantAuthUpdateReq struct {
+	g.Meta `path:"/tenant/auth/update" method:"post" tags:"租户功能授权" summary:"保存目标租户功能授权"`
+	sysin.TenantAuthUpdateInp
+}
+
+type TenantAuthUpdateRes struct {
+	*sysin.TenantAuthUpdateModel
+}

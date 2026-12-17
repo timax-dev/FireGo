@@ -230,3 +230,38 @@ func (c *cTenant) TenantMemberDelete(ctx context.Context, req *tenant.TenantMemb
 	err = service.SysTenant().TenantMemberDelete(ctx, &req.TenantMemberDeleteInp)
 	return
 }
+
+// ==================== UPG-AUTH1：租户功能授权（薄控制器透传，仅 /platform 注册） ====================
+
+// TenantAuthModuleGroups 获取租户可授权业务模块分组
+func (c *cTenant) TenantAuthModuleGroups(ctx context.Context, req *tenant.TenantAuthModuleGroupsReq) (res *tenant.TenantAuthModuleGroupsRes, err error) {
+	data, err := service.SysTenant().TenantAuthModuleGroups(ctx)
+	if err != nil {
+		return
+	}
+	res = new(tenant.TenantAuthModuleGroupsRes)
+	res.TenantAuthModuleGroupsModel = data
+	return
+}
+
+// TenantAuthGet 获取目标租户功能授权
+func (c *cTenant) TenantAuthGet(ctx context.Context, req *tenant.TenantAuthGetReq) (res *tenant.TenantAuthGetRes, err error) {
+	data, err := service.SysTenant().TenantAuthGet(ctx, &req.TenantAuthGetInp)
+	if err != nil {
+		return
+	}
+	res = new(tenant.TenantAuthGetRes)
+	res.TenantAuthGetModel = data
+	return
+}
+
+// TenantAuthUpdate 保存目标租户功能授权
+func (c *cTenant) TenantAuthUpdate(ctx context.Context, req *tenant.TenantAuthUpdateReq) (res *tenant.TenantAuthUpdateRes, err error) {
+	data, err := service.SysTenant().TenantAuthUpdate(ctx, &req.TenantAuthUpdateInp)
+	if err != nil {
+		return
+	}
+	res = new(tenant.TenantAuthUpdateRes)
+	res.TenantAuthUpdateModel = data
+	return
+}

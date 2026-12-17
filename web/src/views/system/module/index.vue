@@ -36,7 +36,7 @@
         :columns="columns"
         :request="loadDataTable"
         :row-key="(row) => row.name"
-        :scroll-x="1490"
+        :scroll-x="1300"
       />
     </n-card>
   </div>
@@ -45,7 +45,6 @@
 <script lang="ts" setup>
   import { computed, onMounted, ref } from 'vue';
   import { useDialog, useMessage } from 'naive-ui';
-  import { useRouter } from 'vue-router';
   import { BasicTable } from '@/components/Table';
   import { BasicForm, useForm } from '@/components/Form/index';
   import { usePermission } from '@/hooks/web/usePermission';
@@ -54,7 +53,6 @@
 
   const dialog = useDialog();
   const message = useMessage();
-  const router = useRouter();
   const { hasPermission } = usePermission();
   const actionRef = ref();
   const searchFormRef = ref<any>({});
@@ -64,7 +62,6 @@
   const columns = createColumns({
     canStatus: () => hasPermission(['/addons/status']),
     onStatus: handleStatus,
-    onPackage: () => router.push({ name: '/package' }),
   });
 
   const summary = computed(() => ({
@@ -142,13 +139,4 @@
     }
   }
 
-  :deep(.module-tags) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  :deep(.module-tag--clickable) {
-    cursor: pointer;
-  }
 </style>

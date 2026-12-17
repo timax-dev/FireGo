@@ -64,7 +64,13 @@ export function DataScopeEdit(params) {
 }
 
 // 获取可授权菜单树（双面可用，scope: tenant | platform）
-export function GetGrantableMenus(params?) {
+// 平台身份可传 targetTenantId 按目标租户功能授权天花板裁剪。
+export interface GrantableMenusParams {
+  scope?: 'tenant' | 'platform' | string;
+  targetTenantId?: number;
+}
+
+export function GetGrantableMenus(params?: GrantableMenusParams) {
   return http.request({
     url: '/role/grantableMenus',
     method: 'GET',

@@ -337,7 +337,14 @@ func (s *sAdminNotice) PullMessages(ctx context.Context, in *adminin.PullMessage
 		res.NoticeUnreadCountModel = unread
 	}
 
-	if err = s.Model(ctx, &handler.Option{FilterAuth: false}).WhereIn("id", messageIds).Limit(in.Limit).Order("id desc").Scan(&res.List); err != nil {
+	limit := in.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	if err = applyNoticeVisible(ctx,
+		s.Model(ctx, &handler.Option{FilterAuth: false, SkipFilterTenant: true}),
+		dao.AdminNotice.Columns().TenantId).
+		WhereIn("id", messageIds).Limit(limit).Order("id desc").Scan(&res.List); err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)
 		return
 	}
@@ -581,7 +588,9 @@ func (s *sAdminNotice) MessageList(ctx context.Context, in *adminin.NoticeMessag
 		return
 	}
 
-	mod := s.Model(ctx, &handler.Option{FilterAuth: false}).WhereIn("id", allMessageIds).Where("type", in.Type)
+	mod := applyNoticeVisible(ctx,
+		s.Model(ctx, &handler.Option{FilterAuth: false, SkipFilterTenant: true}),
+		dao.AdminNotice.Columns().TenantId).WhereIn("id", allMessageIds).Where("type", in.Type)
 	totalCount, err = mod.Count()
 	if err != nil {
 		err = gerror.Wrap(err, consts.ErrorORM)

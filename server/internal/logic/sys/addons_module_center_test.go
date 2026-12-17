@@ -149,6 +149,20 @@ func TestAddonsModuleCenterIntegration(t *testing.T) {
 			t.Errorf("创建租户夹具失败: %v", insertErr)
 			return errAddonsModuleCenterRollback
 		}
+		ceilingTenantId, insertErr := tx.Model("hg_sys_tenant").Ctx(ctx).Data(g.Map{
+			"name": "模块中心授权租户", "code": prefix + "_c", "status": consts.TenantStatusEnabled,
+			"package_id": packageId, "auth_initialized": 1,
+		}).InsertAndGetId()
+		if insertErr != nil {
+			t.Errorf("创建已初始化租户夹具失败: %v", insertErr)
+			return errAddonsModuleCenterRollback
+		}
+		if _, insertErr = tx.Model("hg_sys_tenant_menu").Ctx(ctx).Data(g.Map{
+			"tenant_id": ceilingTenantId, "menu_id": rootId,
+		}).Insert(); insertErr != nil {
+			t.Errorf("创建租户功能授权夹具失败: %v", insertErr)
+			return errAddonsModuleCenterRollback
+		}
 
 		list, total, listErr := service.SysAddons().List(ctx, &sysin.AddonsListInp{
 			PageReq: form.PageReq{Page: 1, PerPage: 1}, Name: "hgex",
@@ -182,6 +196,7 @@ func TestAddonsModuleCenterIntegration(t *testing.T) {
 		}
 		addonsModuleCenterCheck(t, "AM14 模块反查关联套餐", packageFound, fmt.Sprintf("packages=%v", row.Packages))
 		addonsModuleCenterCheck(t, "AM15 模块反查活跃租户", row.TenantCount >= 1, fmt.Sprintf("tenantCount=%d", row.TenantCount))
+		addonsModuleCenterCheck(t, "AM15b 已初始化租户按功能授权天花板计入覆盖租户数", row.TenantCount == 2, fmt.Sprintf("tenantCount=%d", row.TenantCount))
 		addonsModuleCenterCheck(t, "AM16 模块菜单树聚合", row.MenuId == rootId && row.MenuCount > 0 && row.RoutePrefix != "" && row.ScopeName != "", fmt.Sprintf("menuId=%d menuCount=%d route=%s scope=%s", row.MenuId, row.MenuCount, row.RoutePrefix, row.ScopeName))
 
 		statusInp := &sysin.AddonsStatusInp{Name: "hgexample", Status: consts.AddonsInstallStatusUn}
