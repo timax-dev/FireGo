@@ -54,11 +54,14 @@ func (s *sBizApproval) ListEnabledFlows(ctx context.Context, category string) ([
 	}
 	out := make([]*mainsysin.BizApprovalFlowOption, 0, len(rows))
 	for _, row := range rows {
+		schema := strings.TrimSpace(row.FormSchemaJson)
+		hasForm := row.FormId > 0 || (schema != "" && schema != "[]" && schema != "{}")
 		out = append(out, &mainsysin.BizApprovalFlowOption{
 			FlowKey:     row.FlowKey,
 			Name:        row.Name,
 			Category:    row.Category,
 			BizType:     extractFlowBizType(row),
+			HasForm:     hasForm,
 			Description: row.Description,
 		})
 	}

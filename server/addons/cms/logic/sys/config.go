@@ -75,6 +75,32 @@ func (s *sSysConfig) Update(ctx context.Context, in *sysin.ConfigUpdateInp) (err
 	})
 }
 
+// filterCmsApprovalFlows 从审批中心启用流程中筛出适用于 CMS 文章发布的流程：
+// 1. 优先仅返回在审批中心显式绑定了 cms_article 的外部业务免表单流；
+// 2. 若租户尚未显式绑定（兼容历史预置种子），仅回退到未绑定其他业务且无独立表单的通用免表单流，
+//    彻底排除“费用报销申请”等独立表单流或绑定其他业务模块的流程，杜绝串流与双表单困惑。
+func filterCmsApprovalFlows(flows []*mainsysin.BizApprovalFlowOption) []*mainsysin.BizApprovalFlowOption {
+	bound := make([]*mainsysin.BizApprovalFlowOption, 0, len(flows))
+	generic := make([]*mainsysin.BizApprovalFlowOption, 0, len(flows))
+	for _, f := range flows {
+		if f == nil {
+			continue
+		}
+		bt := strings.TrimSpace(f.BizType)
+		if bt == consts.ApprovalBizTypeArticle {
+			bound = append(bound, f)
+			continue
+		}
+		if bt == "" && !f.HasForm {
+			generic = append(generic, f)
+		}
+	}
+	if len(bound) > 0 {
+		return bound
+	}
+	return generic
+}
+
 func (s *sSysConfig) Meta(ctx context.Context) (res *sysin.ConfigMetaModel, err error) {
 	if err = requireCmsModule(ctx); err != nil {
 		return
@@ -83,8 +109,9 @@ func (s *sSysConfig) Meta(ctx context.Context) (res *sysin.ConfigMetaModel, err 
 		return
 	}
 	res = &sysin.ConfigMetaModel{
-		ApprovalEnabled: false,
-		Flows:           []*mainsysin.BizApprovalFlowOption{},
+		ApprovalEnabled:  false,
+		ApprovalFlowPath: menuRoutePath(ctx, "approval_flow", "/approval/flow"),
+		Flows:            []*mainsysin.BizApprovalFlowOption{},
 	}
 	if !isc.HasBizApproval() || !isc.BizApproval().IsAvailable(ctx) {
 		res.Message = "审批中心模块未启用，发布审批策略不可用"
@@ -97,9 +124,6 @@ func (s *sSysConfig) Meta(ctx context.Context) (res *sysin.ConfigMetaModel, err 
 		return res, nil
 	}
 	res.ApprovalEnabled = true
-	if flows == nil {
-		flows = []*mainsysin.BizApprovalFlowOption{}
-	}
-	res.Flows = flows
+	res.Flows = filterCmsApprovalFlows(flows)
 	return res, nil
 }

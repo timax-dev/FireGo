@@ -333,15 +333,24 @@ func (s *sSysArticle) Publish(ctx context.Context, in *sysin.ArticlePublishInp) 
 	if !needApproval {
 		return s.directPublish(ctx, article, userId, "已直接发布")
 	}
-	if strings.TrimSpace(flowKey) == "" {
-		return nil, gerror.New("未配置默认审批流，请在网站配置中选择默认审批流")
-	}
 	approvalAvailable := isc.HasBizApproval() && isc.BizApproval().IsAvailable(ctx)
 	if !approvalAvailable {
 		if allowBypass {
 			return s.directPublish(ctx, article, userId, "审批模块未启用，已按配置允许直接发布")
 		}
 		return nil, gerror.New("审批模块未启用，请先开启审批中心模块后再提交发布")
+	}
+	// 单一生产源智能兜底：当全站未指定默认流（或未在栏目覆盖且配置流不在有效列表），
+	// 且审批中心恰好只绑定了 1 条 CMS 审批流时自动命中，避免管理员在两边重复配置。
+	if strings.TrimSpace(flowKey) == "" {
+		if allFlows, ferr := isc.BizApproval().ListEnabledFlows(ctx, ""); ferr == nil {
+			if cmsFlows := filterCmsApprovalFlows(allFlows); len(cmsFlows) == 1 {
+				flowKey = strings.TrimSpace(cmsFlows[0].FlowKey)
+			}
+		}
+	}
+	if strings.TrimSpace(flowKey) == "" {
+		return nil, gerror.New("未配置默认审批流，请先在审批中心创建绑定「CMS 文章发布」的流程或在网站配置中指定默认流")
 	}
 	// CAS 抢占 pending 状态，防止并发双提交产生孤儿流程实例。
 	prevStatus := article.PublishStatus

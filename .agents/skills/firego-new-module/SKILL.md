@@ -296,8 +296,9 @@ func init() {
    - 先校验 `isc.HasBizApproval() && isc.BizApproval().IsAvailable(ctx)`；
    - CAS 将单据状态改为审批中（`RowsAffected == 0` 防重复提交），再调用 `isc.BizApproval().SubmitApproval(ctx, &mainsysin.BizApprovalSubmitInp{...})`；
    - `Variables` 中**必须透传与 `Fields` 同名的变量**，失败时立即回滚单据状态。
-4. **业务配置页拉取可选审批流**：
-   - 调用 `isc.BizApproval().ListEnabledFlows(ctx, "")`，优先展示 `BizType == "" || BizType == "<mine>"` 的流程。
+4. **业务配置页拉取与消费审批流（单一生产源，降低培训成本）**：
+   - 调用 `isc.BizApproval().ListEnabledFlows(ctx, "")`，**优先只展示 `BizType == "<mine>"` 的绑定流**；无显式绑定时仅兼容 `BizType == "" && !HasForm` 的通用免表单流，**严禁把带独立表单的审批流（`HasForm == true`）混入业务配置下拉**；
+   - 前端按可用流程数量自适应：**0 条**展示空态引导 + 跳转审批中心按钮（路由由后端 `menuRoutePath` 下发，禁止前端硬编码）；**1 条**自动关联生效、免两头重复选；**≥ 2 条**再展示下拉框指定默认流并允许按子维度覆盖。
 
 **完成以上 4 步后，审批中心前后端零改代码自动获得**：
 - 「流程设计 → 外部业务免表单」自动出现该业务模块选项与标准契约卡片；

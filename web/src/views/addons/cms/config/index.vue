@@ -85,14 +85,56 @@
                   </template>
                 </n-form-item>
                 <n-form-item label="默认审批流">
-                  <n-select
-                    v-model:value="publishForm.cmsPublishFlowKey"
-                    :options="flowOptions"
-                    :disabled="!meta.approvalEnabled"
-                    clearable
-                    filterable
-                    :placeholder="meta.approvalEnabled ? '请选择默认审批流' : meta.message || '审批模块未启用'"
-                  />
+                  <div class="flow-bind-box">
+                    <template v-if="!meta.approvalEnabled">
+                      <n-alert type="warning" :bordered="false" class="flow-bind-alert">
+                        {{ meta.message || '审批中心模块未启用，无法配置发布审批流' }}
+                      </n-alert>
+                    </template>
+                    <template v-else-if="flowOptions.length === 0">
+                      <n-alert type="warning" :bordered="false" class="flow-bind-alert">
+                        <div class="flow-bind-row">
+                          <span>尚未在审批中心创建绑定「CMS 文章发布」的审批流（需在流程设计步骤 2 选择「外部业务免表单 → 政务CMS · 文章发布」）。</span>
+                          <n-button size="small" type="primary" @click="goApprovalFlow">
+                            前往审批中心创建
+                          </n-button>
+                        </div>
+                      </n-alert>
+                    </template>
+                    <template v-else-if="flowOptions.length === 1">
+                      <div class="flow-single-card">
+                        <div class="flow-bind-row">
+                          <n-space align="center" :size="8">
+                            <n-tag type="success" size="small" :bordered="false">已自动关联</n-tag>
+                            <span class="flow-single-name">{{ flowOptions[0].label }}</span>
+                          </n-space>
+                          <n-button size="tiny" secondary type="primary" @click="goApprovalFlow">
+                            去审批中心管理
+                          </n-button>
+                        </div>
+                        <div class="flow-bind-tip">
+                          审批中心仅存在唯一适用于 CMS 的审批流，系统已自动生效，无需在两处重复配置；如需按栏目区分多套流程，可前往审批中心新增。
+                        </div>
+                      </div>
+                    </template>
+                    <template v-else>
+                      <div class="flow-multi-row">
+                        <n-select
+                          v-model:value="publishForm.cmsPublishFlowKey"
+                          :options="flowOptions"
+                          clearable
+                          filterable
+                          placeholder="请选择默认审批流（仅展示绑定 CMS 的流程）"
+                        />
+                        <n-button secondary type="primary" @click="goApprovalFlow">
+                          去审批中心管理
+                        </n-button>
+                      </div>
+                      <div class="flow-bind-tip">
+                        仅展示审批中心已绑定「CMS 文章发布」的免表单流程；此处指定全站默认流，特殊栏目可在「栏目管理」按需覆盖。
+                      </div>
+                    </template>
+                  </div>
                 </n-form-item>
                 <n-form-item label="审批模块停用时允许直接发布">
                   <n-switch v-model:value="publishForm.cmsAllowDirectPublishOnNoApproval" />
@@ -114,11 +156,13 @@
 
 <script lang="ts" setup>
   import { ref, computed, onMounted } from 'vue';
+  import { useRouter } from 'vue-router';
   import { useMessage } from 'naive-ui';
   import FileChooser from '@/components/FileChooser/index.vue';
   import { usePermission } from '@/hooks/web/usePermission';
   import { ConfigGet, ConfigUpdate, ConfigMeta } from '@/api/addons/cms';
 
+  const router = useRouter();
   const message = useMessage();
   const { hasPermission } = usePermission();
   const activeTab = ref<'site' | 'publish'>('site');
@@ -157,8 +201,9 @@
     cmsPublishFlowKey: 'gov_single_publish',
     cmsAllowDirectPublishOnNoApproval: false,
   });
-  const meta = ref<{ approvalEnabled: boolean; flows: any[]; message: string }>({
+  const meta = ref<{ approvalEnabled: boolean; approvalFlowPath: string; flows: any[]; message: string }>({
     approvalEnabled: false,
+    approvalFlowPath: '',
     flows: [],
     message: '',
   });
@@ -168,6 +213,14 @@
       value: flow.flowKey,
     }))
   );
+
+  function goApprovalFlow() {
+    if (!meta.value.approvalFlowPath) {
+      message.warning('未获取到审批中心流程设计入口，请确认已分配相应菜单权限');
+      return;
+    }
+    router.push(meta.value.approvalFlowPath);
+  }
 
   function toBool(value: any, fallback: boolean) {
     if (typeof value === 'boolean') return value;
@@ -209,21 +262,31 @@
 
   function loadMeta() {
     return ConfigMeta().then((res) => {
+      const flows = res?.flows ?? [];
       meta.value = {
         approvalEnabled: !!res?.approvalEnabled,
-        flows: res?.flows ?? [],
+        approvalFlowPath: String(res?.approvalFlowPath ?? ''),
+        flows,
         message: res?.message ?? '',
       };
+      // 审批中心仅存在唯一适用于 CMS 的审批流时，自动同步默认绑定，避免两头手工配置。
+      if (flows.length === 1 && flows[0]?.flowKey) {
+        publishForm.value.cmsPublishFlowKey = String(flows[0].flowKey);
+      }
     });
   }
 
   function loadAll() {
     loading.value = true;
-    Promise.all([loadSite().catch(() => {}), loadPublish().catch(() => {}), loadMeta().catch(() => {})]).finally(
-      () => {
+    Promise.all([loadSite().catch(() => {}), loadPublish().catch(() => {}), loadMeta().catch(() => {})])
+      .then(() => {
+        if (meta.value.flows.length === 1 && meta.value.flows[0]?.flowKey) {
+          publishForm.value.cmsPublishFlowKey = String(meta.value.flows[0].flowKey);
+        }
+      })
+      .finally(() => {
         loading.value = false;
-      }
-    );
+      });
   }
 
   function saveSite() {
@@ -248,11 +311,15 @@
 
   function savePublish() {
     saving.value = true;
+    const effectiveFlowKey =
+      flowOptions.value.length === 1
+        ? String(flowOptions.value[0].value || '')
+        : publishForm.value.cmsPublishFlowKey || '';
     ConfigUpdate({
       group: 'publish',
       list: {
         cmsPublishNeedApproval: publishForm.value.cmsPublishNeedApproval,
-        cmsPublishFlowKey: publishForm.value.cmsPublishFlowKey || '',
+        cmsPublishFlowKey: effectiveFlowKey,
         cmsAllowDirectPublishOnNoApproval: publishForm.value.cmsAllowDirectPublishOnNoApproval,
       },
     })
@@ -292,5 +359,48 @@
   .meta-message {
     margin-left: 8px;
     color: #595959;
+  }
+
+  .flow-bind-box {
+    width: 100%;
+  }
+
+  .flow-bind-alert {
+    width: 100%;
+  }
+
+  .flow-bind-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .flow-single-card {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    background: #fafafa;
+  }
+
+  .flow-single-name {
+    font-weight: 500;
+    color: #262626;
+  }
+
+  .flow-multi-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .flow-bind-tip {
+    margin-top: 6px;
+    font-size: 12px;
+    color: #8c8c8c;
+    line-height: 1.5;
   }
 </style>

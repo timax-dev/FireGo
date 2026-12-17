@@ -25,6 +25,7 @@ type BizApprovalFlowOption struct {
 	Name        string `json:"name"        dc:"流程名称"`
 	Category    string `json:"category"    dc:"流程分类"`
 	BizType     string `json:"bizType"     dc:"绑定的外部业务类型（为空表示通用/独立表单流程）"`
+	HasForm     bool   `json:"hasForm"     dc:"是否配置了审批中心独立表单（外部业务模块应过滤掉独立表单流）"`
 	Description string `json:"description" dc:"流程描述"`
 }
 

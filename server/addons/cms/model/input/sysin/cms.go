@@ -210,9 +210,10 @@ type ConfigUpdateInp struct {
 }
 
 type ConfigMetaModel struct {
-	ApprovalEnabled bool                               `json:"approvalEnabled" dc:"审批模块是否启用"`
-	Flows           []*mainsysin.BizApprovalFlowOption `json:"flows"           dc:"启用审批流选项"`
-	Message         string                             `json:"message"         dc:"提示信息"`
+	ApprovalEnabled  bool                               `json:"approvalEnabled"  dc:"审批模块是否启用"`
+	ApprovalFlowPath string                             `json:"approvalFlowPath" dc:"审批中心流程设计页动态路由路径"`
+	Flows            []*mainsysin.BizApprovalFlowOption `json:"flows"            dc:"适用于CMS的启用审批流选项"`
+	Message          string                             `json:"message"          dc:"提示信息"`
 }
 
 // ==================== 门户只读 ====================

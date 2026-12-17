@@ -86,6 +86,7 @@ export function ConfigUpdate(params: { group: string; list: Recordable }): Promi
 
 export function ConfigMeta(): Promise<{
   approvalEnabled: boolean;
+  approvalFlowPath?: string;
   flows: Array<Recordable>;
   message: string;
 }> {
