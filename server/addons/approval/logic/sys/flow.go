@@ -64,6 +64,19 @@ func toFlowModel(row *FlowDefRow) *sysin.FlowListModel {
 	}
 }
 
+func withFlowCategoryName(ctx context.Context, m *sysin.FlowListModel) *sysin.FlowListModel {
+	if m == nil {
+		return nil
+	}
+	names, _ := loadCategoryMaps(ctx)
+	if name := names[m.Category]; name != "" {
+		m.CategoryName = name
+	} else if m.CategoryName == "" {
+		m.CategoryName = m.Category
+	}
+	return m
+}
+
 func (s *sSysFlow) List(ctx context.Context, in *sysin.FlowListInp) (list []*sysin.FlowListModel, totalCount int, err error) {
 	if err = requireApprovalModule(ctx); err != nil {
 		return
@@ -83,7 +96,8 @@ func (s *sSysFlow) List(ctx context.Context, in *sysin.FlowListInp) (list []*sys
 		mod = mod.Where("status", in.Status)
 	}
 	if in.Category != "" {
-		mod = mod.Where("category", in.Category)
+		// 选择父分类时同时包含其子分类下的流程，配合左侧分类树筛选。
+		mod = mod.WhereIn("category", categoryDescendantCodes(ctx, in.Category))
 	}
 	page := in.Page
 	if page <= 0 {
@@ -98,9 +112,18 @@ func (s *sSysFlow) List(ctx context.Context, in *sysin.FlowListInp) (list []*sys
 		err = gerror.Wrap(err, "读取审批流列表失败")
 		return
 	}
+	names, _ := loadCategoryMaps(ctx)
 	list = make([]*sysin.FlowListModel, 0, len(rows))
 	for _, row := range rows {
-		list = append(list, toFlowModel(row))
+		m := toFlowModel(row)
+		if m != nil {
+			if name := names[m.Category]; name != "" {
+				m.CategoryName = name
+			} else {
+				m.CategoryName = m.Category
+			}
+		}
+		list = append(list, m)
 	}
 	return
 }
@@ -119,7 +142,7 @@ func (s *sSysFlow) View(ctx context.Context, in *sysin.FlowViewInp) (res *sysin.
 	if err != nil {
 		return
 	}
-	res = toFlowModel(row)
+	res = withFlowCategoryName(ctx, toFlowModel(row))
 	return
 }
 
@@ -361,7 +384,7 @@ func (s *sSysFlow) SaveDraft(ctx context.Context, in *sysin.FlowSaveInp) (res *s
 	if err != nil {
 		return nil, err
 	}
-	return toFlowModel(row), nil
+	return withFlowCategoryName(ctx, toFlowModel(row)), nil
 }
 
 // Publish 校验并发布流程：调用 gflow-engine Deploy 生成新版本上线。
@@ -470,7 +493,7 @@ func (s *sSysFlow) Publish(ctx context.Context, in *sysin.FlowSaveInp) (res *sys
 	if updated, lerr := loadFlowDefByID(ctx, flowId); lerr == nil {
 		row = updated
 	}
-	return toFlowModel(row), nil
+	return withFlowCategoryName(ctx, toFlowModel(row)), nil
 }
 
 func (s *sSysFlow) Status(ctx context.Context, in *sysin.FlowStatusInp) (err error) {
@@ -754,7 +777,7 @@ func (s *sSysFlow) Copy(ctx context.Context, in *sysin.FlowCopyInp) (res *sysin.
 		return nil, gerror.Wrap(ierr, "复制流程失败")
 	}
 	created, _ := loadFlowDefByID(ctx, id)
-	return toFlowModel(created), nil
+	return withFlowCategoryName(ctx, toFlowModel(created)), nil
 }
 
 func (s *sSysFlow) Export(ctx context.Context, in *sysin.FlowViewInp) (res *sysin.FlowExportModel, err error) {
@@ -870,7 +893,7 @@ func (s *sSysFlow) Import(ctx context.Context, in *sysin.FlowImportInp) (res *sy
 		return nil, gerror.Wrap(ierr, "导入流程失败")
 	}
 	created, _ := loadFlowDefByID(ctx, id)
-	return toFlowModel(created), nil
+	return withFlowCategoryName(ctx, toFlowModel(created)), nil
 }
 
 // helper for future use

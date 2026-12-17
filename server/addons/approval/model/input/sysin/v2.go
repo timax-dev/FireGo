@@ -5,6 +5,7 @@ import (
 
 	"hotgo/addons/approval/engine"
 	"hotgo/internal/model/input/form"
+	mainsysin "hotgo/internal/model/input/sysin"
 )
 
 // ==================== 表单模板 ====================
@@ -73,6 +74,54 @@ type FormExportModel struct {
 
 type FormImportInp struct {
 	Data string `json:"data" v:"required#导入数据不能为空" dc:"导出 JSON 数据"`
+}
+
+// ==================== 受控表单数据源 ====================
+
+type FormDataSourceListModel struct {
+	List []*mainsysin.FormDataSourceMeta `json:"list" dc:"已注册受控数据源"`
+}
+
+type FormDataSourceQueryInp struct {
+	Key     string                 `json:"key"     v:"required#数据源标识不能为空" dc:"数据源标识"`
+	Keyword string                 `json:"keyword" dc:"关键字过滤"`
+	Params  map[string]interface{} `json:"params"  dc:"附加查询参数"`
+}
+
+type FormDataSourceQueryModel struct {
+	List []*mainsysin.FormDataSourceOption `json:"list" dc:"数据源选项"`
+}
+
+// ==================== 流程分类树 ====================
+
+type FlowCategoryModel struct {
+	Id             int64                `json:"id"             dc:"分类ID"`
+	Pid            int64                `json:"pid"            dc:"父分类ID"`
+	Name           string               `json:"name"           dc:"分类名称"`
+	Code           string               `json:"code"           dc:"分类编码"`
+	Sort           int                  `json:"sort"           dc:"排序"`
+	FlowCount      int                  `json:"flowCount"      dc:"直属流程数"`
+	TotalFlowCount int                  `json:"totalFlowCount" dc:"含子分类流程总数"`
+	Children       []*FlowCategoryModel `json:"children,omitempty" dc:"子分类"`
+	CreatedAt      *gtime.Time          `json:"createdAt"      dc:"创建时间"`
+	UpdatedAt      *gtime.Time          `json:"updatedAt"      dc:"更新时间"`
+}
+
+type FlowCategoryListModel struct {
+	List []*FlowCategoryModel `json:"list" dc:"扁平分类列表"`
+	Tree []*FlowCategoryModel `json:"tree" dc:"分类树"`
+}
+
+type FlowCategoryEditInp struct {
+	Id   int64  `json:"id"   dc:"分类ID（大于0为编辑）"`
+	Pid  int64  `json:"pid"  dc:"父分类ID（0为顶级）"`
+	Name string `json:"name" v:"required#分类名称不能为空" dc:"分类名称"`
+	Code string `json:"code" dc:"分类编码"`
+	Sort int    `json:"sort" dc:"排序"`
+}
+
+type FlowCategoryDeleteInp struct {
+	Id int64 `json:"id" v:"required#分类ID不能为空" dc:"分类ID"`
 }
 
 // ==================== 流程设计 2.0 ====================
@@ -151,6 +200,7 @@ type ApplyTemplateModel struct {
 	FlowKey        string `json:"flowKey"`
 	Name           string `json:"name"`
 	Category       string `json:"category"`
+	CategoryLabel  string `json:"categoryLabel"`
 	Description    string `json:"description"`
 	Icon           string `json:"icon"`
 	FormId         int64  `json:"formId"`
@@ -175,10 +225,21 @@ type ApplyPreviewInp struct {
 	Variables map[string]interface{} `json:"variables" dc:"表单变量"`
 }
 
+// PreviewBranchItem 条件分支预览项：包含各分支条件与审批链路及命中标记。
+type PreviewBranchItem struct {
+	Key        string                `json:"key"        dc:"分支标识"`
+	Name       string                `json:"name"       dc:"分支名称"`
+	Expression string                `json:"expression" dc:"条件表达式"`
+	IsDefault  bool                  `json:"isDefault"  dc:"是否默认分支"`
+	Matched    bool                  `json:"matched"    dc:"是否命中当前表单变量"`
+	Nodes      []*engine.PreviewNode `json:"nodes"      dc:"该分支节点链路"`
+}
+
 type ApplyPreviewModel struct {
 	FlowKey  string                `json:"flowKey"`
 	FlowName string                `json:"flowName"`
 	Nodes    []*engine.PreviewNode `json:"nodes"`
+	Branches []*PreviewBranchItem  `json:"branches" dc:"条件分支列表及命中状态"`
 }
 
 type ApplySaveDraftInp struct {
@@ -202,6 +263,19 @@ type ApplySubmitModel struct {
 	InstanceId  string `json:"instanceId"`
 	Status      string `json:"status"`
 	CurrentNode string `json:"currentNode"`
+}
+
+type ApplyResubmitInp struct {
+	InstanceId string                 `json:"instanceId" v:"required#实例ID不能为空" dc:"原审批实例ID"`
+	Variables  map[string]interface{} `json:"variables"  dc:"修改后的表单变量"`
+	Comment    string                 `json:"comment"    dc:"重提说明"`
+}
+
+type ApplyResubmitModel struct {
+	InstanceId  string `json:"instanceId"`
+	Status      string `json:"status"`
+	CurrentNode string `json:"currentNode"`
+	VersionNo   int    `json:"versionNo"`
 }
 
 // ==================== 收件箱工作台 ====================
@@ -258,9 +332,10 @@ type TaskClaimInp struct {
 }
 
 type TaskDelegateInp struct {
-	TaskId   string `json:"taskId"   v:"required#任务ID不能为空"`
-	ToUserId int64  `json:"toUserId" v:"required#目标成员不能为空"`
-	Reason   string `json:"reason"`
+	TaskId      string              `json:"taskId"      v:"required#任务ID不能为空"`
+	ToUserId    int64               `json:"toUserId"    v:"required#目标成员不能为空"`
+	Reason      string              `json:"reason"`
+	Attachments []TaskAttachmentInp `json:"attachments" dc:"委派说明附件"`
 }
 
 type TaskResolveInp struct {
@@ -268,9 +343,10 @@ type TaskResolveInp struct {
 }
 
 type TaskReturnInp struct {
-	TaskId           string `json:"taskId"           v:"required#任务ID不能为空"`
-	TargetActivityId string `json:"targetActivityId" v:"required#目标节点不能为空"`
-	Reason           string `json:"reason"`
+	TaskId           string              `json:"taskId"           v:"required#任务ID不能为空"`
+	TargetActivityId string              `json:"targetActivityId" v:"required#目标节点不能为空"`
+	Reason           string              `json:"reason"`
+	Attachments      []TaskAttachmentInp `json:"attachments" dc:"退回说明附件"`
 }
 
 type TaskAddSignInp struct {
@@ -317,6 +393,48 @@ type TaskCommentListInp struct {
 type TaskCommentAddInp struct {
 	TaskId  string `json:"taskId"  v:"required#任务ID不能为空"`
 	Content string `json:"content" v:"required#评论内容不能为空"`
+}
+
+// ==================== 意见附件 / 表单快照 ====================
+
+type TaskAttachmentModel struct {
+	Id           int64       `json:"id"`
+	TenantId     int64       `json:"tenantId"`
+	InstanceId   string      `json:"instanceId"`
+	TaskId       string      `json:"taskId"`
+	NodeId       string      `json:"nodeId"`
+	NodeName     string      `json:"nodeName"`
+	Action       string      `json:"action"`
+	UploaderId   int64       `json:"uploaderId"`
+	UploaderName string      `json:"uploaderName"`
+	FileName     string      `json:"fileName"`
+	FileUrl      string      `json:"fileUrl"`
+	FileSize     int64       `json:"fileSize"`
+	MimeType     string      `json:"mimeType"`
+	CreatedAt    *gtime.Time `json:"createdAt"`
+}
+
+type FormSnapshotDiff struct {
+	Field       string      `json:"field"`
+	Label       string      `json:"label"`
+	Before      interface{} `json:"before"`
+	After       interface{} `json:"after"`
+	BeforeLabel string      `json:"beforeLabel"`
+	AfterLabel  string      `json:"afterLabel"`
+}
+
+type FormSnapshotModel struct {
+	Id             int64               `json:"id"`
+	VersionNo      int                 `json:"versionNo"`
+	SubmitType     string              `json:"submitType"`
+	SubmitterId    int64               `json:"submitterId"`
+	SubmitterName  string              `json:"submitterName"`
+	FormSchemaJson string              `json:"formSchemaJson"`
+	FormDataJson   string              `json:"formDataJson"`
+	DiffJson       string              `json:"diffJson"`
+	Diff           []*FormSnapshotDiff `json:"diff"`
+	Comment        string              `json:"comment"`
+	CreatedAt      *gtime.Time         `json:"createdAt"`
 }
 
 // ==================== 实例动作 ====================
@@ -489,6 +607,7 @@ type MonitorReassignInp struct {
 type MonitorAssignInp struct {
 	TaskId   string `json:"taskId"   v:"required#任务ID不能为空"`
 	Assignee int64  `json:"assignee" v:"required#目标成员不能为空"`
+	Reason   string `json:"reason"   dc:"指派原因（必填）"`
 }
 
 type MonitorProxyAuditInp struct {

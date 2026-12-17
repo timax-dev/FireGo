@@ -23,6 +23,12 @@ export interface ListParams extends Recordable<QueryValue> {
   page?: number;
   pageSize?: number;
 }
+export interface TaskAttachment {
+  fileName: string;
+  fileUrl: string;
+  fileSize?: number;
+  mimeType?: string;
+}
 
 export function FlowList(params: ListParams): Promise<PageResult> {
   return http.request({ url: '/approval/flow/list', method: 'get', params });
@@ -66,15 +72,28 @@ export function TaskDone(params: ListParams): Promise<PageResult> {
   return http.request({ url: '/approval/task/done', method: 'get', params });
 }
 
-export function TaskApprove(params: { taskId: string; comment?: string }): Promise<unknown> {
+export function TaskApprove(params: {
+  taskId: string;
+  comment?: string;
+  attachments?: TaskAttachment[];
+}): Promise<unknown> {
   return http.request({ url: '/approval/task/approve', method: 'post', params });
 }
 
-export function TaskReject(params: { taskId: string; comment: string }): Promise<unknown> {
+export function TaskReject(params: {
+  taskId: string;
+  comment: string;
+  attachments?: TaskAttachment[];
+}): Promise<unknown> {
   return http.request({ url: '/approval/task/reject', method: 'post', params });
 }
 
-export function TaskTransfer(params: { taskId: string; toUserId: number; reason?: string }): Promise<unknown> {
+export function TaskTransfer(params: {
+  taskId: string;
+  toUserId: number;
+  reason?: string;
+  attachments?: TaskAttachment[];
+}): Promise<unknown> {
   return http.request({ url: '/approval/task/transfer', method: 'post', params });
 }
 
@@ -126,6 +145,16 @@ export function FormExport(params: { id: number }): Promise<Recordable> {
 export function FormImport(params: { data: string }): Promise<Recordable> {
   return http.request({ url: '/approval/form/import', method: 'post', params });
 }
+export function FormDataSources(): Promise<{ list: Array<Recordable> }> {
+  return http.request({ url: '/approval/form/dataSources', method: 'get' });
+}
+export function FormDataSourceQuery(params: {
+  key: string;
+  keyword?: string;
+  params?: Recordable;
+}): Promise<{ list: Array<Recordable> }> {
+  return http.request({ url: '/approval/form/dataSourceQuery', method: 'post', params });
+}
 
 // ==================== V2 流程设计 ====================
 export function FlowSaveDraft(params: Recordable): Promise<Recordable> {
@@ -151,6 +180,15 @@ export function FlowExport(params: { id: number }): Promise<Recordable> {
 export function FlowImport(params: { data: string }): Promise<Recordable> {
   return http.request({ url: '/approval/flow/import', method: 'post', params });
 }
+export function FlowCategoryList(): Promise<{ list: Array<Recordable>; tree: Array<Recordable> }> {
+  return http.request({ url: '/approval/flow/categoryList', method: 'get' });
+}
+export function FlowCategoryEdit(params: Recordable): Promise<unknown> {
+  return http.request({ url: '/approval/flow/categoryEdit', method: 'post', params });
+}
+export function FlowCategoryDelete(params: { id: number }): Promise<unknown> {
+  return http.request({ url: '/approval/flow/categoryDelete', method: 'post', params });
+}
 
 // ==================== V2 发起申请 ====================
 export function ApplyTemplates(params?: Recordable): Promise<{ groups: Array<Recordable>; list: Array<Recordable> }> {
@@ -164,6 +202,13 @@ export function ApplySaveDraft(params: Recordable): Promise<Recordable> {
 }
 export function ApplySubmit(params: Recordable): Promise<Recordable> {
   return http.request({ url: '/approval/apply/submit', method: 'post', params });
+}
+export function ApplyResubmit(params: {
+  instanceId: string;
+  variables: Recordable;
+  comment?: string;
+}): Promise<Recordable> {
+  return http.request({ url: '/approval/apply/resubmit', method: 'post', params });
 }
 
 // ==================== V2 收件箱工作台 ====================
@@ -185,13 +230,23 @@ export function TaskBatchApprove(params: { taskIds: string[]; comment?: string }
 export function TaskBatchReject(params: { taskIds: string[]; comment: string }): Promise<Recordable> {
   return http.request({ url: '/approval/task/batchReject', method: 'post', params });
 }
-export function TaskDelegate(params: { taskId: string; toUserId: number; reason?: string }): Promise<unknown> {
+export function TaskDelegate(params: {
+  taskId: string;
+  toUserId: number;
+  reason?: string;
+  attachments?: TaskAttachment[];
+}): Promise<unknown> {
   return http.request({ url: '/approval/task/delegate', method: 'post', params });
 }
 export function TaskResolve(params: { taskId: string }): Promise<unknown> {
   return http.request({ url: '/approval/task/resolve', method: 'post', params });
 }
-export function TaskReturn(params: { taskId: string; targetActivityId: string; reason?: string }): Promise<unknown> {
+export function TaskReturn(params: {
+  taskId: string;
+  targetActivityId: string;
+  reason?: string;
+  attachments?: TaskAttachment[];
+}): Promise<unknown> {
   return http.request({ url: '/approval/task/return', method: 'post', params });
 }
 export function TaskAddSign(params: { taskId: string; userIds: number[]; reason?: string }): Promise<unknown> {
@@ -277,7 +332,7 @@ export function MonitorTasks(params: ListParams): Promise<PageResult> {
 export function MonitorReassign(params: { taskId: string; newAssignee: number; reason?: string }): Promise<unknown> {
   return http.request({ url: '/approval/monitor/task/reassign', method: 'post', params });
 }
-export function MonitorAssign(params: { taskId: string; assignee: number }): Promise<unknown> {
+export function MonitorAssign(params: { taskId: string; assignee: number; reason: string }): Promise<unknown> {
   return http.request({ url: '/approval/monitor/task/assign', method: 'post', params });
 }
 export function MonitorProxyAudit(params: { taskId: string; approved: boolean; reason: string }): Promise<unknown> {

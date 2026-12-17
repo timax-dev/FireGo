@@ -21,6 +21,19 @@ import {
   legacyNodesToTree,
   nextNodeId,
   filterFormFieldsByPermissions,
+  FIELD_SPAN_OPTIONS,
+  normalizeFieldSpan,
+  fieldSpanClass,
+  filterCategoryTree,
+  excludeCategorySubtree,
+  validateFieldName,
+  sumSubtableColumn,
+  formatSnapshotDiff,
+  formatSnapshotDiffValue,
+  stripReservedVariables,
+  flattenTreeOptions,
+  validateFormValues,
+  type ApprovalCategoryNode,
   resolveVisibleActions,
   isActionVisible,
   flattenExecutions,
@@ -170,7 +183,140 @@ assert.equal(updatedGrp.branches![0].expression, 'msg.amount < 1000');
 const prepended = prependNodeToBranch([updatedGrp], 'rg', updatedGrp.branches![0].key, newApproverNode('bp1', '分支首审'));
 assert.equal(prepended[0].branches![0].nodes[0].id, 'bp1');
 
-// 6) 静态防回归：禁止调用不存在的 dict.getOptions()（useDictStore 只有 getOption / getOptionUnRef）
+// 5c) 表单字段栅格宽度：100%/1/2/1/3/1/4 归一化与 12 栅格类映射
+assert.deepEqual(
+  FIELD_SPAN_OPTIONS.map((o) => [o.span, o.label]),
+  [
+    [12, '100%'],
+    [6, '1/2'],
+    [4, '1/3'],
+    [3, '1/4'],
+  ]
+);
+assert.equal(normalizeFieldSpan(undefined, 'input'), 12);
+assert.equal(normalizeFieldSpan('', 'input'), 12);
+assert.equal(normalizeFieldSpan(7, 'input'), 12);
+assert.equal(normalizeFieldSpan(6, 'input'), 6);
+assert.equal(normalizeFieldSpan(4, 'select'), 4);
+assert.equal(normalizeFieldSpan(3, 'number'), 3);
+assert.equal(normalizeFieldSpan(3, 'divider'), 12);
+assert.equal(normalizeFieldSpan(3, 'alert'), 12);
+assert.equal(fieldSpanClass({ colSpan: 6, type: 'input' }), 'fd-span-6');
+assert.equal(fieldSpanClass({ type: 'input' }), 'fd-span-12');
+assert.equal(fieldSpanClass(null), 'fd-span-12');
+
+// 5d) 流程分类树过滤与父级候选排除
+const categoryTreeForTest: ApprovalCategoryNode[] = [
+  {
+    id: 1,
+    pid: 0,
+    name: '财务审批',
+    code: 'finance',
+    children: [
+      { id: 2, pid: 1, name: '费用报销', code: 'finance_reimburse', children: [] },
+      { id: 3, pid: 1, name: '付款申请', code: 'finance_pay', children: [] },
+    ],
+  },
+  { id: 4, pid: 0, name: '人事审批', code: 'hr', children: [] },
+];
+const filteredByName = filterCategoryTree(categoryTreeForTest, '报销');
+assert.deepEqual(filteredByName.map((n) => n.id), [1]);
+assert.deepEqual(filteredByName[0].children?.map((n) => n.id), [2]);
+const filteredByCode = filterCategoryTree(categoryTreeForTest, 'finance_pay');
+assert.deepEqual(filteredByCode.map((n) => n.id), [1]);
+assert.deepEqual(filteredByCode[0].children?.map((n) => n.id), [3]);
+assert.equal(filterCategoryTree(categoryTreeForTest, '').length, 2);
+assert.equal(filterCategoryTree(categoryTreeForTest, '不存在').length, 0);
+assert.deepEqual(excludeCategorySubtree(categoryTreeForTest, 1).map((n) => n.id), [4]);
+const excludedChild = excludeCategorySubtree(categoryTreeForTest, 2);
+assert.deepEqual(excludedChild.map((n) => n.id), [1, 4]);
+assert.deepEqual(excludedChild[0].children?.map((n) => n.id), [3]);
+assert.deepEqual(excludeCategorySubtree(categoryTreeForTest, 0).map((n) => n.id), [1, 4]);
+
+// 5e) 字段标识校验 validateFieldName
+const fieldListForName = [
+  { name: 'amount', type: 'money' },
+  { name: 'reason', type: 'textarea' },
+  { name: 'divider_1', type: 'divider' },
+];
+assert.equal(validateFieldName('amount', fieldListForName, 0), '');
+assert.equal(validateFieldName('new_field_1', fieldListForName, 1), '');
+assert.equal(validateFieldName('', fieldListForName, -1), '字段标识不能为空');
+assert.equal(validateFieldName('expenseType', [{ name: 'amount', type: 'money' }], -1), '');
+assert.equal(validateFieldName('Abc', fieldListForName, -1), '');
+assert.equal(validateFieldName('123abc', fieldListForName, -1), '字段标识需以字母开头，仅支持字母（含大小写）、数字、下划线，最多 48 位');
+assert.equal(validateFieldName('中文名', fieldListForName, -1), '字段标识需以字母开头，仅支持字母（含大小写）、数字、下划线，最多 48 位');
+assert.equal(validateFieldName('_abc', fieldListForName, -1), '字段标识需以字母开头，仅支持字母（含大小写）、数字、下划线，最多 48 位');
+assert.equal(validateFieldName('a'.repeat(49), fieldListForName, -1), '字段标识需以字母开头，仅支持字母（含大小写）、数字、下划线，最多 48 位');
+assert.equal(validateFieldName('a'.repeat(48), fieldListForName, -1), '');
+assert.equal(validateFieldName('bizType', fieldListForName, -1), '字段标识不能使用系统保留字段名');
+assert.equal(validateFieldName('summary', fieldListForName, -1), '字段标识不能使用系统保留字段名');
+assert.equal(validateFieldName('amount', fieldListForName, 1), '字段标识在当前表单中重复');
+assert.equal(validateFieldName('divider_1', fieldListForName, 0), '字段标识在当前表单中重复');
+
+// 5f) 明细子表合计计算（空行/小数精度/异常值归零）
+assert.equal(sumSubtableColumn([], 'amount'), 0);
+assert.equal(sumSubtableColumn([{ amount: 0.1 }, { amount: 0.2 }], 'amount'), 0.3);
+assert.equal(sumSubtableColumn([{ amount: 10 }, { amount: '2.5' }, { amount: null }, { amount: '' }], 'amount'), 12.5);
+assert.equal(sumSubtableColumn([{ amount: 'abc' }, { amount: NaN }, { amount: Infinity }, { amount: 5 }], 'amount'), 5);
+assert.equal(sumSubtableColumn([{ amount: 1.005 }, { amount: 2.005 }], 'amount'), 3.01);
+assert.equal(sumSubtableColumn([{ other: 99 }], 'amount'), 0);
+
+// 5g) 表单快照 Diff 展示格式化
+const diffAmount = { field: 'amount', label: '报销金额', before: 800, after: 1200, beforeLabel: '800', afterLabel: '1200' };
+assert.deepEqual(formatSnapshotDiff(diffAmount), { label: '报销金额', before: '800', after: '1200' });
+assert.equal(formatSnapshotDiffValue({ field: 'x', before: 0, after: '' }, 'before'), '0');
+assert.equal(formatSnapshotDiffValue({ field: 'x', beforeLabel: '旧值', afterLabel: '新值' }, 'before'), '旧值');
+assert.equal(formatSnapshotDiffValue({ field: 'x', before: null, after: undefined }, 'before'), '（空）');
+assert.equal(formatSnapshotDiffValue({ field: 'x', before: { a: 1 }, after: [1, 2] }, 'after'), '[1,2]');
+const diffSelect = { field: 'expenseType', label: '报销类型', before: 'office', after: 'travel', beforeLabel: '办公费', afterLabel: '差旅费' };
+assert.equal(formatSnapshotDiff(diffSelect).before, '办公费');
+assert.equal(formatSnapshotDiff(diffSelect).after, '差旅费');
+
+// 5h) 重提剥离保留键、树形受控数据源拍平、明细子表子列必填校验
+const stripped = stripReservedVariables({
+  amount: 1200,
+  reason: '新事由',
+  summary: '¥800.00 · 旧事由',
+  bizTitle: '旧标题',
+  bizType: 'approval_form',
+  fallback_policy: 'tenant_admin',
+  proxy_actor: '1',
+});
+assert.deepEqual(stripped, { amount: 1200, reason: '新事由' });
+
+const flatDepts = flattenTreeOptions([
+  { label: '总公司', value: '1', children: [{ label: '研发部', value: '2', children: [{ label: '后端组', value: '3' }] }] },
+]);
+assert.deepEqual(
+  flatDepts.map((o) => [o.value, o.label]),
+  [
+    ['1', '总公司'],
+    ['2', '总公司 / 研发部'],
+    ['3', '总公司 / 研发部 / 后端组'],
+  ]
+);
+
+const subtableSchema = [
+  {
+    name: 'items',
+    label: '报销明细',
+    type: 'subtable',
+    required: true,
+    columns: [
+      { key: 'name', label: '项目', type: 'input', required: true },
+      { key: 'amount', label: '金额', type: 'money', required: true },
+    ],
+  },
+];
+assert.equal(validateFormValues(subtableSchema, { items: [] }), '请填写必填项：报销明细');
+assert.equal(
+  validateFormValues(subtableSchema, { items: [{ name: '打车', amount: null }] }),
+  '请填写必填项：报销明细第1行·金额'
+);
+assert.equal(validateFormValues(subtableSchema, { items: [{ name: '打车', amount: 88 }] }), '');
+
+// 6) 静态防回归：禁止调用不存在的 dict.getOptions() 及错位字典键 approvalEmptyApprover
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const approvalViewsDir = path.resolve(currentDir, '../src/views/addons/approval');
 const walkVueTs = (dir: string): string[] => {
@@ -185,5 +331,6 @@ const walkVueTs = (dir: string): string[] => {
 for (const file of walkVueTs(approvalViewsDir)) {
   const src = fs.readFileSync(file, 'utf8');
   assert.ok(!src.includes('dict.getOptions('), `found invalid dict.getOptions() in ${file}`);
+  assert.ok(!src.includes('approvalEmptyApprover'), `found stale dict key approvalEmptyApprover in ${file}`);
 }
 console.log('PASS approval v2 hardening (reparent, branch-remove, legacy-tree, no dict.getOptions)');

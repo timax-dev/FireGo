@@ -72,3 +72,18 @@ type ImportReq struct {
 type ImportRes struct {
 	*sysin.FormListModel
 }
+
+type DataSourcesReq struct {
+	g.Meta `path:"/form/dataSources" method:"get" tags:"审批表单" summary:"获取已注册的受控表单数据源"`
+}
+type DataSourcesRes struct {
+	*sysin.FormDataSourceListModel
+}
+
+type DataSourceQueryReq struct {
+	g.Meta `path:"/form/dataSourceQuery" method:"post" tags:"审批表单" summary:"查询受控表单数据源选项"`
+	sysin.FormDataSourceQueryInp
+}
+type DataSourceQueryRes struct {
+	*sysin.FormDataSourceQueryModel
+}

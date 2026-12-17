@@ -148,9 +148,22 @@
                 </div>
 
                 <div v-else-if="approver.type === 'initiatorSelect'" class="section-block">
-                  <div class="section-title">审批人表达式（可选）</div>
+                  <div class="section-title">审批人表达式（必填）</div>
                   <n-input v-model:value="approver.expression" placeholder="如 ${msg.approverId}" />
-                  <div class="section-hint">留空则由发起人提交时从表单或成员列表自选审批人。</div>
+                  <n-select
+                    v-if="initiatorExpressionOptions.length > 0"
+                    :value="null"
+                    size="small"
+                    clearable
+                    :options="initiatorExpressionOptions"
+                    placeholder="从表单字段快速选择（成员选择字段）"
+                    class="initiator-expr-select"
+                    @update:value="applyInitiatorExpression"
+                  />
+                  <div class="section-hint">
+                    引擎按表达式从表单变量解析审批人 ID 列表（数组、逗号分隔或单个 ID），
+                    请填写如 ${msg.approverId}，并确保表单中存在对应字段（成员选择字段建议开启多选）。
+                  </div>
                 </div>
 
                 <n-divider />
@@ -298,6 +311,7 @@
 
 <script lang="ts" setup>
   import { computed, ref, watch } from 'vue';
+  import { useMessage } from 'naive-ui';
   import { EditOutlined } from '@vicons/antd';
   import { adaModalWidth } from '@/utils/hotgo';
   import { useDictStore } from '@/store/modules/dict';
@@ -321,6 +335,7 @@
   }>();
 
   const dict = useDictStore();
+  const message = useMessage();
   const dialogWidth = computed(() => adaModalWidth(560));
   const activeTab = ref('approver');
   const editingTitle = ref(false);
@@ -379,7 +394,7 @@
   });
 
   const emptyPolicyOptions = computed(() =>
-    dictOrFallback('approvalEmptyApprover', [
+    dictOrFallback('approvalEmptyPolicy', [
       { label: '转交租户管理员', value: 'tenant_admin' },
       { label: '自动通过', value: 'auto_approve' },
       { label: '挂起待指派', value: 'park' },
@@ -433,6 +448,31 @@
       .map((id) => ({ label: id, value: id }));
   });
   const dataFormFields = computed(() => (props.formFields || []).filter((f) => !isLayoutField(f.type)));
+  const initiatorExpressionOptions = computed(() =>
+    dataFormFields.value.map((f) => ({
+      label: `${f.label || f.name}（${f.name}）`,
+      value: `\${msg.${f.name}}`,
+    }))
+  );
+
+  function defaultInitiatorExpression(): string {
+    const userField = dataFormFields.value.find((f) => f.type === 'user');
+    return userField?.name ? `\${msg.${userField.name}}` : '${msg.approverId}';
+  }
+
+  function applyInitiatorExpression(value: string | null) {
+    if (!approver.value) return;
+    if (value) approver.value.expression = value;
+  }
+
+  watch(
+    () => approver.value?.type,
+    (type) => {
+      if (type === 'initiatorSelect' && !String(approver.value?.expression || '').trim()) {
+        approver.value.expression = defaultInitiatorExpression();
+      }
+    }
+  );
 
   function resolveLabel(val: string, opts: Array<{ label: string; value: string }>) {
     return opts.find((o) => o.value === String(val))?.label || String(val);
@@ -464,7 +504,10 @@
       roleIds: Array.isArray(a.roleIds) ? [...a.roleIds] : [],
       deptIds: Array.isArray(a.deptIds) ? [...a.deptIds] : [],
       levels: a.levels || 1,
-      expression: a.expression || '',
+      expression:
+        a.type === 'initiatorSelect' && !String(a.expression || '').trim()
+          ? defaultInitiatorExpression()
+          : a.expression || '',
       approveMode: a.approveMode || 'single',
       voteRule: {
         type: a.voteRule?.type || 'majority',
@@ -499,7 +542,7 @@
           'approvalApproverType',
           'approvalSignMode',
           'approvalSelfApproval',
-          'approvalEmptyApprover',
+          'approvalEmptyPolicy',
           'approvalRejectStrategy',
         ]);
         activeTab.value = 'approver';
@@ -525,13 +568,17 @@
     }
     if (updated.type === 'approver') {
       const a = approver.value;
+      if (a.type === 'initiatorSelect' && !String(a.expression || '').trim()) {
+        message.error('审批人为发起人自选时必须填写审批人表达式，例如 ${msg.approverId}');
+        return;
+      }
       updated.approver = {
         type: a.type,
         userIds: a.type === 'user' ? [...(a.userIds || [])] : [],
         roleIds: a.type === 'role' ? [...(a.roleIds || [])] : [],
         deptIds: a.type === 'dept' ? [...(a.deptIds || [])] : [],
         levels: a.levels,
-        expression: a.expression,
+        expression: a.type === 'initiatorSelect' ? String(a.expression || '').trim() : a.expression || '',
         approveMode: a.approveMode,
         selfApproval: a.selfApproval,
         emptyApproverPolicy: a.emptyApproverPolicy,
@@ -665,6 +712,10 @@
     grid-template-columns: 1fr 1fr;
     gap: 8px;
     margin-top: 10px;
+  }
+
+  .initiator-expr-select {
+    margin-top: 8px;
   }
 
   .form-perm-list {

@@ -21,6 +21,7 @@ export class FlowState {
   public flowKey = '';
   public name = '';
   public category = 'gov';
+  public categoryName = '';
   public description = '';
   public icon = 'AuditOutlined';
   public formId: number | null = null;
@@ -100,16 +101,6 @@ export const flowSchemas = ref<FormSchema[]>([
     componentProps: { placeholder: '流程标识/名称' },
   },
   {
-    field: 'category',
-    component: 'NSelect',
-    label: '分类',
-    componentProps: {
-      placeholder: '请选择分类',
-      clearable: true,
-      options: dict.getOption('approvalCategory'),
-    },
-  },
-  {
     field: 'status',
     component: 'NSelect',
     label: '状态',
@@ -136,11 +127,17 @@ export const flowColumns = [
   { title: '流程名称', key: 'name', align: 'left', width: 200 },
   {
     title: '分类',
-    key: 'category',
+    key: 'categoryName',
     align: 'left',
-    width: 110,
+    width: 130,
     render(row: FlowState) {
-      return tagOf('approvalCategory', row.category);
+      const label = row.categoryName || dict.getLabel('approvalCategory', row.category) || row.category || '-';
+      const tagType = dict.getType('approvalCategory', row.category) as any;
+      return h(
+        NTag as any,
+        { type: tagType && tagType !== 'default' ? tagType : 'default', bordered: false, size: 'small' },
+        { default: () => label }
+      );
     },
   },
   {

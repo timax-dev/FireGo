@@ -7,6 +7,7 @@ package service
 
 import (
 	"context"
+	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/model"
 	"hotgo/internal/model/entity"
@@ -19,6 +20,7 @@ import (
 	"github.com/gogf/gf/v2/database/gdb"
 	"github.com/gogf/gf/v2/database/gredis"
 	"github.com/gogf/gf/v2/encoding/gjson"
+	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/net/ghttp"
 )
 
@@ -1054,4 +1056,95 @@ func ListBizApprovalCallbackTypes() []string {
 		types = append(types, t)
 	}
 	return types
+}
+
+// ==================== 受控表单数据源注册中心 ====================
+
+type formDataSourceEntry struct {
+	meta     *sysin.FormDataSourceMeta
+	resolver sysin.FormDataSourceResolver
+}
+
+var (
+	formDataSourceMu sync.RWMutex
+	formDataSources  = map[string]*formDataSourceEntry{}
+)
+
+// RegisterFormDataSource 注册受控表单数据源。任意业务插件可在 init() 调用；
+// resolver 强制接收服务端上下文提取的 tenantId，禁止客户端伪造。
+func RegisterFormDataSource(meta *sysin.FormDataSourceMeta, resolver sysin.FormDataSourceResolver) {
+	if meta == nil || strings.TrimSpace(meta.Key) == "" {
+		return
+	}
+	cp := *meta
+	cp.Key = strings.TrimSpace(cp.Key)
+	cp.Label = strings.TrimSpace(cp.Label)
+	cp.Description = strings.TrimSpace(cp.Description)
+	if cp.Label == "" {
+		cp.Label = cp.Key
+	}
+	formDataSourceMu.Lock()
+	defer formDataSourceMu.Unlock()
+	formDataSources[cp.Key] = &formDataSourceEntry{meta: &cp, resolver: resolver}
+}
+
+// UnregisterFormDataSource 注销受控表单数据源（测试清理/插件卸载用）。
+func UnregisterFormDataSource(key string) {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return
+	}
+	formDataSourceMu.Lock()
+	defer formDataSourceMu.Unlock()
+	delete(formDataSources, key)
+}
+
+// ListFormDataSources 返回所有已注册的受控表单数据源元数据（按 key 排序）。
+func ListFormDataSources() []*sysin.FormDataSourceMeta {
+	formDataSourceMu.RLock()
+	defer formDataSourceMu.RUnlock()
+	keys := make([]string, 0, len(formDataSources))
+	for k := range formDataSources {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]*sysin.FormDataSourceMeta, 0, len(keys))
+	for _, k := range keys {
+		entry := formDataSources[k]
+		if entry == nil || entry.meta == nil {
+			continue
+		}
+		cp := *entry.meta
+		out = append(out, &cp)
+	}
+	return out
+}
+
+// QueryFormDataSource 查询受控表单数据源；tenantId 一律从服务端上下文提取，忽略客户端参数。
+func QueryFormDataSource(ctx context.Context, in *sysin.FormDataSourceQueryInp) ([]*sysin.FormDataSourceOption, error) {
+	if in == nil || strings.TrimSpace(in.Key) == "" {
+		return nil, gerror.New("数据源标识不能为空")
+	}
+	key := strings.TrimSpace(in.Key)
+	formDataSourceMu.RLock()
+	entry := formDataSources[key]
+	formDataSourceMu.RUnlock()
+	if entry == nil {
+		return nil, gerror.Newf("表单数据源「%s」未注册", key)
+	}
+	if entry.resolver == nil {
+		return nil, gerror.Newf("表单数据源「%s」未配置解析器", key)
+	}
+	tenantId := contexts.GetTenantId(ctx)
+	if tenantId <= 0 {
+		return nil, gerror.New("当前身份缺少租户信息，无法查询表单数据源")
+	}
+	opts, err := entry.resolver(ctx, tenantId, strings.TrimSpace(in.Keyword), in.Params)
+	if err != nil {
+		return nil, gerror.Wrap(err, "查询表单数据源失败")
+	}
+	if opts == nil {
+		opts = []*sysin.FormDataSourceOption{}
+	}
+	return opts, nil
 }

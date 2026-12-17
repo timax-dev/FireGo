@@ -28,6 +28,8 @@ export const fieldLibrary: FieldLibraryItem[] = [
   { type: 'file', label: '文件上传', icon: 'PaperClipOutlined', group: 'advanced' },
   { type: 'image', label: '图片上传', icon: 'PictureOutlined', group: 'advanced' },
   { type: 'user', label: '成员选择', icon: 'UserOutlined', group: 'advanced' },
+  { type: 'dept', label: '部门选择', icon: 'ApartmentOutlined', group: 'advanced' },
+  { type: 'subtable', label: '明细子表', icon: 'TableOutlined', group: 'advanced' },
   { type: 'divider', label: '分割线', icon: 'MinusOutlined', group: 'layout' },
   { type: 'alert', label: '提示说明', icon: 'InfoCircleOutlined', group: 'layout' },
 ];
@@ -113,6 +115,19 @@ export function newField(type: string): FormFieldSchema {
       { label: '选项1', value: 'option_1' },
       { label: '选项2', value: 'option_2' },
     ];
+    base.dataSourceKey = '';
+    base.dataSourceMode = 'static';
+  } else if (type === 'dept') {
+    base.multiple = false;
+    base.placeholder = '请选择部门';
+  } else if (type === 'subtable') {
+    base.columns = [
+      { key: 'item', label: '项目', type: 'input', width: 180, required: false },
+      { key: 'amount', label: '金额', type: 'money', width: 120, required: false },
+    ];
+    base.showSummary = true;
+    base.sumColumn = 'amount';
+    base.bindTotalField = '';
   } else if (type === 'money') {
     base.precision = 2;
     base.step = 0.01;

@@ -28,6 +28,7 @@ type FlowListModel struct {
 	FlowKey        string      `json:"flowKey"        dc:"流程标识"`
 	Name           string      `json:"name"           dc:"流程名称"`
 	Category       string      `json:"category"       dc:"分类"`
+	CategoryName   string      `json:"categoryName"   dc:"分类名称"`
 	Description    string      `json:"description"    dc:"描述"`
 	NodesJson      string      `json:"nodesJson"      dc:"审批环节配置"`
 	DslJson        string      `json:"dslJson"        dc:"编译后的 DSL"`
@@ -164,24 +165,35 @@ type TaskListModel struct {
 	EndedAt        *gtime.Time `json:"endedAt"        dc:"办理时间"`
 }
 
+// TaskAttachmentInp 审批动作附带的意见附件入参。
+type TaskAttachmentInp struct {
+	FileName string `json:"fileName" dc:"文件名"`
+	FileUrl  string `json:"fileUrl"  dc:"文件地址（本站相对路径或 http(s) URL）"`
+	FileSize int64  `json:"fileSize" dc:"文件大小（字节）"`
+	MimeType string `json:"mimeType" dc:"MIME 类型"`
+}
+
 type TaskApproveInp struct {
-	TaskId  string `json:"taskId"  v:"required#任务ID不能为空" dc:"任务ID"`
-	Comment string `json:"comment" dc:"审批意见"`
+	TaskId      string              `json:"taskId"      v:"required#任务ID不能为空" dc:"任务ID"`
+	Comment     string              `json:"comment"     dc:"审批意见"`
+	Attachments []TaskAttachmentInp `json:"attachments" dc:"审批意见附件"`
 }
 
 func (in *TaskApproveInp) Filter(ctx context.Context) error { return nil }
 
 type TaskRejectInp struct {
-	TaskId  string `json:"taskId"  v:"required#任务ID不能为空" dc:"任务ID"`
-	Comment string `json:"comment" v:"required#驳回意见不能为空" dc:"驳回意见"`
+	TaskId      string              `json:"taskId"      v:"required#任务ID不能为空" dc:"任务ID"`
+	Comment     string              `json:"comment"     v:"required#驳回意见不能为空" dc:"驳回意见"`
+	Attachments []TaskAttachmentInp `json:"attachments" dc:"驳回意见附件"`
 }
 
 func (in *TaskRejectInp) Filter(ctx context.Context) error { return nil }
 
 type TaskTransferInp struct {
-	TaskId   string `json:"taskId"   v:"required#任务ID不能为空" dc:"任务ID"`
-	ToUserId int64  `json:"toUserId" v:"required#目标成员不能为空" dc:"目标成员ID"`
-	Reason   string `json:"reason"   dc:"转办理由"`
+	TaskId      string              `json:"taskId"      v:"required#任务ID不能为空" dc:"任务ID"`
+	ToUserId    int64               `json:"toUserId"    v:"required#目标成员不能为空" dc:"目标成员ID"`
+	Reason      string              `json:"reason"      dc:"转办理由"`
+	Attachments []TaskAttachmentInp `json:"attachments" dc:"转办说明附件"`
 }
 
 func (in *TaskTransferInp) Filter(ctx context.Context) error { return nil }
@@ -246,6 +258,10 @@ type InstanceDetailModel struct {
 	Upcoming                interface{}                     `json:"upcoming"                dc:"后续待审节点预测"`
 	Comments                []*TaskCommentModel             `json:"comments"                dc:"任务评论列表"`
 	DelegateSource          string                          `json:"delegateSource"          dc:"离岗代审来源提示"`
+	FallbackNotice          string                          `json:"fallbackNotice"          dc:"空审批人兜底留痕提示"`
+	Attachments             []*TaskAttachmentModel          `json:"attachments"             dc:"审批意见附件列表"`
+	FormSnapshots           []*FormSnapshotModel            `json:"formSnapshots"           dc:"表单历史快照（按版本倒序）"`
+	CanResubmit             bool                            `json:"canResubmit"             dc:"当前用户是否可修改并重新提交"`
 }
 
 type InstanceCancelInp struct {

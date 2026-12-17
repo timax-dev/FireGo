@@ -123,7 +123,7 @@ func (s *sSysInstance) Detail(ctx context.Context, in *sysin.InstanceDetailInp) 
 	if err = requireApprovalModule(ctx); err != nil {
 		return
 	}
-	tenantId, _, err := requireTenantIdentity(ctx)
+	tenantId, userId, err := requireTenantIdentity(ctx)
 	if err != nil {
 		return
 	}
@@ -197,6 +197,28 @@ func (s *sSysInstance) Detail(ctx context.Context, in *sysin.InstanceDetailInp) 
 		History:           history,
 		Nodes:             make([]*sysin.InstanceNodeProgress, 0),
 	}
+	attachments, aerr := loadInstanceAttachments(ctx, tenantId, instanceId)
+	if aerr != nil {
+		return nil, aerr
+	}
+	res.Attachments = attachments
+	if len(attachments) > 0 {
+		byTask := make(map[string][]*sysin.TaskAttachmentModel)
+		for _, att := range attachments {
+			if att == nil || att.TaskId == "" {
+				continue
+			}
+			byTask[att.TaskId] = append(byTask[att.TaskId], att)
+		}
+		for _, item := range res.History {
+			if item == nil || item.TaskId == "" {
+				continue
+			}
+			if list := byTask[item.TaskId]; len(list) > 0 {
+				item.Attachments = toBridgeAttachments(list)
+			}
+		}
+	}
 	if bizModuleMeta != nil && len(bizModuleMeta.Fields) > 0 {
 		if rawSchema, merr := json.Marshal(bizModuleMeta.Fields); merr == nil {
 			res.FormSchemaJson = string(rawSchema)
@@ -238,6 +260,9 @@ func (s *sSysInstance) Detail(ctx context.Context, in *sysin.InstanceDetailInp) 
 			if detail.CurrentUserActivityTask.Variables != nil {
 				if reason, ok := detail.CurrentUserActivityTask.Variables[constants.VarsTransferReason].(string); ok && strings.Contains(reason, "[离岗代审]") {
 					res.DelegateSource = reason
+				}
+				if notice := buildFallbackNotice(ctx, tenantId, detail.CurrentUserActivityTask.Variables); notice != "" {
+					res.FallbackNotice = notice
 				}
 			}
 			// 收集实例任务及加签子任务评论
@@ -298,6 +323,28 @@ func (s *sSysInstance) Detail(ctx context.Context, in *sysin.InstanceDetailInp) 
 	}
 	if res.Variables == nil {
 		res.Variables = map[string]interface{}{}
+	}
+	if res.FallbackNotice == "" {
+		res.FallbackNotice = buildFallbackNotice(ctx, tenantId, res.Variables)
+	}
+	snapshots, serr := loadFormSnapshots(ctx, tenantId, instanceId)
+	if serr != nil {
+		return nil, serr
+	}
+	res.FormSnapshots = snapshots
+	if userId > 0 && rec.SubmitterId == userId {
+		canResubmit := false
+		if def, lerr := loadFlowDefByKey(ctx, rec.FlowKey); lerr == nil && def != nil && flowAllowsResubmit(def) {
+			if rec.Status == consts.InstanceStatusRejected {
+				canResubmit = true
+			} else if rec.Status == consts.InstanceStatusActive {
+				eng, _ := engine.EnsureEngine(ctx)
+				if isActiveInstanceReturnedToStarter(ctx, eng, tenantId, actor, instanceId, def, res.History, snapshots) {
+					canResubmit = true
+				}
+			}
+		}
+		res.CanResubmit = canResubmit
 	}
 	return res, nil
 }
@@ -458,8 +505,15 @@ func (s *sSysInstance) Urge(ctx context.Context, in *sysin.InstanceUrgeInp) (err
 	}).Insert(); ierr != nil {
 		return gerror.Wrap(ierr, "写入催办记录失败")
 	}
-	_ = engine.NotifyUsers(sysCtx, tenantId, targetIds, "审批催办通知",
-		"您有审批单据待处理："+rec.BizTitle+"（催办："+msg+"）", "approval_urge")
+	actorName := ""
+	if u := contexts.GetUser(ctx); u != nil {
+		actorName = u.RealName
+		if actorName == "" {
+			actorName = u.Username
+		}
+	}
+	title, content, remark := engine.BuildStructuredNotice("urge", rec.BizTitle, rec.CurrentNode, actorName, msg, instanceId)
+	_ = engine.NotifyUsers(sysCtx, tenantId, targetIds, title, content, remark)
 	return nil
 }
 

@@ -67,6 +67,19 @@
                 <n-input v-model:value="form.reason" placeholder="请输入说明（可选）" />
               </n-form-item>
             </template>
+            <n-form-item v-if="showAttachmentUpload" label="审批意见附件">
+              <div class="attachment-upload">
+                <FileChooser
+                  :value="form.attachmentUrls"
+                  file-type="default"
+                  :max-number="10"
+                  :width="88"
+                  :height="88"
+                  @update:value="handleAttachmentChange"
+                />
+                <div class="attachment-hint">最多上传 10 个审批意见附件，支持上传与删除。</div>
+              </div>
+            </n-form-item>
           </n-form>
         </n-spin>
         <template #footer>
@@ -84,6 +97,7 @@
   import { computed, reactive, ref } from 'vue';
   import { useMessage } from 'naive-ui';
   import { adaModalWidth } from '@/utils/hotgo';
+  import FileChooser from '@/components/FileChooser/index.vue';
   import {
     TaskApprove,
     TaskReject,
@@ -98,9 +112,18 @@
     InstanceRecall,
     InstanceCancel,
     InstanceUrge,
+    type TaskAttachment,
   } from '@/api/addons/approval';
   import { quickComments } from './model';
 
+  const props = withDefaults(
+    defineProps<{
+      allowUploadAttachment?: boolean;
+    }>(),
+    {
+      allowUploadAttachment: false,
+    }
+  );
   const emit = defineEmits(['done']);
   const message = useMessage();
   const visible = ref(false);
@@ -118,9 +141,19 @@
     reason: '',
     targetActivityId: null,
     userIds: [],
+    attachmentUrls: [] as string[],
   });
+  const payloadAllowAttachment = ref(false);
 
   const dialogWidth = computed(() => adaModalWidth(560));
+
+  const attachmentModes = ['approve', 'reject', 'transfer', 'delegate', 'return'];
+  const showAttachmentUpload = computed(
+    () =>
+      (props.allowUploadAttachment || payloadAllowAttachment.value) &&
+      attachmentModes.includes(mode.value) &&
+      batchTaskIds.value.length === 0
+  );
 
   const drawerTitle = computed(() => {
     const map: Record<string, string> = {
@@ -173,6 +206,37 @@
     form.reason = '';
     form.targetActivityId = null;
     form.userIds = [];
+    form.attachmentUrls = [];
+    payloadAllowAttachment.value = false;
+  }
+
+  function handleAttachmentChange(value: string | string[] | null) {
+    if (Array.isArray(value)) {
+      form.attachmentUrls = value.map((v) => String(v || '').trim()).filter(Boolean);
+    } else {
+      const single = String(value || '').trim();
+      form.attachmentUrls = single ? [single] : [];
+    }
+  }
+
+  function fileNameFromUrl(raw: string) {
+    try {
+      const clean = raw.split('?')[0].split('#')[0];
+      const name = clean.slice(clean.lastIndexOf('/') + 1);
+      return decodeURIComponent(name || '附件');
+    } catch {
+      return '附件';
+    }
+  }
+
+  function buildAttachments(): TaskAttachment[] {
+    if (!showAttachmentUpload.value) return [];
+    return (form.attachmentUrls || []).map((url: string) => ({
+      fileName: fileNameFromUrl(url),
+      fileUrl: url,
+      fileSize: 0,
+      mimeType: '',
+    }));
   }
 
   function setUserOptions(users: Array<Record<string, any>>) {
@@ -190,6 +254,7 @@
     returnableNodes.value = payload.returnableNodes || [];
     if (payload.users) setUserOptions(payload.users);
     resetForm();
+    payloadAllowAttachment.value = payload.allowUploadAttachment === true;
     visible.value = true;
   }
 
@@ -215,25 +280,41 @@
       return;
     }
     submitting.value = true;
+    const attachments = buildAttachments();
     let req: Promise<any>;
     if (mode.value === 'approve') {
       if (batchTaskIds.value.length > 0) {
         req = TaskBatchApprove({ taskIds: batchTaskIds.value, comment: form.comment });
       } else {
-        req = TaskApprove({ taskId: taskId.value, comment: form.comment });
+        req = TaskApprove({ taskId: taskId.value, comment: form.comment, attachments });
       }
     } else if (mode.value === 'reject') {
       if (batchTaskIds.value.length > 0) {
         req = TaskBatchReject({ taskIds: batchTaskIds.value, comment: form.comment });
       } else {
-        req = TaskReject({ taskId: taskId.value, comment: form.comment });
+        req = TaskReject({ taskId: taskId.value, comment: form.comment, attachments });
       }
     } else if (mode.value === 'transfer') {
-      req = TaskTransfer({ taskId: taskId.value, toUserId: Number(form.toUserId), reason: form.reason });
+      req = TaskTransfer({
+        taskId: taskId.value,
+        toUserId: Number(form.toUserId),
+        reason: form.reason,
+        attachments,
+      });
     } else if (mode.value === 'delegate') {
-      req = TaskDelegate({ taskId: taskId.value, toUserId: Number(form.toUserId), reason: form.reason });
+      req = TaskDelegate({
+        taskId: taskId.value,
+        toUserId: Number(form.toUserId),
+        reason: form.reason,
+        attachments,
+      });
     } else if (mode.value === 'return') {
-      req = TaskReturn({ taskId: taskId.value, targetActivityId: String(form.targetActivityId), reason: form.reason });
+      req = TaskReturn({
+        taskId: taskId.value,
+        targetActivityId: String(form.targetActivityId),
+        reason: form.reason,
+        attachments,
+      });
     } else if (mode.value === 'addSign') {
       req = TaskAddSign({ taskId: taskId.value, userIds: form.userIds.map((v: any) => Number(v)), reason: form.reason });
     } else if (mode.value === 'reduceSign') {
@@ -273,4 +354,14 @@
   defineExpose({ open, setLoading });
 </script>
 
-<style lang="less" scoped></style>
+<style lang="less" scoped>
+  .attachment-upload {
+    width: 100%;
+  }
+
+  .attachment-hint {
+    margin-top: 6px;
+    font-size: 12px;
+    color: #8c8c8c;
+  }
+</style>

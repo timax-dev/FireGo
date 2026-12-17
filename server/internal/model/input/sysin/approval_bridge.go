@@ -5,7 +5,11 @@
 // @License  https://github.com/bufanyun/hotgo/blob/master/LICENSE
 package sysin
 
-import "github.com/gogf/gf/v2/os/gtime"
+import (
+	"context"
+
+	"github.com/gogf/gf/v2/os/gtime"
+)
 
 // 业务审批事件类型常量（业务模块回调使用）。
 const (
@@ -79,19 +83,37 @@ type BizApprovalStatusInp struct {
 	InstanceId string `json:"instanceId" dc:"审批实例ID"`
 }
 
+// BizApprovalAttachment 审批意见附件条目（跨模块时间线展示）。
+type BizApprovalAttachment struct {
+	Id           int64       `json:"id"           dc:"附件ID"`
+	InstanceId   string      `json:"instanceId"   dc:"实例ID"`
+	TaskId       string      `json:"taskId"       dc:"任务ID"`
+	NodeId       string      `json:"nodeId"       dc:"节点Key"`
+	NodeName     string      `json:"nodeName"     dc:"节点名称"`
+	Action       string      `json:"action"       dc:"动作"`
+	UploaderId   int64       `json:"uploaderId"   dc:"上传人ID"`
+	UploaderName string      `json:"uploaderName" dc:"上传人姓名"`
+	FileName     string      `json:"fileName"     dc:"文件名"`
+	FileUrl      string      `json:"fileUrl"      dc:"文件地址"`
+	FileSize     int64       `json:"fileSize"     dc:"文件大小（字节）"`
+	MimeType     string      `json:"mimeType"     dc:"MIME类型"`
+	CreatedAt    *gtime.Time `json:"createdAt"    dc:"上传时间"`
+}
+
 // BizApprovalHistoryItem 审批历史记录条目。
 type BizApprovalHistoryItem struct {
-	TaskId       string      `json:"taskId"       dc:"任务ID"`
-	NodeKey      string      `json:"nodeKey"      dc:"节点Key"`
-	NodeName     string      `json:"nodeName"     dc:"节点名称"`
-	Assignee     string      `json:"assignee"     dc:"办理人ID"`
-	AssigneeName string      `json:"assigneeName" dc:"办理人姓名"`
-	Avatar       string      `json:"avatar"       dc:"办理人头像"`
-	Action       string      `json:"action"       dc:"动作：approved/rejected/canceled/pending"`
-	Comment      string      `json:"comment"      dc:"审批意见"`
-	Status       string      `json:"status"       dc:"任务状态"`
-	CreatedAt    *gtime.Time `json:"createdAt"    dc:"创建时间"`
-	EndedAt      *gtime.Time `json:"endedAt"      dc:"办理时间"`
+	TaskId       string                   `json:"taskId"       dc:"任务ID"`
+	NodeKey      string                   `json:"nodeKey"      dc:"节点Key"`
+	NodeName     string                   `json:"nodeName"     dc:"节点名称"`
+	Assignee     string                   `json:"assignee"     dc:"办理人ID"`
+	AssigneeName string                   `json:"assigneeName" dc:"办理人姓名"`
+	Avatar       string                   `json:"avatar"       dc:"办理人头像"`
+	Action       string                   `json:"action"       dc:"动作：approved/rejected/canceled/pending"`
+	Comment      string                   `json:"comment"      dc:"审批意见"`
+	Status       string                   `json:"status"       dc:"任务状态"`
+	CreatedAt    *gtime.Time              `json:"createdAt"    dc:"创建时间"`
+	EndedAt      *gtime.Time              `json:"endedAt"      dc:"办理时间"`
+	Attachments  []*BizApprovalAttachment `json:"attachments"  dc:"审批意见附件"`
 }
 
 // BizApprovalStatusModel 审批状态与时间线。
@@ -162,3 +184,30 @@ type BizApprovalTransferInp struct {
 	ToUserId int64  `json:"toUserId" dc:"目标成员ID"`
 	Reason   string `json:"reason"   dc:"转办理由"`
 }
+
+// ==================== 受控表单数据源注册中心 ====================
+
+// FormDataSourceMeta 受控数据源元数据（供表单设计器下拉选择）。
+type FormDataSourceMeta struct {
+	Key         string `json:"key"         dc:"数据源唯一标识"`
+	Label       string `json:"label"       dc:"数据源展示名"`
+	Description string `json:"description" dc:"数据源说明"`
+}
+
+// FormDataSourceOption 受控数据源选项（支持树形 children 与附加信息）。
+type FormDataSourceOption struct {
+	Label    string                  `json:"label"    dc:"选项展示名"`
+	Value    interface{}             `json:"value"    dc:"选项值"`
+	Children []*FormDataSourceOption `json:"children,omitempty" dc:"子选项"`
+	Extra    map[string]interface{}  `json:"extra,omitempty"    dc:"附加元数据"`
+}
+
+// FormDataSourceQueryInp 受控数据源查询入参（tenantId 由服务端从上下文提取，禁止客户端传入）。
+type FormDataSourceQueryInp struct {
+	Key     string                 `json:"key"     dc:"数据源标识"`
+	Keyword string                 `json:"keyword" dc:"关键字过滤"`
+	Params  map[string]interface{} `json:"params"  dc:"附加查询参数"`
+}
+
+// FormDataSourceResolver 受控数据源解析器：强制接收服务端提取的 tenantId。
+type FormDataSourceResolver func(ctx context.Context, tenantId int64, keyword string, params map[string]interface{}) ([]*FormDataSourceOption, error)

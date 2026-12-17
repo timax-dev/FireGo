@@ -156,8 +156,8 @@ disabled: !hasPermission(['/xxxModule/switch'])
 
 | 组件路径 | 能力与适用场景 |
 |----------|----------------|
-| `web/src/views/addons/approval/form/FormDesignerCore.vue` | 三栏所见即所得表单设计器（16 种分组控件、拖拽排序、选中悬浮条、30 步撤销重做、静态/字典数据源、金额小数/大写配置、试填预览、JSON 导入导出）；通过 `v-model` 绑定 `FormFieldSchema[]`，支持 `#toolbar-left` / `#toolbar-right` 插槽 |
-| `web/src/views/addons/approval/form/FormRenderer.vue` | 动态表单渲染器（支持 `edit`/`readonly`/`preview` 三态、`formPermissions` 的 `w`/`r`/`h` 字段级读写隐藏过滤、金额自动中文大写、自动按字段 `dictType` 加载字典、只读附件展示） |
+| `web/src/views/addons/approval/form/FormDesignerCore.vue` | 三栏所见即所得表单设计器（16+ 种分组控件、拖拽排序、选中悬浮条、30 步撤销重做、静态/字典/受控数据源三选一、字段标识 `validateFieldName` 实时校验、12 栅格 `colSpan` 宽度 100%/1/2/1/3/1/4、`subtable` 子列/合计行/回写配置、金额小数/大写配置、试填预览、JSON 导入导出）；通过 `v-model` 绑定 `FormFieldSchema[]`，支持 `#toolbar-left` / `#toolbar-right` 插槽 |
+| `web/src/views/addons/approval/form/FormRenderer.vue` | 动态表单渲染器（支持 `edit`/`readonly`/`preview` 三态、`formPermissions` 的 `w`/`r`/`h` 字段级读写隐藏过滤、12 栅格宽度、金额自动中文大写、自动按字段 `dictType` 加载字典、受控数据源 `dataSourceKey` 自动查询与只读翻译、`dept` 部门树选择器（`n-tree-select`，支持 `multiple`）、`subtable` 明细子表（增删行、合计行 `showSummary`、`sumColumn` + `bindTotalField` 自动回写顶层字段，参与条件表达式/摘要）、只读附件展示） |
 | `web/src/views/addons/approval/flow/TreeCanvas.vue` + `TreeCanvasNode.vue` | GFlow / 钉钉风格居中树形流程图画布（点阵底 + `75%`～`125%` 缩放 + 彩色顶条卡片 + 居中 `+` 气泡菜单 + 水平并排分叉/汇合条件分支树 + 终点卡片） |
 | `web/src/views/addons/approval/flow/NodeConfigDrawer.vue` + `BranchConfigDrawer.vue` | 节点配置抽屉（行内改名、三段式切页、Radio 策略说明）与条件分支快捷构造器（自动读取表单字段或外部业务模块声明的 `msg.<field>` 变量） |
 
@@ -167,6 +167,7 @@ disabled: !hasPermission(['/xxxModule/switch'])
 2. **日期选择器格式化**：`<n-date-picker value-format="yyyy-MM-dd">` 必须绑定 `v-model:formatted-value`（或 `:formatted-value` + `@update:formatted-value`），**禁止与 `v-model:value` 混用**（`value` 始终是毫秒时间戳）。
 3. **表格下拉操作**：`TableAction` 的 `dropDownActions` 每项必须提供唯一 `key`，并在 `TableAction` props 传入 `select: (key) => ...`（Naive UI `NDropdown` 不会触发 `option.onClick`）。
 4. **菜单权限字段长度**：`hg_admin_menu.permissions` 为 `VARCHAR(512)`，设计单菜单权限串须控制在 512 字符内，非管理员可访问的成员下拉优先复用轻量接口（如 `/approval/task/transferOptions`）。
+5. **表单组件扩展字段**：`subtable` 字段使用 `columns`（`key`/`label`/`type`: `input|number|money|select`/`width`/`required`）描述明细列，`showSummary` 控制合计行，`sumColumn` + `bindTotalField` 将列合计自动回写到顶层表单变量（可无缝参与 `msg.total_amount >= 1000` 条件分支与动态摘要）；`dept` 字段支持 `multiple`，运行态自动绑定受控数据源 `tenant_depts`。受控数据源查询统一走 `FormDataSourceQuery`（`/approval/form/dataSourceQuery`），禁止在前端直连外部 URL。
 
 ## 10. 新增 CRUD 页面检查清单
 

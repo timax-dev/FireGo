@@ -22,6 +22,9 @@ type (
 		Copy(ctx context.Context, in *sysin.FlowCopyInp) (res *sysin.FlowListModel, err error)
 		Export(ctx context.Context, in *sysin.FlowViewInp) (res *sysin.FlowExportModel, err error)
 		Import(ctx context.Context, in *sysin.FlowImportInp) (res *sysin.FlowListModel, err error)
+		Categories(ctx context.Context) (res *sysin.FlowCategoryListModel, err error)
+		CategoryEdit(ctx context.Context, in *sysin.FlowCategoryEditInp) (err error)
+		CategoryDelete(ctx context.Context, in *sysin.FlowCategoryDeleteInp) (err error)
 	}
 	ISysForm interface {
 		List(ctx context.Context, in *sysin.FormListInp) (list []*sysin.FormListModel, totalCount int, err error)
@@ -33,12 +36,15 @@ type (
 		Options(ctx context.Context) (res *sysin.FormOptionsModel, err error)
 		Export(ctx context.Context, in *sysin.FormViewInp) (res *sysin.FormExportModel, err error)
 		Import(ctx context.Context, in *sysin.FormImportInp) (res *sysin.FormListModel, err error)
+		DataSources(ctx context.Context) (res *sysin.FormDataSourceListModel, err error)
+		QueryDataSource(ctx context.Context, in *sysin.FormDataSourceQueryInp) (res *sysin.FormDataSourceQueryModel, err error)
 	}
 	ISysApply interface {
 		Templates(ctx context.Context, in *sysin.ApplyTemplatesInp) (res *sysin.ApplyTemplatesModel, err error)
 		Preview(ctx context.Context, in *sysin.ApplyPreviewInp) (res *sysin.ApplyPreviewModel, err error)
 		SaveDraft(ctx context.Context, in *sysin.ApplySaveDraftInp) (res *sysin.ApplySaveDraftModel, err error)
 		Submit(ctx context.Context, in *sysin.ApplySubmitInp) (res *sysin.ApplySubmitModel, err error)
+		Resubmit(ctx context.Context, in *sysin.ApplyResubmitInp) (res *sysin.ApplyResubmitModel, err error)
 	}
 	ISysTask interface {
 		Todo(ctx context.Context, in *sysin.TaskListInp) (list []*sysin.TaskListModel, totalCount int, err error)

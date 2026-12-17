@@ -111,3 +111,25 @@ type ImportReq struct {
 type ImportRes struct {
 	*sysin.FlowListModel
 }
+
+type CategoryListReq struct {
+	g.Meta `path:"/flow/categoryList" method:"get" tags:"审批流程" summary:"获取流程分类树"`
+}
+
+type CategoryListRes struct {
+	*sysin.FlowCategoryListModel
+}
+
+type CategoryEditReq struct {
+	g.Meta `path:"/flow/categoryEdit" method:"post" tags:"审批流程" summary:"新增/编辑流程分类"`
+	sysin.FlowCategoryEditInp
+}
+
+type CategoryEditRes struct{}
+
+type CategoryDeleteReq struct {
+	g.Meta `path:"/flow/categoryDelete" method:"post" tags:"审批流程" summary:"删除流程分类"`
+	sysin.FlowCategoryDeleteInp
+}
+
+type CategoryDeleteRes struct{}

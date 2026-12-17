@@ -23,7 +23,9 @@
                   <n-icon size="30" class="template-card-icon">
                     <component :is="resolveIcon(tpl.icon)" />
                   </n-icon>
-                  <n-tag size="small" :bordered="false">{{ dict.getLabel('approvalCategory', tpl.category) || tpl.category }}</n-tag>
+                  <n-tag size="small" :bordered="false">
+                    {{ tpl.categoryLabel || dict.getLabel('approvalCategory', tpl.category) || tpl.category }}
+                  </n-tag>
                 </div>
                 <div class="template-card-name">{{ tpl.name }}</div>
                 <div class="template-card-desc">{{ tpl.description || '点击填写表单并提交申请' }}</div>

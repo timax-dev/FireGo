@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -43,7 +44,7 @@ func UpdateBizRecordByInstance(ctx context.Context, tenantId int64, instanceId s
 	return err
 }
 
-// NewCCTaskCreatedListener 创建抄送任务创建监听器：写入租户站内通知（hg_admin_notice 私信）。
+// NewCCTaskCreatedListener 创建抄送任务创建监听器：写入租户结构化站内通知（hg_admin_notice 私信）。
 func NewCCTaskCreatedListener() gflowservice.CCTaskCreatedListener {
 	return func(ctx context.Context, evt gflowservice.CCEvent) {
 		if evt.TenantID == "" || evt.AssigneeUserID == "" {
@@ -58,14 +59,279 @@ func NewCCTaskCreatedListener() gflowservice.CCTaskCreatedListener {
 			return
 		}
 		sysCtx := contexts.WithSystemScope(context.Background(), contexts.NewTenantScope(tid, "gflow-cc-listener"))
-		title := "审批抄送通知"
-		content := fmt.Sprintf("您收到一条审批抄送：%s（实例 %s）", evt.TaskName, evt.ProcessInstanceID)
-		if rec, _ := findRecordByInstance(sysCtx, tid, evt.ProcessInstanceID); rec != nil && rec.BizTitle != "" {
-			content = fmt.Sprintf("您收到一条审批抄送：%s（流程：%s，实例 %s）", rec.BizTitle, rec.FlowName, rec.InstanceId)
+		bizTitle := evt.TaskName
+		flowName := ""
+		if rec, _ := findRecordByInstance(sysCtx, tid, evt.ProcessInstanceID); rec != nil {
+			if rec.BizTitle != "" {
+				bizTitle = rec.BizTitle
+			}
+			flowName = rec.FlowName
 		}
-		if err := notifyUsers(sysCtx, tid, []int64{uid}, title, content, "approval_cc"); err != nil {
+		title, content, remark := BuildStructuredNotice("cc", bizTitle, evt.TaskName, "", flowName, evt.ProcessInstanceID)
+		if err := notifyUsers(sysCtx, tid, []int64{uid}, title, content, remark); err != nil {
 			g.Log().Warningf(sysCtx, "写入抄送站内通知失败 instance=%s err=%v", evt.ProcessInstanceID, err)
 		}
+	}
+}
+
+// BuildStructuredNotice 统一构造全生命周期结构化站内通知。
+// kind: todo/approved/rejected/transfer/delegate/cc/urge/timeout_remind
+// 返回标题、正文（末尾带可读查看路径）与 remark JSON 元数据（含 kind/instanceId/jumpPath）。
+func BuildStructuredNotice(kind, bizTitle, nodeName, actorName, comment, instanceId string) (title, content, remark string) {
+	kind = strings.TrimSpace(kind)
+	bizTitle = strings.TrimSpace(bizTitle)
+	if bizTitle == "" {
+		bizTitle = "审批单"
+	}
+	nodeName = strings.TrimSpace(nodeName)
+	actorName = strings.TrimSpace(actorName)
+	comment = strings.TrimSpace(comment)
+	instanceId = strings.TrimSpace(instanceId)
+	jumpPath := ""
+	if instanceId != "" {
+		jumpPath = "/approval/task?instanceId=" + url.QueryEscape(instanceId)
+	}
+	switch kind {
+	case "todo":
+		title = fmt.Sprintf("待您审批：『%s』— %s", bizTitle, nodeName)
+		content = fmt.Sprintf("您有一条待审批任务『%s』", bizTitle)
+		if nodeName != "" {
+			content += "（节点：" + nodeName + "）"
+		}
+		if actorName != "" {
+			content += "，发起/分派：" + actorName
+		}
+	case "approved":
+		title = fmt.Sprintf("审批已通过：『%s』", bizTitle)
+		content = fmt.Sprintf("您的审批单『%s』已审批通过", bizTitle)
+		if nodeName != "" {
+			content += "（节点：" + nodeName + "）"
+		}
+		if actorName != "" {
+			content += "，审批人：" + actorName
+		}
+		if comment != "" {
+			content += "，审批意见：" + comment
+		}
+	case "rejected":
+		title = fmt.Sprintf("审批已驳回：『%s』", bizTitle)
+		content = fmt.Sprintf("您的审批单『%s』已被驳回", bizTitle)
+		if nodeName != "" {
+			content += "，驳回节点：" + nodeName
+		}
+		if actorName != "" {
+			content += "，审批人：" + actorName
+		}
+		if comment != "" {
+			content += "，审批意见：" + comment
+		}
+	case "transfer":
+		title = fmt.Sprintf("收到转办审批：『%s』— %s", bizTitle, nodeName)
+		content = fmt.Sprintf("您收到一条转办审批任务『%s』", bizTitle)
+		if nodeName != "" {
+			content += "（节点：" + nodeName + "）"
+		}
+		if actorName != "" {
+			content += "，转办人：" + actorName
+		}
+		if comment != "" {
+			content += "，说明：" + comment
+		}
+	case "delegate":
+		title = fmt.Sprintf("收到委派审批：『%s』— %s", bizTitle, nodeName)
+		content = fmt.Sprintf("您收到一条委派审批任务『%s』", bizTitle)
+		if nodeName != "" {
+			content += "（节点：" + nodeName + "）"
+		}
+		if actorName != "" {
+			content += "，委派人：" + actorName
+		}
+		if comment != "" {
+			content += "，说明：" + comment
+		}
+	case "cc":
+		title = fmt.Sprintf("收到抄送：『%s』", bizTitle)
+		content = fmt.Sprintf("您收到一条审批抄送『%s』", bizTitle)
+		if nodeName != "" {
+			content += "（节点：" + nodeName + "）"
+		}
+		if comment != "" {
+			content += "，说明：" + comment
+		}
+	case "urge":
+		title = fmt.Sprintf("审批催办：『%s』", bizTitle)
+		content = fmt.Sprintf("您有审批单据待处理『%s』", bizTitle)
+		if actorName != "" {
+			content += "，催办人：" + actorName
+		}
+		if comment != "" {
+			content += "，催办留言：" + comment
+		}
+	case "timeout_remind":
+		title = fmt.Sprintf("审批超时提醒：『%s』— %s", bizTitle, nodeName)
+		content = fmt.Sprintf("审批单『%s』在节点「%s」已超时，请尽快处理", bizTitle, nodeName)
+	default:
+		title = fmt.Sprintf("审批通知：『%s』", bizTitle)
+		content = fmt.Sprintf("审批单『%s』状态更新", bizTitle)
+		if comment != "" {
+			content += "：" + comment
+		}
+	}
+	if jumpPath != "" {
+		content += "；查看：" + jumpPath
+	}
+	meta := map[string]interface{}{
+		"kind":       kind,
+		"instanceId": instanceId,
+		"jumpPath":   jumpPath,
+	}
+	if raw, err := json.Marshal(meta); err == nil {
+		remark = string(raw)
+	}
+	return
+}
+
+func notifyStructuredUsers(ctx context.Context, tenantId int64, userIds []int64, kind, bizTitle, nodeName, actorName, comment, instanceId string) {
+	if tenantId <= 0 || len(userIds) == 0 {
+		return
+	}
+	title, content, remark := BuildStructuredNotice(kind, bizTitle, nodeName, actorName, comment, instanceId)
+	_ = notifyUsers(ctx, tenantId, userIds, title, content, remark)
+}
+
+func parseNoticeUserIDs(raws []string) []int64 {
+	out := make([]int64, 0, len(raws))
+	seen := map[int64]bool{}
+	for _, raw := range raws {
+		uid, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+		if err != nil || uid <= 0 || seen[uid] {
+			continue
+		}
+		seen[uid] = true
+		out = append(out, uid)
+	}
+	return out
+}
+
+// ParseNodeTimeout 从流程定义 DSL 中解析指定节点的超时策略。
+func ParseNodeTimeout(definitionJSON, taskDefKey string) (int, string) {
+	if strings.TrimSpace(definitionJSON) == "" || strings.TrimSpace(taskDefKey) == "" {
+		return 0, ""
+	}
+	var doc struct {
+		Metadata struct {
+			Nodes []struct {
+				ID            string `json:"id"`
+				Configuration struct {
+					Timeout *struct {
+						DueInMinutes int    `json:"dueInMinutes"`
+						Action       string `json:"action"`
+					} `json:"timeout"`
+				} `json:"configuration"`
+			} `json:"nodes"`
+		} `json:"metadata"`
+	}
+	if err := json.Unmarshal([]byte(definitionJSON), &doc); err != nil {
+		return 0, ""
+	}
+	for _, node := range doc.Metadata.Nodes {
+		if node.ID == taskDefKey && node.Configuration.Timeout != nil {
+			action := strings.TrimSpace(node.Configuration.Timeout.Action)
+			if action == "" {
+				action = "remind"
+			}
+			return node.Configuration.Timeout.DueInMinutes, action
+		}
+	}
+	return 0, ""
+}
+
+// LookupNodeTimeout 读取流程定义节点的超时分钟数与动作。
+func LookupNodeTimeout(ctx context.Context, e *Engine, processID, taskDefKey string) (int, string) {
+	if e == nil || e.WF == nil || strings.TrimSpace(processID) == "" || strings.TrimSpace(taskDefKey) == "" {
+		return 0, ""
+	}
+	procDef, err := e.WF.GetProcessService().Get(ctx, processID)
+	if err != nil || procDef == nil {
+		return 0, ""
+	}
+	return ParseNodeTimeout(procDef.DefinitionJSON, taskDefKey)
+}
+
+func parseNodeRejectStrategy(definitionJSON, taskDefKey string) string {
+	if strings.TrimSpace(definitionJSON) == "" || strings.TrimSpace(taskDefKey) == "" {
+		return ""
+	}
+	var doc struct {
+		Metadata struct {
+			Nodes []struct {
+				ID            string `json:"id"`
+				Configuration struct {
+					Reject *struct {
+						Strategy string `json:"strategy"`
+					} `json:"reject"`
+				} `json:"configuration"`
+			} `json:"nodes"`
+		} `json:"metadata"`
+	}
+	if err := json.Unmarshal([]byte(definitionJSON), &doc); err != nil {
+		return ""
+	}
+	for _, node := range doc.Metadata.Nodes {
+		if node.ID == taskDefKey && node.Configuration.Reject != nil {
+			action := strings.TrimSpace(node.Configuration.Reject.Strategy)
+			if action == "" {
+				action = consts.RejectStrategyTerminate
+			}
+			return action
+		}
+	}
+	return ""
+}
+
+func lookupNodeRejectStrategy(ctx context.Context, processID, taskDefKey string) string {
+	if strings.TrimSpace(processID) == "" || strings.TrimSpace(taskDefKey) == "" {
+		return ""
+	}
+	engineMu.Lock()
+	inst := engineInst
+	engineMu.Unlock()
+	if inst == nil || inst.WF == nil {
+		return ""
+	}
+	procDef, err := inst.WF.GetProcessService().Get(ctx, processID)
+	if err != nil || procDef == nil {
+		return ""
+	}
+	return parseNodeRejectStrategy(procDef.DefinitionJSON, taskDefKey)
+}
+
+// ensureDueDateFallback 任务创建事件兜底补齐 due_date：若引擎未自动写入且节点配置了 timeout.dueInMinutes，则调用 SetDueDate 补齐。
+func ensureDueDateFallback(sysCtx context.Context, tid int64, evt gflowservice.TaskEvent) {
+	if evt.TaskID == "" || evt.ProcessID == "" || evt.TaskDefKey == "" || tid <= 0 {
+		return
+	}
+	engineMu.Lock()
+	e := engineInst
+	engineMu.Unlock()
+	if e == nil || e.WF == nil {
+		return
+	}
+	ts := e.WF.GetTaskService()
+	lookupActor := gflowservice.Actor{
+		UserID: "system", UserName: "system", TenantID: strconv.FormatInt(tid, 10), WorkflowAdmin: true,
+	}
+	task, err := ts.GetTask(sysCtx, lookupActor, evt.TaskID)
+	if err != nil || task == nil || task.DueDate != nil {
+		return
+	}
+	dueInMinutes, _ := LookupNodeTimeout(sysCtx, e, evt.ProcessID, evt.TaskDefKey)
+	if dueInMinutes <= 0 {
+		return
+	}
+	due := time.Now().Add(time.Duration(dueInMinutes) * time.Minute)
+	if serr := ts.SetDueDate(sysCtx, lookupActor, evt.TaskID, due); serr != nil {
+		g.Log().Warningf(sysCtx, "兜底写入任务到期时间失败 task=%s err=%v", evt.TaskID, serr)
 	}
 }
 
@@ -187,9 +453,14 @@ func autoRouteDelegate(sysCtx context.Context, tid int64, evt gflowservice.TaskE
 				evt.TaskID, assignee, delegateeId, err, rerr)
 			return
 		}
+		// 仅 Reassign 兜底分支补发结构化通知；Transfer 成功时引擎会触发 TaskEventForwarded 统一发送，避免重复。
+		bizTitle := evt.TaskName
+		if rec, rerr := findRecordByInstance(sysCtx, tid, evt.InstanceID); rerr == nil && rec != nil && strings.TrimSpace(rec.BizTitle) != "" {
+			bizTitle = rec.BizTitle
+		}
+		title, content, remark := BuildStructuredNotice("transfer", bizTitle, evt.TaskName, "系统", reason, evt.InstanceID)
+		_ = notifyUsers(sysCtx, tid, []int64{delegateeId}, title, content, remark)
 	}
-	_ = notifyUsers(sysCtx, tid, []int64{delegateeId}, "离岗代审转交通知",
-		fmt.Sprintf("您有新的离岗代审待办任务（任务 %s）", evt.TaskName), "approval_delegate")
 }
 
 func handleTaskEvent(ctx context.Context, evt gflowservice.TaskEvent) {
@@ -205,6 +476,9 @@ func handleTaskEvent(ctx context.Context, evt gflowservice.TaskEvent) {
 	defer listenerMu.Unlock()
 
 	sysCtx := contexts.WithSystemScope(context.Background(), contexts.NewTenantScope(tid, "gflow-task-listener"))
+	if evt.Type == gflowservice.TaskEventAssigned || evt.Type == gflowservice.TaskEventCandidateCreated {
+		ensureDueDateFallback(sysCtx, tid, evt)
+	}
 	// 离岗代审自动路由不依赖业务台账是否已落库（任务分配到人即触发）。
 	if evt.Type == gflowservice.TaskEventAssigned {
 		autoRouteDelegate(sysCtx, tid, evt)
@@ -215,7 +489,30 @@ func handleTaskEvent(ctx context.Context, evt gflowservice.TaskEvent) {
 		return
 	}
 	if rec == nil {
+		// 首次任务分配事件可能早于业务台账写入：仍向办理人发送结构化待审通知（实例ID可直达）。
+		if evt.Type == gflowservice.TaskEventAssigned || evt.Type == gflowservice.TaskEventCandidateCreated {
+			notifyTodoArrival(sysCtx, tid, evt, evt.ProcessName, evt.FromUser)
+		}
 		return
+	}
+	if evt.Type == gflowservice.TaskEventAssigned || evt.Type == gflowservice.TaskEventCandidateCreated {
+		notifyTodoArrival(sysCtx, tid, evt, rec.BizTitle, evt.FromUser)
+	}
+	if evt.Type == gflowservice.TaskEventForwarded {
+		kind := "transfer"
+		engineMu.Lock()
+		e := engineInst
+		engineMu.Unlock()
+		if e != nil && e.WF != nil {
+			lookupActor := gflowservice.Actor{
+				UserID: "system", UserName: "system", TenantID: strconv.FormatInt(tid, 10), WorkflowAdmin: true,
+			}
+			if t, terr := e.WF.GetTaskService().GetTask(sysCtx, lookupActor, evt.TaskID); terr == nil && t != nil && ((t.Owner != nil && strings.TrimSpace(*t.Owner) != "") || (t.DelegateFrom != nil && strings.TrimSpace(*t.DelegateFrom) != "")) {
+				kind = "delegate"
+			}
+		}
+		notifyStructuredUsers(sysCtx, tid, parseNoticeUserIDs(evt.ToUsers), kind, rec.BizTitle, evt.TaskName,
+			lookupMemberName(sysCtx, tid, evt.FromUser), evt.Reason, rec.InstanceId)
 	}
 
 	switch evt.Type {
@@ -256,6 +553,20 @@ func handleTaskEvent(ctx context.Context, evt gflowservice.TaskEvent) {
 		comment := lookupLatestTaskComment(rec.TenantId, evt.TaskID, rec.InstanceId, true)
 		if comment == "" {
 			comment = evt.Reason
+		}
+		// 非终止类驳回策略（toStarter/toPrev/toNode）实例仍保持运行中，不能落终态驳回；
+		// 仅终止类驳回（terminate/默认）立即落驳回终态。
+		strategy := lookupNodeRejectStrategy(sysCtx, evt.ProcessID, evt.TaskDefKey)
+		if strategy != "" && strategy != consts.RejectStrategyTerminate {
+			data := g.Map{"status": consts.InstanceStatusActive, "finished_at": nil}
+			if comment != "" {
+				data["last_comment"] = comment
+			}
+			if evt.TaskName != "" {
+				data["current_node"] = evt.TaskName
+			}
+			_ = updateBizRecord(sysCtx, rec.Id, data)
+			return
 		}
 		finalizeRecord(sysCtx, rec, consts.InstanceStatusRejected, comment, evt, consts.EventRejected)
 
@@ -308,6 +619,21 @@ func handleTaskEvent(ctx context.Context, evt gflowservice.TaskEvent) {
 }
 
 // finalizeRecord 幂等落终态并派发业务回调（同一实例同终态只派发一次）。
+func notifyTodoArrival(sysCtx context.Context, tid int64, evt gflowservice.TaskEvent, bizTitle, fromUser string) {
+	userIds := parseNoticeUserIDs(evt.ToUsers)
+	if len(userIds) == 0 {
+		return
+	}
+	if strings.TrimSpace(bizTitle) == "" {
+		bizTitle = evt.ProcessName
+	}
+	if strings.TrimSpace(bizTitle) == "" {
+		bizTitle = "审批单"
+	}
+	notifyStructuredUsers(sysCtx, tid, userIds, "todo", bizTitle, evt.TaskName,
+		lookupMemberName(sysCtx, tid, fromUser), "", evt.InstanceID)
+}
+
 func finalizeRecord(ctx context.Context, rec *BizRecord, status, comment string, evt gflowservice.TaskEvent, eventType string) {
 	if rec == nil {
 		return
@@ -340,6 +666,24 @@ func finalizeRecord(ctx context.Context, rec *BizRecord, status, comment string,
 		rec.CurrentNode = evt.TaskName
 	}
 	dispatchBizCallback(ctx, rec, eventType, evt, status, comment)
+	// 流程终态通过/驳回：通知发起人（结构化站内通知，remark 含 jumpPath）。
+	if rec.SubmitterId > 0 {
+		kind := ""
+		switch status {
+		case consts.InstanceStatusApproved:
+			kind = "approved"
+		case consts.InstanceStatusRejected:
+			kind = "rejected"
+		}
+		if kind != "" {
+			nodeName := evt.TaskName
+			if nodeName == "" {
+				nodeName = rec.CurrentNode
+			}
+			notifyStructuredUsers(ctx, rec.TenantId, []int64{rec.SubmitterId}, kind, rec.BizTitle, nodeName,
+				lookupMemberName(ctx, rec.TenantId, evt.FromUser), comment, rec.InstanceId)
+		}
+	}
 }
 
 func dispatchBizCallback(ctx context.Context, rec *BizRecord, eventType string, evt gflowservice.TaskEvent, status, comment string) {

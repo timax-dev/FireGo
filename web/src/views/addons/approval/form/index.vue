@@ -62,6 +62,23 @@
         </template>
       </n-drawer-content>
     </n-drawer>
+    <n-drawer v-model:show="previewVisible" :width="previewWidth" placement="right">
+      <n-drawer-content
+        :title="`表单预览：${previewRecord?.name || ''}`"
+        closable
+        :native-scrollbar="false"
+      >
+        <n-alert type="info" :bordered="false" class="preview-tip">
+          {{ previewRecord?.description || '只读预览试填效果，实际发起以流程绑定表单为准。' }}
+        </n-alert>
+        <FormRenderer
+          v-if="previewRecord"
+          :schema="previewRecord.schemaJson"
+          :model-value="previewModel"
+          mode="preview"
+        />
+      </n-drawer-content>
+    </n-drawer>
   </div>
 </template>
 
@@ -81,6 +98,7 @@
     type FormState,
   } from './model';
   import Designer from './designer.vue';
+  import FormRenderer from './FormRenderer.vue';
 
   const dialog = useDialog();
   const message = useMessage();
@@ -92,9 +110,19 @@
   const importing = ref(false);
   const importData = ref('');
   const importWidth = computed(() => adaModalWidth(760));
+  const previewVisible = ref(false);
+  const previewRecord = ref<FormState | null>(null);
+  const previewModel = ref<Record<string, any>>({});
+  const previewWidth = computed(() => adaModalWidth(720));
+
+  function openPreview(record: FormState) {
+    previewRecord.value = { ...record };
+    previewModel.value = {};
+    previewVisible.value = true;
+  }
 
   const actionColumn = reactive({
-    width: 190,
+    width: 230,
     title: '操作',
     key: 'action',
     fixed: 'right',
@@ -106,6 +134,11 @@
             label: '设计',
             onClick: handleEdit.bind(null, record),
             auth: ['/approval/form/edit'],
+          },
+          {
+            label: '预览',
+            onClick: openPreview.bind(null, record),
+            auth: ['/approval/form/view'],
           },
         ],
         dropDownActions: [
@@ -231,4 +264,8 @@
   });
 </script>
 
-<style lang="less" scoped></style>
+<style lang="less" scoped>
+  .preview-tip {
+    margin-bottom: 12px;
+  }
+</style>

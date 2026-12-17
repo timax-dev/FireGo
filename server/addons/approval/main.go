@@ -9,6 +9,7 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gctx"
 
+	_ "hotgo/addons/approval/crons"
 	"hotgo/addons/approval/global"
 	_ "hotgo/addons/approval/logic"
 	"hotgo/addons/approval/router"
@@ -41,6 +42,7 @@ func newModule() {
 		},
 		ctx: gctx.New(),
 	}
+	global.Init(m.ctx, m.skeleton)
 	addons.RegisterModule(m)
 }
 

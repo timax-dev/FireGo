@@ -109,6 +109,14 @@
 
     <n-drawer v-model:show="assignVisible" :width="assignWidth" placement="right">
       <n-drawer-content :title="assignMode === 'reassign' ? '强制重分配任务' : '直接指派任务'" closable :native-scrollbar="false">
+        <n-alert
+          v-if="assignMode === 'assign'"
+          type="info"
+          :bordered="false"
+          class="assign-tip"
+        >
+          指派后任务直接进入办理中，无需先认领
+        </n-alert>
         <n-form label-placement="top">
           <n-form-item label="目标任务成员">
             <n-select
@@ -118,8 +126,13 @@
               placeholder="请选择本租户成员"
             />
           </n-form-item>
-          <n-form-item v-if="assignMode === 'reassign'" label="改派原因">
-            <n-input v-model:value="assignReason" placeholder="请输入改派原因（可选）" />
+          <n-form-item :label="assignMode === 'reassign' ? '改派原因（必填）' : '指派原因（必填）'">
+            <n-input
+              v-model:value="assignReason"
+              type="textarea"
+              :autosize="{ minRows: 2, maxRows: 4 }"
+              :placeholder="assignMode === 'reassign' ? '请输入改派原因' : '请输入指派原因'"
+            />
           </n-form-item>
         </n-form>
         <template #footer>
@@ -490,17 +503,22 @@
       message.error('请选择目标任务成员');
       return;
     }
+    if (!assignReason.value.trim()) {
+      message.error(assignMode.value === 'reassign' ? '请填写改派原因' : '请填写指派原因');
+      return;
+    }
     assignSaving.value = true;
     const req =
       assignMode.value === 'reassign'
         ? MonitorReassign({
             taskId: assignTaskId.value,
             newAssignee: Number(assignUserId.value),
-            reason: assignReason.value,
+            reason: assignReason.value.trim(),
           })
         : MonitorAssign({
             taskId: assignTaskId.value,
             assignee: Number(assignUserId.value),
+            reason: assignReason.value.trim(),
           });
     req
       .then(() => {
@@ -556,6 +574,10 @@
 </script>
 
 <style lang="less" scoped>
+  .assign-tip {
+    margin-bottom: 12px;
+  }
+
   .backlog-bar {
     display: flex;
     align-items: center;

@@ -37,3 +37,11 @@ type SubmitReq struct {
 type SubmitRes struct {
 	*sysin.ApplySubmitModel
 }
+
+type ResubmitReq struct {
+	g.Meta `path:"/apply/resubmit" method:"post" tags:"发起申请" summary:"退回/驳回后修改并重新提交"`
+	sysin.ApplyResubmitInp
+}
+type ResubmitRes struct {
+	*sysin.ApplyResubmitModel
+}

@@ -136,11 +136,16 @@
             :members="memberMap"
             @action="handleDetailAction"
             @loaded="handleDetailLoaded"
+            @resubmitted="handleResubmitted"
           />
         </div>
       </div>
     </n-card>
-    <ActionDrawers ref="actionDrawersRef" @done="handleActionDone" />
+    <ActionDrawers
+      ref="actionDrawersRef"
+      :allow-upload-attachment="allowUploadAttachment"
+      @done="handleActionDone"
+    />
   </div>
 </template>
 
@@ -190,6 +195,9 @@
   const currentDetail = ref<Record<string, any> | null>(null);
 
   const memberMap = computed(() => members.value);
+  const allowUploadAttachment = computed(
+    () => currentDetail.value?.actionPermissions?.uploadAttachment === true
+  );
 
   const currentBuckets = computed(() => bucketOptionsForTab(activeTab.value));
 
@@ -413,7 +421,11 @@
     }
     if (action === 'approve' || action === 'reject' || action === 'comment') {
       if (!taskId) return;
-      actionDrawersRef.value?.open(action, { taskId, users: usersForDrawer() });
+      actionDrawersRef.value?.open(action, {
+        taskId,
+        users: usersForDrawer(),
+        allowUploadAttachment: allowUploadAttachment.value,
+      });
       return;
     }
     if (action === 'recall' || action === 'withdraw' || action === 'urge') {
@@ -423,19 +435,31 @@
     }
     if (['transfer', 'delegate'].includes(action)) {
       if (!taskId) return;
-      actionDrawersRef.value?.open(action, { taskId, users: usersForDrawer() });
+      actionDrawersRef.value?.open(action, {
+        taskId,
+        users: usersForDrawer(),
+        allowUploadAttachment: allowUploadAttachment.value,
+      });
       return;
     }
     if (action === 'return') {
       actionDrawersRef.value?.open('return', {
         taskId,
         returnableNodes: payload.returnableNodes || currentDetail.value?.returnableNodes || [],
+        allowUploadAttachment: allowUploadAttachment.value,
       });
       return;
     }
     if (action === 'addSign' || action === 'reduceSign') {
       actionDrawersRef.value?.open(action, { taskId, users: usersForDrawer() });
     }
+  }
+
+  function handleResubmitted(newInstanceId: string) {
+    if (newInstanceId && newInstanceId !== selectedInstanceId.value) {
+      selectedInstanceId.value = newInstanceId;
+    }
+    refreshAll();
   }
 
   function handleActionDone() {

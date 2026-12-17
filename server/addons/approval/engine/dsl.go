@@ -501,7 +501,13 @@ func buildApproverConfig(n *TreeNode) (map[string]interface{}, error) {
 		if a.Levels < -1 || a.Levels > 20 {
 			return nil, gerror.Newf("审批节点「%s」主管层级不合法：%d", name, a.Levels)
 		}
-	case consts.ApproverTypeInitiatorSelect, consts.ApproverTypeInitiatorSelf:
+	case consts.ApproverTypeInitiatorSelect:
+		// gflow-engine v1.4.1 的 initiatorSelect 要求 expression 非空（模板按流程变量求值审批人ID列表）。
+		// 兼容历史空配置：默认从 msg.approverId/approverIds 读取发起人提交时选择的审批人。
+		if strings.TrimSpace(a.Expression) == "" {
+			a.Expression = "${msg.approverId}"
+		}
+	case consts.ApproverTypeInitiatorSelf:
 	default:
 		return nil, gerror.Newf("审批节点「%s」审批人类型不合法：%s", name, typ)
 	}
@@ -590,7 +596,10 @@ func buildApproverConfig(n *TreeNode) (map[string]interface{}, error) {
 			act = "remind"
 		}
 		switch act {
-		case "remind", "autoApprove", "autoReject":
+		case "remind", "autoReject":
+		case "autoApprove", "autoPass":
+			// 兼容外部口径 autoPass，统一写入 gflow-engine 支持的 autoApprove。
+			act = "autoApprove"
 		default:
 			return nil, gerror.Newf("审批节点「%s」超时动作不合法：%s", name, act)
 		}
@@ -855,13 +864,111 @@ func TreeApproverNodes(treeJSON string) []*TreeNode {
 	return out
 }
 
-// PreviewFlowPath 依据表单变量模拟评估条件分支，返回审批链路预览。
-func PreviewFlowPath(treeJSON string, variables map[string]interface{}) ([]*PreviewNode, error) {
+// PreviewBranch 条件分支预览项（全部分支 + 命中标记）。
+type PreviewBranch struct {
+	Key        string
+	Name       string
+	Expression string
+	IsDefault  bool
+	Matched    bool
+	Nodes      []*PreviewNode
+}
+
+func approverPreviewNode(n *TreeNode) *PreviewNode {
+	pn := &PreviewNode{NodeId: n.Id, NodeName: n.Name, NodeType: "approver"}
+	if n.Approver != nil {
+		pn.ApproverType = n.Approver.Type
+		pn.ApproveMode = n.Approver.ApproveMode
+		if pn.ApproveMode == "" {
+			pn.ApproveMode = consts.ApproveModeSingle
+		}
+		ids := append([]string{}, n.Approver.UserIds...)
+		ids = append(ids, n.Approver.RoleIds...)
+		ids = append(ids, n.Approver.DeptIds...)
+		pn.Approvers = ids
+		pn.Summary = approverSummary(n.Approver)
+	}
+	return pn
+}
+
+func ccPreviewNode(n *TreeNode) *PreviewNode {
+	pn := &PreviewNode{NodeId: n.Id, NodeName: n.Name, NodeType: "cc"}
+	if n.CC != nil {
+		pn.Approvers = append([]string{}, n.CC.UserIds...)
+		pn.Summary = fmt.Sprintf("抄送 %s", strings.Join(n.CC.UserIds, "、"))
+	}
+	return pn
+}
+
+func matchedBranchIndex(branches []*ConditionBranch, variables map[string]interface{}) int {
+	matchedBranch := -1
+	defaultIdx := -1
+	for i, br := range branches {
+		if br == nil {
+			continue
+		}
+		if br.IsDefault {
+			defaultIdx = i
+			continue
+		}
+		if matchedBranch < 0 && evalConditionExpr(br.Expression, variables) {
+			matchedBranch = i
+		}
+	}
+	if matchedBranch < 0 {
+		matchedBranch = defaultIdx
+	}
+	return matchedBranch
+}
+
+// collectPreviewNodes 收集节点列表在给定表单变量下的预览链路（条件分支仅展开命中分支）。
+func collectPreviewNodes(nodes []*TreeNode, variables map[string]interface{}) []*PreviewNode {
+	out := make([]*PreviewNode, 0)
+	var walk func([]*TreeNode)
+	walk = func(list []*TreeNode) {
+		for _, n := range list {
+			if n == nil {
+				continue
+			}
+			switch n.Type {
+			case "start":
+				walk(n.Nodes)
+			case "approver":
+				out = append(out, approverPreviewNode(n))
+				walk(n.Nodes)
+			case "cc":
+				out = append(out, ccPreviewNode(n))
+				walk(n.Nodes)
+			case "conditionGroup":
+				matched := matchedBranchIndex(n.Branches, variables)
+				pn := &PreviewNode{NodeId: n.Id, NodeName: n.Name, NodeType: "conditionGroup"}
+				if matched >= 0 && matched < len(n.Branches) && n.Branches[matched] != nil {
+					br := n.Branches[matched]
+					pn.BranchKey = br.Key
+					pn.BranchName = br.Name
+					pn.Expression = br.Expression
+					pn.Matched = true
+				}
+				out = append(out, pn)
+				if matched >= 0 && matched < len(n.Branches) && n.Branches[matched] != nil {
+					walk(n.Branches[matched].Nodes)
+				}
+				walk(n.Nodes)
+			}
+		}
+	}
+	walk(nodes)
+	return out
+}
+
+// PreviewFlowPathWithBranches 依据表单变量模拟评估条件分支，返回命中链路与全部分支命中状态。
+func PreviewFlowPathWithBranches(treeJSON string, variables map[string]interface{}) ([]*PreviewNode, []*PreviewBranch, error) {
 	tree, err := ParseTree(treeJSON)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := make([]*PreviewNode, 0)
+	branches := make([]*PreviewBranch, 0)
 	var walk func([]*TreeNode)
 	walk = func(nodes []*TreeNode) {
 		for _, n := range nodes {
@@ -872,51 +979,15 @@ func PreviewFlowPath(treeJSON string, variables map[string]interface{}) ([]*Prev
 			case "start":
 				walk(n.Nodes)
 			case "approver":
-				pn := &PreviewNode{
-					NodeId: n.Id, NodeName: n.Name, NodeType: "approver",
-				}
-				if n.Approver != nil {
-					pn.ApproverType = n.Approver.Type
-					pn.ApproveMode = n.Approver.ApproveMode
-					if pn.ApproveMode == "" {
-						pn.ApproveMode = consts.ApproveModeSingle
-					}
-					ids := append([]string{}, n.Approver.UserIds...)
-					ids = append(ids, n.Approver.RoleIds...)
-					ids = append(ids, n.Approver.DeptIds...)
-					pn.Approvers = ids
-					pn.Summary = approverSummary(n.Approver)
-				}
-				out = append(out, pn)
+				out = append(out, approverPreviewNode(n))
 				walk(n.Nodes)
 			case "cc":
-				pn := &PreviewNode{NodeId: n.Id, NodeName: n.Name, NodeType: "cc"}
-				if n.CC != nil {
-					pn.Approvers = append([]string{}, n.CC.UserIds...)
-					pn.Summary = fmt.Sprintf("抄送 %s", strings.Join(n.CC.UserIds, "、"))
-				}
-				out = append(out, pn)
+				out = append(out, ccPreviewNode(n))
 				walk(n.Nodes)
 			case "conditionGroup":
+				matchedBranch := matchedBranchIndex(n.Branches, variables)
 				pn := &PreviewNode{NodeId: n.Id, NodeName: n.Name, NodeType: "conditionGroup"}
-				matchedBranch := -1
-				defaultIdx := -1
-				for i, br := range n.Branches {
-					if br == nil {
-						continue
-					}
-					if br.IsDefault {
-						defaultIdx = i
-						continue
-					}
-					if matchedBranch < 0 && evalConditionExpr(br.Expression, variables) {
-						matchedBranch = i
-					}
-				}
-				if matchedBranch < 0 {
-					matchedBranch = defaultIdx
-				}
-				if matchedBranch >= 0 && matchedBranch < len(n.Branches) {
+				if matchedBranch >= 0 && matchedBranch < len(n.Branches) && n.Branches[matchedBranch] != nil {
 					br := n.Branches[matchedBranch]
 					pn.BranchKey = br.Key
 					pn.BranchName = br.Name
@@ -924,7 +995,20 @@ func PreviewFlowPath(treeJSON string, variables map[string]interface{}) ([]*Prev
 					pn.Matched = true
 				}
 				out = append(out, pn)
-				if matchedBranch >= 0 && matchedBranch < len(n.Branches) {
+				for i, br := range n.Branches {
+					if br == nil {
+						continue
+					}
+					branches = append(branches, &PreviewBranch{
+						Key:        br.Key,
+						Name:       br.Name,
+						Expression: br.Expression,
+						IsDefault:  br.IsDefault,
+						Matched:    i == matchedBranch,
+						Nodes:      collectPreviewNodes(br.Nodes, variables),
+					})
+				}
+				if matchedBranch >= 0 && matchedBranch < len(n.Branches) && n.Branches[matchedBranch] != nil {
 					walk(n.Branches[matchedBranch].Nodes)
 				}
 				walk(n.Nodes)
@@ -932,7 +1016,16 @@ func PreviewFlowPath(treeJSON string, variables map[string]interface{}) ([]*Prev
 		}
 	}
 	walk(tree.Nodes)
-	return out, nil
+	return out, branches, nil
+}
+
+// PreviewFlowPath 依据表单变量模拟评估条件分支，返回审批链路预览（向后兼容）。
+func PreviewFlowPath(treeJSON string, variables map[string]interface{}) ([]*PreviewNode, error) {
+	nodes, _, err := PreviewFlowPathWithBranches(treeJSON, variables)
+	if err != nil {
+		return nil, err
+	}
+	return nodes, nil
 }
 
 func approverSummary(a *ApproverNodeConfig) string {
@@ -990,9 +1083,9 @@ func evalConditionExpr(expr string, vars map[string]interface{}) bool {
 		}
 		return true
 	}
-	// 比较运算
+	// 比较运算（跳过单/双引号包裹的字符串字面量，避免 'a<=b' 误切分）
 	for _, op := range []string{"<=", ">=", "==", "!=", "<", ">"} {
-		if idx := strings.Index(e, op); idx > 0 {
+		if idx := indexTopLevelOp(e, op); idx > 0 {
 			left := strings.TrimSpace(e[:idx])
 			right := strings.TrimSpace(e[idx+len(op):])
 			lv := evalValue(left, vars)
@@ -1034,8 +1127,22 @@ func splitTopLevel(s, sep string) []string {
 	parts := make([]string, 0, 2)
 	depth := 0
 	start := 0
+	var quote byte
 	for i := 0; i < len(s); i++ {
-		switch s[i] {
+		ch := s[i]
+		if quote != 0 {
+			if ch == '\\' && i+1 < len(s) {
+				i++
+				continue
+			}
+			if ch == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch ch {
+		case '\'', '"':
+			quote = ch
 		case '(':
 			depth++
 		case ')':
@@ -1055,6 +1162,39 @@ func splitTopLevel(s, sep string) []string {
 		return nil
 	}
 	return parts
+}
+
+func indexTopLevelOp(s, op string) int {
+	depth := 0
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if quote != 0 {
+			if ch == '\\' && i+1 < len(s) {
+				i++
+				continue
+			}
+			if ch == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch ch {
+		case '\'', '"':
+			quote = ch
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		default:
+			if depth == 0 && strings.HasPrefix(s[i:], op) {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 func evalValue(token string, vars map[string]interface{}) interface{} {
@@ -1113,6 +1253,17 @@ func toFloat(v interface{}) (float64, bool) {
 }
 
 func compareValues(lv, rv interface{}, op string) bool {
+	// 任一侧为 nil 时绝不能按 "<nil>" 做字典序比较（防止未填金额误命中 > / >= 高额分支）。
+	if lv == nil || rv == nil {
+		switch op {
+		case "==":
+			return lv == nil && rv == nil
+		case "!=":
+			return !(lv == nil && rv == nil)
+		default:
+			return false
+		}
+	}
 	if lf, ok := toFloat(lv); ok {
 		if rf, ok := toFloat(rv); ok {
 			switch op {

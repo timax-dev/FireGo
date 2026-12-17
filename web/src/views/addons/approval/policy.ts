@@ -23,7 +23,255 @@ export interface FormFieldSchema {
   max?: number | null;
   showChinese?: boolean;
   maxNumber?: number;
+  /** 栅格宽度（12 栅格）：12=100%、6=1/2、4=1/3、3=1/4，缺省按 12 处理 */
+  colSpan?: number;
   [key: string]: any;
+}
+
+export interface FieldSpanOption {
+  span: number;
+  label: string;
+  title: string;
+  glyphClass: string;
+}
+
+export const FIELD_SPAN_OPTIONS: FieldSpanOption[] = [
+  { span: 12, label: '100%', title: '整行 100%', glyphClass: 'fd-width-glyph-full' },
+  { span: 6, label: '1/2', title: '半行 1/2', glyphClass: 'fd-width-glyph-half' },
+  { span: 4, label: '1/3', title: '三分之一行 1/3', glyphClass: 'fd-width-glyph-third' },
+  { span: 3, label: '1/4', title: '四分之一行 1/4', glyphClass: 'fd-width-glyph-quarter' },
+];
+
+/** 归一化字段栅格宽度：布局字段固定整行，非法值回退整行。 */
+export function normalizeFieldSpan(value: any, type?: string): number {
+  if (type === 'divider' || type === 'alert') return 12;
+  const span = Number(value);
+  return FIELD_SPAN_OPTIONS.some((opt) => opt.span === span) ? span : 12;
+}
+
+/** 字段宽度对应 12 栅格 CSS 类。 */
+export function fieldSpanClass(field: Pick<FormFieldSchema, 'colSpan' | 'type'> | null | undefined): string {
+  return `fd-span-${normalizeFieldSpan(field?.colSpan, field?.type)}`;
+}
+
+export interface ApprovalSnapshotDiff {
+  field: string;
+  label?: string;
+  before?: any;
+  after?: any;
+  beforeLabel?: string;
+  afterLabel?: string;
+}
+
+/** 快照 Diff 单侧展示文本：优先翻译后的 label，其次原始值，空值显示（空）。 */
+export function formatSnapshotDiffValue(
+  item: ApprovalSnapshotDiff | null | undefined,
+  side: 'before' | 'after'
+): string {
+  if (!item) return '';
+  const label = side === 'before' ? item.beforeLabel : item.afterLabel;
+  const raw = side === 'before' ? item.before : item.after;
+  if (label !== undefined && label !== null && String(label).trim() !== '') {
+    return String(label);
+  }
+  if (raw === null || raw === undefined || raw === '') return '（空）';
+  if (typeof raw === 'object') {
+    try {
+      return JSON.stringify(raw);
+    } catch {
+      return String(raw);
+    }
+  }
+  return String(raw);
+}
+
+/** 格式化一条字段修改记录，返回字段名与修改前后文本。 */
+export function formatSnapshotDiff(item: ApprovalSnapshotDiff | null | undefined): {
+  label: string;
+  before: string;
+  after: string;
+} {
+  return {
+    label: String(item?.label || item?.field || ''),
+    before: formatSnapshotDiffValue(item, 'before'),
+    after: formatSnapshotDiffValue(item, 'after'),
+  };
+}
+
+export const RESERVED_FIELD_NAMES = ['bizType', 'bizTitle', 'flowName', 'summary'];
+
+const ENGINE_RESERVED_PREFIXES = ['fallback_', 'proxy_', 'reassign_', 'transfer_', 'sign_', '_gflow_'];
+
+/** 剥离提交/重提表单数据中的系统保留键与引擎保留键，防止旧摘要固化或引擎拒绝写入。 */
+export function stripReservedVariables(vars: Record<string, any> | null | undefined): Record<string, any> {
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(vars || {})) {
+    const key = String(k || '').trim();
+    if (!key) continue;
+    if (RESERVED_FIELD_NAMES.includes(key) || key === 'bizId' || key === 'jumpPath' || key === 'flowKey' || key === 'instanceId') {
+      continue;
+    }
+    if (key === '_sequentialAssignees' || ENGINE_RESERVED_PREFIXES.some((p) => key.startsWith(p))) {
+      continue;
+    }
+    out[key] = v;
+  }
+  return out;
+}
+
+/** 拍平树形受控数据源供 select/radio/checkbox 渲染与只读翻译，保留层级路径标签。 */
+export function flattenTreeOptions(
+  items: Array<Record<string, any>> = [],
+  parentPath = ''
+): Array<{ label: string; value: any; rawLabel: string }> {
+  const out: Array<{ label: string; value: any; rawLabel: string }> = [];
+  for (const item of items || []) {
+    if (!item) continue;
+    const rawLabel = String(item.label ?? item.value ?? '');
+    const fullLabel = parentPath ? `${parentPath} / ${rawLabel}` : rawLabel;
+    out.push({ label: fullLabel, value: item.value, rawLabel });
+    if (Array.isArray(item.children) && item.children.length > 0) {
+      out.push(...flattenTreeOptions(item.children, fullLabel));
+    }
+  }
+  return out;
+}
+
+/** 统一校验表单字段与明细子表子列必填项；通过返回空字符串，否则返回首个缺失项文案。 */
+export function validateFormValues(
+  schemaFields: Array<FormFieldSchema> = [],
+  values: Record<string, any> | null | undefined = {}
+): string {
+  const isEmpty = (val: any) =>
+    val === undefined ||
+    val === null ||
+    (typeof val === 'string' && val.trim() === '') ||
+    (Array.isArray(val) && val.length === 0);
+
+  for (const f of schemaFields || []) {
+    if (!f || isLayoutFieldType(f.type)) continue;
+    const val = values?.[f.name];
+    if (f.required && isEmpty(val)) {
+      return `请填写必填项：${f.label || f.name}`;
+    }
+    if (f.type === 'subtable' && Array.isArray(val) && val.length > 0 && Array.isArray(f.columns)) {
+      for (let rowIdx = 0; rowIdx < val.length; rowIdx++) {
+        const row = val[rowIdx] || {};
+        for (const col of f.columns) {
+          if (!col?.required) continue;
+          if (isEmpty(row[col.key])) {
+            return `请填写必填项：${f.label || f.name}第${rowIdx + 1}行·${col.label || col.key}`;
+          }
+        }
+      }
+    }
+  }
+  return '';
+}
+
+export function isLayoutFieldType(type?: string): boolean {
+  return type === 'divider' || type === 'alert';
+}
+
+/**
+ * 校验表单字段标识（流程变量名）：
+ * 必填、^[A-Za-z][A-Za-z0-9_]{0,47}$（兼容历史 camelCase 字段）、不得使用系统保留键、同表单唯一。
+ * 返回空字符串表示合法，否则返回可读错误信息。
+ */
+export function validateFieldName(
+  name: any,
+  allFields: Array<{ name?: string; type?: string }> = [],
+  currentIndex = -1
+): string {
+  const value = String(name ?? '').trim();
+  if (!value) return '字段标识不能为空';
+  if (RESERVED_FIELD_NAMES.includes(value)) return '字段标识不能使用系统保留字段名';
+  if (!/^[A-Za-z][A-Za-z0-9_]{0,47}$/.test(value)) {
+    return '字段标识需以字母开头，仅支持字母（含大小写）、数字、下划线，最多 48 位';
+  }
+  const fields = Array.isArray(allFields) ? allFields : [];
+  for (let i = 0; i < fields.length; i++) {
+    if (i === currentIndex) continue;
+    const f = fields[i];
+    if (!f) continue;
+    if (String(f.name ?? '').trim() === value) {
+      return '字段标识在当前表单中重复';
+    }
+  }
+  return '';
+}
+
+/** 明细子表整列求和：忽略空行/非数字/异常值，保留两位小数避免浮点误差。 */
+export function sumSubtableColumn(
+  rows: Array<Record<string, any>> = [],
+  columnKey = ''
+): number {
+  let sum = 0;
+  for (const row of rows || []) {
+    if (!row || !columnKey) continue;
+    const raw = row[columnKey];
+    if (raw === null || raw === undefined || raw === '') continue;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) continue;
+    sum += n;
+  }
+  return Math.round((sum + Number.EPSILON) * 100) / 100;
+}
+
+export interface ApprovalCategoryNode {
+  id: number;
+  pid: number;
+  name: string;
+  code: string;
+  sort?: number;
+  flowCount?: number;
+  totalFlowCount?: number;
+  children?: ApprovalCategoryNode[];
+  [key: string]: any;
+}
+
+/** 流程分类树关键字过滤：匹配名称或编码，保留命中子节点的父级路径。 */
+export function filterCategoryTree(
+  nodes: ApprovalCategoryNode[] = [],
+  keyword = ''
+): ApprovalCategoryNode[] {
+  const kw = String(keyword || '').trim().toLowerCase();
+  if (!kw) return nodes || [];
+  const walk = (list: ApprovalCategoryNode[]): ApprovalCategoryNode[] => {
+    const out: ApprovalCategoryNode[] = [];
+    for (const node of list || []) {
+      if (!node) continue;
+      const selfMatch =
+        String(node.name || '').toLowerCase().includes(kw) ||
+        String(node.code || '').toLowerCase().includes(kw);
+      const matchedChildren = walk(node.children || []);
+      if (selfMatch) {
+        out.push({ ...node, children: node.children || [] });
+      } else if (matchedChildren.length > 0) {
+        out.push({ ...node, children: matchedChildren });
+      }
+    }
+    return out;
+  };
+  return walk(nodes || []);
+}
+
+/** 从分类树中移除指定节点及其整棵子树（用于编辑时屏蔽自身与下级作为父级）。 */
+export function excludeCategorySubtree(
+  nodes: ApprovalCategoryNode[] = [],
+  excludeId: number
+): ApprovalCategoryNode[] {
+  if (!excludeId) return nodes || [];
+  const walk = (list: ApprovalCategoryNode[]): ApprovalCategoryNode[] => {
+    const out: ApprovalCategoryNode[] = [];
+    for (const node of list || []) {
+      if (!node) continue;
+      if (Number(node.id) === Number(excludeId)) continue;
+      out.push({ ...node, children: walk(node.children || []) });
+    }
+    return out;
+  };
+  return walk(nodes || []);
 }
 
 export interface ApproverSpec {

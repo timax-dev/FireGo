@@ -100,7 +100,9 @@ func validateFormSchema(schemaJSON string) (string, error) {
 		seen[name] = true
 		typ := strings.TrimSpace(fmt.Sprintf("%v", f["type"]))
 		switch typ {
-		case "input", "textarea", "number", "select", "radio", "checkbox", "date", "switch", "file", "user":
+		case "input", "textarea", "number", "money", "select", "radio", "checkbox",
+			"date", "daterange", "switch", "phone", "file", "image", "user",
+			"dept", "subtable", "divider", "alert":
 		default:
 			return "", gerror.Newf("表单字段「%s」类型不合法：%s", name, typ)
 		}

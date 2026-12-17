@@ -5,6 +5,7 @@
         <div class="form-studio">
           <n-spin :show="loading" description="加载表单模板..." class="form-studio-spin">
             <FormDesignerCore
+              ref="coreRef"
               v-model="fields"
               :title="formValue.name || '新建表单模板'"
               :description="formValue.description"
@@ -91,7 +92,6 @@
   import type { FormFieldSchema } from '../policy';
   import {
     formRules,
-    isLayoutField,
     newFormState,
     parseFormSchema,
     type FormState,
@@ -107,6 +107,7 @@
   const loading = ref(false);
   const saving = ref(false);
   const formRef = ref<any>(null);
+  const coreRef = ref<any>(null);
   const formValue = ref<FormState>(newFormState(null));
   const fields = ref<FormFieldSchema[]>([]);
   const dicts = ref<Array<Record<string, any>>>([]);
@@ -167,14 +168,7 @@
       metaDrawerVisible.value = true;
       return;
     }
-    const dataFields = fields.value.filter((f) => !isLayoutField(f.type));
-    const names = dataFields.map((f) => String(f.name || '').trim());
-    if (names.some((n) => !n)) {
-      message.error('存在未填写字段名的控件，请检查属性面板');
-      return;
-    }
-    if (new Set(names).size !== names.length) {
-      message.error('字段名（流程变量名）不能重复');
+    if (coreRef.value?.validateAllFieldNames && !coreRef.value.validateAllFieldNames()) {
       return;
     }
     saving.value = true;

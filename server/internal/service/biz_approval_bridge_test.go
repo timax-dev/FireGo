@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 
+	"hotgo/internal/consts"
+	"hotgo/internal/model"
 	"hotgo/internal/model/input/sysin"
 )
 
@@ -217,4 +219,57 @@ func TestBizApprovalBridge(t *testing.T) {
 			t.Fatalf("模块列表排序或兼容回退异常: %+v", list)
 		}
 	})
+}
+
+func TestFormDataSourceRegistry(t *testing.T) {
+	ctx := context.WithValue(context.Background(), consts.ContextHTTPKey, &model.Context{
+		User: &model.Identity{Id: 11, TenantId: 8},
+	})
+	key := "bridge_custom_ds_test"
+	t.Cleanup(func() { UnregisterFormDataSource(key) })
+
+	var gotTenant int64
+	RegisterFormDataSource(&sysin.FormDataSourceMeta{
+		Key: key, Label: "测试数据源", Description: "registry test",
+	}, func(ctx context.Context, tenantId int64, keyword string, params map[string]interface{}) ([]*sysin.FormDataSourceOption, error) {
+		gotTenant = tenantId
+		return []*sysin.FormDataSourceOption{{
+			Label: "选项-" + keyword,
+			Value: "v1",
+			Children: []*sysin.FormDataSourceOption{
+				{Label: "子项", Value: "v1-1"},
+			},
+			Extra: map[string]interface{}{"tenant": tenantId},
+		}}, nil
+	})
+
+	found := false
+	for _, meta := range ListFormDataSources() {
+		if meta != nil && meta.Key == key && meta.Label == "测试数据源" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("已注册数据源未出现在列表: %+v", ListFormDataSources())
+	}
+
+	opts, err := QueryFormDataSource(ctx, &sysin.FormDataSourceQueryInp{
+		Key: key, Keyword: "abc", Params: map[string]interface{}{"tenantId": 99},
+	})
+	if err != nil {
+		t.Fatalf("查询自定义数据源失败: %v", err)
+	}
+	if gotTenant != 8 || len(opts) != 1 || opts[0].Label != "选项-abc" || len(opts[0].Children) != 1 {
+		t.Fatalf("数据源解析结果异常: tenant=%d opts=%+v", gotTenant, opts)
+	}
+
+	if _, err = QueryFormDataSource(ctx, &sysin.FormDataSourceQueryInp{Key: "missing_ds"}); err == nil {
+		t.Fatal("未注册数据源应返回错误")
+	}
+	noTenantCtx := context.WithValue(context.Background(), consts.ContextHTTPKey, &model.Context{
+		User: &model.Identity{Id: 1, TenantId: 0},
+	})
+	if _, err = QueryFormDataSource(noTenantCtx, &sysin.FormDataSourceQueryInp{Key: key}); err == nil {
+		t.Fatal("缺少租户身份应拒绝查询数据源")
+	}
 }

@@ -137,3 +137,35 @@ func (c *cFlow) Import(ctx context.Context, req *flow.ImportReq) (res *flow.Impo
 	res.FlowListModel = data
 	return
 }
+
+func (c *cFlow) CategoryList(ctx context.Context, req *flow.CategoryListReq) (res *flow.CategoryListRes, err error) {
+	data, err := service.SysFlow().Categories(ctx)
+	if err != nil {
+		return
+	}
+	if data == nil {
+		data = &sysin.FlowCategoryListModel{
+			List: []*sysin.FlowCategoryModel{},
+			Tree: []*sysin.FlowCategoryModel{},
+		}
+	}
+	if data.List == nil {
+		data.List = []*sysin.FlowCategoryModel{}
+	}
+	if data.Tree == nil {
+		data.Tree = []*sysin.FlowCategoryModel{}
+	}
+	res = new(flow.CategoryListRes)
+	res.FlowCategoryListModel = data
+	return
+}
+
+func (c *cFlow) CategoryEdit(ctx context.Context, req *flow.CategoryEditReq) (res *flow.CategoryEditRes, err error) {
+	err = service.SysFlow().CategoryEdit(ctx, &req.FlowCategoryEditInp)
+	return
+}
+
+func (c *cFlow) CategoryDelete(ctx context.Context, req *flow.CategoryDeleteReq) (res *flow.CategoryDeleteRes, err error) {
+	err = service.SysFlow().CategoryDelete(ctx, &req.FlowCategoryDeleteInp)
+	return
+}

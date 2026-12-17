@@ -90,3 +90,23 @@ func (c *cForm) Import(ctx context.Context, req *form.ImportReq) (res *form.Impo
 	res.FormListModel = data
 	return
 }
+
+func (c *cForm) DataSources(ctx context.Context, req *form.DataSourcesReq) (res *form.DataSourcesRes, err error) {
+	data, err := service.SysForm().DataSources(ctx)
+	if err != nil {
+		return
+	}
+	res = new(form.DataSourcesRes)
+	res.FormDataSourceListModel = data
+	return
+}
+
+func (c *cForm) DataSourceQuery(ctx context.Context, req *form.DataSourceQueryReq) (res *form.DataSourceQueryRes, err error) {
+	data, err := service.SysForm().QueryDataSource(ctx, &req.FormDataSourceQueryInp)
+	if err != nil {
+		return
+	}
+	res = new(form.DataSourceQueryRes)
+	res.FormDataSourceQueryModel = data
+	return
+}

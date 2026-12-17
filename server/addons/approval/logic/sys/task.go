@@ -171,7 +171,8 @@ func (s *sSysTask) Approve(ctx context.Context, in *sysin.TaskApproveInp) (err e
 	if err = requireApprovalModule(ctx); err != nil {
 		return
 	}
-	if _, _, err = requireTenantIdentity(ctx); err != nil {
+	tenantId, userId, err := requireTenantIdentity(ctx)
+	if err != nil {
 		return
 	}
 	if in == nil || strings.TrimSpace(in.TaskId) == "" {
@@ -183,11 +184,18 @@ func (s *sSysTask) Approve(ctx context.Context, in *sysin.TaskApproveInp) (err e
 	}
 	actor := actorFromCtx(ctx, false)
 	ts := e.WF.GetTaskService()
+	attachTask, err := prepareTaskAttachments(ctx, e, actor, in.TaskId, in.Attachments)
+	if err != nil {
+		return err
+	}
 	if err = ensureTaskClaimed(ctx, ts, actor, in.TaskId); err != nil {
 		return gerror.Wrap(err, "认领审批任务失败")
 	}
 	if err = ts.Approve(ctx, actor, in.TaskId, strings.TrimSpace(in.Comment), nil); err != nil {
 		return gerror.Wrap(err, "审批通过失败")
+	}
+	if err = saveAttachmentsForTask(ctx, tenantId, userId, actor.UserName, "approve", in.TaskId, attachTask, in.Attachments); err != nil {
+		return err
 	}
 	return nil
 }
@@ -196,7 +204,8 @@ func (s *sSysTask) Reject(ctx context.Context, in *sysin.TaskRejectInp) (err err
 	if err = requireApprovalModule(ctx); err != nil {
 		return
 	}
-	if _, _, err = requireTenantIdentity(ctx); err != nil {
+	tenantId, userId, err := requireTenantIdentity(ctx)
+	if err != nil {
 		return
 	}
 	if in == nil || strings.TrimSpace(in.TaskId) == "" {
@@ -212,11 +221,18 @@ func (s *sSysTask) Reject(ctx context.Context, in *sysin.TaskRejectInp) (err err
 	}
 	actor := actorFromCtx(ctx, false)
 	ts := e.WF.GetTaskService()
+	attachTask, err := prepareTaskAttachments(ctx, e, actor, in.TaskId, in.Attachments)
+	if err != nil {
+		return err
+	}
 	if err = ensureTaskClaimed(ctx, ts, actor, in.TaskId); err != nil {
 		return gerror.Wrap(err, "认领审批任务失败")
 	}
 	if err = ts.Reject(ctx, actor, in.TaskId, comment, nil); err != nil {
 		return gerror.Wrap(err, "审批驳回失败")
+	}
+	if err = saveAttachmentsForTask(ctx, tenantId, userId, actor.UserName, "reject", in.TaskId, attachTask, in.Attachments); err != nil {
+		return err
 	}
 	return nil
 }
@@ -225,7 +241,7 @@ func (s *sSysTask) Transfer(ctx context.Context, in *sysin.TaskTransferInp) (err
 	if err = requireApprovalModule(ctx); err != nil {
 		return
 	}
-	tenantId, _, err := requireTenantIdentity(ctx)
+	tenantId, userId, err := requireTenantIdentity(ctx)
 	if err != nil {
 		return
 	}
@@ -250,11 +266,18 @@ func (s *sSysTask) Transfer(ctx context.Context, in *sysin.TaskTransferInp) (err
 	}
 	actor := actorFromCtx(ctx, false)
 	ts := e.WF.GetTaskService()
+	attachTask, err := prepareTaskAttachments(ctx, e, actor, in.TaskId, in.Attachments)
+	if err != nil {
+		return err
+	}
 	if err = ensureTaskClaimed(ctx, ts, actor, in.TaskId); err != nil {
 		return gerror.Wrap(err, "认领审批任务失败")
 	}
 	if err = ts.Transfer(ctx, actor, in.TaskId, strconv.FormatInt(in.ToUserId, 10), strings.TrimSpace(in.Reason)); err != nil {
 		return gerror.Wrap(err, "转办失败")
+	}
+	if err = saveAttachmentsForTask(ctx, tenantId, userId, actor.UserName, "transfer", in.TaskId, attachTask, in.Attachments); err != nil {
+		return err
 	}
 	return nil
 }

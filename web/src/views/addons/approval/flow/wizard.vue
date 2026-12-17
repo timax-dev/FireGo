@@ -113,6 +113,7 @@
 
               <div v-if="formMode === 'embedded'" class="step-form-core-box">
                 <FormDesignerCore
+                  ref="embeddedFormCoreRef"
                   v-model="embeddedFields"
                   :title="formValue.name || '流程内嵌表单'"
                   :description="formValue.description"
@@ -403,7 +404,7 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, reactive, ref } from 'vue';
+  import { computed, nextTick, reactive, ref } from 'vue';
   import { useMessage } from 'naive-ui';
   import {
     AccountBookOutlined,
@@ -426,6 +427,7 @@
     FlowPublish,
     FormOptions,
     FlowApproverOptions,
+    FlowCategoryList,
   } from '@/api/addons/approval';
   import {
     addConditionBranch,
@@ -442,6 +444,7 @@
     removeConditionBranch,
     removeTreeNode,
     updateConditionBranch,
+    validateFieldName,
     type ConditionBranch,
     type FlowTreeNode,
     type FormFieldSchema,
@@ -466,12 +469,15 @@
   const dict = useDictStore();
 
   const showDrawer = ref(false);
+  const embeddedFormCoreRef = ref<any>(null);
   const saving = ref(false);
   const publishing = ref(false);
   const step = ref(0);
   const advTab = ref<'starter' | 'approver'>('starter');
   const basicFormRef = ref<any>(null);
   const formValue = ref<FlowState>(newFlowState(null));
+  const categories = ref<Array<Record<string, any>>>([]);
+  let currentIsNewFlow = false;
 
   const stepItems = [
     { label: '基础设置' },
@@ -554,8 +560,12 @@
   const jsonWidth = computed(() => adaModalWidth(720));
 
   const categoryOptions = computed(() => {
-    const opts = dict.getOptionUnRef('approvalCategory') || [];
+    const opts = (categories.value || [])
+      .filter((c: any) => c && c.code)
+      .map((c: any) => ({ label: c.name || c.code, value: c.code }));
     if (opts.length > 0) return opts;
+    const dictOpts = dict.getOptionUnRef('approvalCategory') || [];
+    if (dictOpts.length > 0) return dictOpts;
     return [
       { label: '政务审批', value: 'gov' },
       { label: '行政审批', value: 'admin' },
@@ -564,6 +574,25 @@
       { label: '其他', value: 'other' },
     ];
   });
+
+  function ensureNewFlowCategory() {
+    if (!currentIsNewFlow) return;
+    const opts = categoryOptions.value;
+    if (opts.length > 0 && !opts.some((o: any) => o.value === formValue.value.category)) {
+      formValue.value.category = opts[0].value;
+    }
+  }
+
+  function loadCategories() {
+    return FlowCategoryList()
+      .then((res: any) => {
+        categories.value = res?.list || [];
+        ensureNewFlowCategory();
+      })
+      .catch(() => {
+        categories.value = [];
+      });
+  }
   const userOptions = computed(() =>
     approverOptions.users.map((u: any) => ({ label: u.name || u.username || String(u.id), value: String(u.id) }))
   );
@@ -836,6 +865,26 @@
       step.value = 0;
       return;
     }
+    if (formMode.value === 'embedded' && embeddedFields.value.length > 0) {
+      if (embeddedFormCoreRef.value?.validateAllFieldNames) {
+        if (!embeddedFormCoreRef.value.validateAllFieldNames()) {
+          step.value = 1;
+          return;
+        }
+      } else {
+        for (let i = 0; i < embeddedFields.value.length; i++) {
+          const f = embeddedFields.value[i];
+          if (!f || f.type === 'divider' || f.type === 'alert') continue;
+          const err = validateFieldName(f.name, embeddedFields.value, i);
+          if (err) {
+            step.value = 1;
+            nextTick(() => embeddedFormCoreRef.value?.validateAllFieldNames?.());
+            message.error(`表单字段「${f.label || f.name || i + 1}」：${err}`);
+            return;
+          }
+        }
+      }
+    }
     if (treeNodes.value.length === 0) {
       message.warning('请至少配置一个审批节点');
       step.value = 2;
@@ -871,7 +920,7 @@
       'approvalApproverType',
       'approvalSignMode',
       'approvalSelfApproval',
-      'approvalEmptyApprover',
+      'approvalEmptyPolicy',
       'approvalRejectStrategy',
     ]);
     return Promise.all([
@@ -889,6 +938,7 @@
           formOptions.value = res?.list || [];
         })
         .catch(() => {}),
+      loadCategories(),
     ]);
   }
 
@@ -914,17 +964,20 @@
     selectedBizType.value = parsed.bizBinding?.bizType ? String(parsed.bizBinding.bizType) : null;
   }
 
-  function openModal(record: Record<string, any> | null) {
+  function openModal(record: Record<string, any> | null, defaultCategory = '') {
     showDrawer.value = true;
     selectedNode.value = null;
     nodeDrawerShow.value = false;
     branchDrawerShow.value = false;
     advTab.value = 'starter';
+    currentIsNewFlow = !record || !record.id;
     loadOptions();
     if (!record || !record.id) {
       step.value = 0;
+      const initialCategory = defaultCategory || categoryOptions.value[0]?.value || '';
       formValue.value = newFlowState({
         flowKey: `flow_${Date.now().toString(36)}`,
+        category: initialCategory,
       });
       formMode.value = 'embedded';
       formIdSelected.value = null;

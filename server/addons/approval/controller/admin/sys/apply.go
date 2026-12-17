@@ -50,3 +50,13 @@ func (c *cApply) Submit(ctx context.Context, req *apply.SubmitReq) (res *apply.S
 	res.ApplySubmitModel = data
 	return
 }
+
+func (c *cApply) Resubmit(ctx context.Context, req *apply.ResubmitReq) (res *apply.ResubmitRes, err error) {
+	data, err := service.SysApply().Resubmit(ctx, &req.ApplyResubmitInp)
+	if err != nil {
+		return
+	}
+	res = new(apply.ResubmitRes)
+	res.ApplyResubmitModel = data
+	return
+}

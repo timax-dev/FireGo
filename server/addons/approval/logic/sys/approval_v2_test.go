@@ -21,12 +21,14 @@ import (
 )
 
 type v2TreeNode struct {
-	Id       string                 `json:"id"`
-	Type     string                 `json:"type"`
-	Name     string                 `json:"name"`
-	Approver map[string]interface{} `json:"approver,omitempty"`
-	CC       map[string]interface{} `json:"cc,omitempty"`
-	Nodes    []*v2TreeNode          `json:"nodes,omitempty"`
+	Id                string                 `json:"id"`
+	Type              string                 `json:"type"`
+	Name              string                 `json:"name"`
+	Approver          map[string]interface{} `json:"approver,omitempty"`
+	CC                map[string]interface{} `json:"cc,omitempty"`
+	Timeout           map[string]interface{} `json:"timeout,omitempty"`
+	ActionPermissions map[string]bool        `json:"actionPermissions,omitempty"`
+	Nodes             []*v2TreeNode          `json:"nodes,omitempty"`
 }
 
 func v2ApproverNode(id, name string, userIDs []string, mode string) *v2TreeNode {
@@ -277,7 +279,8 @@ func TestApprovalCenterV2(t *testing.T) {
 		deadline := time.Now().Add(3 * time.Second)
 		noticeFound := false
 		for !noticeFound && time.Now().Before(deadline) {
-			cnt, qerr := g.DB().Model("hg_admin_notice").Where("tenant_id", 8).Where("remark", "approval_cc").
+			cnt, qerr := g.DB().Model("hg_admin_notice").Where("tenant_id", 8).
+				WhereLike("remark", `%"kind":"cc"%`).
 				WhereLike("content", "%"+inst+"%").Count()
 			if qerr == nil && cnt > 0 {
 				noticeFound = true
@@ -285,7 +288,7 @@ func TestApprovalCenterV2(t *testing.T) {
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
-		approvalTenantCheck(t, "V2-02 抄送站内通知写入 hg_admin_notice", noticeFound, "remark=approval_cc")
+		approvalTenantCheck(t, "V2-02 抄送站内通知写入 hg_admin_notice", noticeFound, `remark contains kind=cc`)
 	})
 
 	t.Run("V2-03 角色候选任务签收与取消签收", func(t *testing.T) {
@@ -832,7 +835,7 @@ func TestApprovalCenterV2(t *testing.T) {
 		assignInst := v2Submit(t, user13Ctx, roleFlow, map[string]interface{}{"title": "直接指派测试"})
 		candItem := v2WaitInboxNodes(t, user11Ctx, "todo", assignInst, "", 5*time.Second)
 		if err = approvalservice.SysMonitor().Assign(adminCtx, &approvalin.MonitorAssignInp{
-			TaskId: candItem.TaskId, Assignee: 12,
+			TaskId: candItem.TaskId, Assignee: 12, Reason: "管理员直接指派",
 		}); err != nil {
 			t.Fatalf("管理员直接指派失败: %v", err)
 		}
@@ -947,7 +950,7 @@ func TestApprovalCenterV2(t *testing.T) {
 		draftRes, derr := approvalservice.SysFlow().SaveDraft(adminCtx, &approvalin.FlowSaveInp{
 			FlowKey: draftFlowKey, Name: "未发布草稿流程", Category: "finance", FormId: draftFormId,
 			TreeJson: `{"nodes":[{"id":"n_d1","type":"approver","name":"初审","approver":{"type":"user","userIds":["8"],"approveMode":"single"}}]}`,
-			Status: 1, Sort: 1,
+			Status:   1, Sort: 1,
 		})
 		if derr != nil || draftRes == nil {
 			t.Fatalf("保存草稿流程失败: %v", derr)

@@ -442,7 +442,7 @@ func (s *sSysTask) Delegate(ctx context.Context, in *sysin.TaskDelegateInp) (err
 	if err = requireApprovalModule(ctx); err != nil {
 		return
 	}
-	tenantId, _, err := requireTenantIdentity(ctx)
+	tenantId, userId, err := requireTenantIdentity(ctx)
 	if err != nil {
 		return
 	}
@@ -458,11 +458,18 @@ func (s *sSysTask) Delegate(ctx context.Context, in *sysin.TaskDelegateInp) (err
 	}
 	actor := actorFromCtx(ctx, false)
 	ts := e.WF.GetTaskService()
+	attachTask, err := prepareTaskAttachments(ctx, e, actor, in.TaskId, in.Attachments)
+	if err != nil {
+		return err
+	}
 	if err = ensureTaskClaimed(ctx, ts, actor, in.TaskId); err != nil {
 		return gerror.Wrap(err, "认领审批任务失败")
 	}
 	if err = ts.Delegate(ctx, actor, in.TaskId, strconv.FormatInt(in.ToUserId, 10), strings.TrimSpace(in.Reason)); err != nil {
 		return gerror.Wrap(err, "委派任务失败")
+	}
+	if err = saveAttachmentsForTask(ctx, tenantId, userId, actor.UserName, "delegate", in.TaskId, attachTask, in.Attachments); err != nil {
+		return err
 	}
 	return nil
 }
@@ -491,7 +498,8 @@ func (s *sSysTask) Return(ctx context.Context, in *sysin.TaskReturnInp) (err err
 	if err = requireApprovalModule(ctx); err != nil {
 		return
 	}
-	if _, _, err = requireTenantIdentity(ctx); err != nil {
+	tenantId, userId, err := requireTenantIdentity(ctx)
+	if err != nil {
 		return
 	}
 	if in == nil || strings.TrimSpace(in.TaskId) == "" {
@@ -506,11 +514,18 @@ func (s *sSysTask) Return(ctx context.Context, in *sysin.TaskReturnInp) (err err
 	}
 	actor := actorFromCtx(ctx, false)
 	ts := e.WF.GetTaskService()
+	attachTask, err := prepareTaskAttachments(ctx, e, actor, in.TaskId, in.Attachments)
+	if err != nil {
+		return err
+	}
 	if err = ensureTaskClaimed(ctx, ts, actor, in.TaskId); err != nil {
 		return gerror.Wrap(err, "认领审批任务失败")
 	}
 	if err = ts.Return(ctx, actor, in.TaskId, strings.TrimSpace(in.TargetActivityId), strings.TrimSpace(in.Reason)); err != nil {
 		return gerror.Wrap(err, "回退任务失败")
+	}
+	if err = saveAttachmentsForTask(ctx, tenantId, userId, actor.UserName, "rollback", in.TaskId, attachTask, in.Attachments); err != nil {
+		return err
 	}
 	return nil
 }

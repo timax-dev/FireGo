@@ -307,6 +307,34 @@ func init() {
 
 标杆参考：`server/addons/cms/logic/sys/approval_callback.go`、`server/addons/cms/logic/sys/article.go`。
 
+### 7.2 受控表单数据源注册（`RegisterFormDataSource`）
+
+审批表单设计器的 `select`/`radio`/`checkbox` 支持「静态选项 / 系统字典 / 受控数据源」三选一；业务插件可为动态表单提供**服务端安全解析**的选项数据源（禁止浏览器直连任意外部 URL，杜绝 SSRF）：
+
+```go
+// 在任意插件（或主模块注册钩子）的 init() 中：
+func init() {
+    isc.RegisterFormDataSource(
+        &sysin.FormDataSourceMeta{
+            Key:         "contract_types",   // 全局唯一 key，表单字段通过 dataSourceKey 引用
+            Label:       "合同类型",
+            Description: "本租户启用的合同类型选项",
+        },
+        func(ctx context.Context, tenantId int64, keyword string, params map[string]interface{}) ([]*sysin.FormDataSourceOption, error) {
+            // tenantId 由主模块服务端从身份上下文提取，客户端无法伪造
+            return []*sysin.FormDataSourceOption{
+                {Label: "采购合同", Value: "purchase", Extra: map[string]interface{}{"code": "CG"}},
+                {Label: "服务合同", Value: "service", Children: []*sysin.FormDataSourceOption{}},
+            }, nil
+        },
+    )
+}
+```
+
+- 主模块桥接契约（只追加，不改 `internal/library/`）：`server/internal/model/input/sysin/approval_bridge.go` 的 `FormDataSourceMeta` / `FormDataSourceOption` / `FormDataSourceQueryInp` / `FormDataSourceResolver` 与 `server/internal/service/sys.go` 的 `RegisterFormDataSource` / `ListFormDataSources` / `QueryFormDataSource` / `UnregisterFormDataSource`。
+- 解析器签名固定 `resolver(ctx, tenantId, keyword, params)`，实现必须按 `tenantId` 强制租户隔离；审批插件已内置 `tenant_depts`（本租户启用部门树）与 `tenant_members`（本租户在职成员，`keyword` 模糊过滤，单次最多 100 条）。
+- 前端通过审批表单接口 `GET /tenant/approval/form/dataSources` 与 `POST /tenant/approval/form/dataSourceQuery` 消费；`FormRenderer` 自带结果缓存与只读态 `value -> label` 翻译。
+
 ## 8. 隐式注册
 
 `server/addons/modules/<addonName>.go` 仅一行匿名导入：

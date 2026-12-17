@@ -620,6 +620,10 @@ func (s *sSysMonitor) Reassign(ctx context.Context, in *sysin.MonitorReassignInp
 	if in == nil || strings.TrimSpace(in.TaskId) == "" {
 		return gerror.New("任务ID不能为空")
 	}
+	reason := strings.TrimSpace(in.Reason)
+	if reason == "" {
+		return gerror.New("改派原因不能为空")
+	}
 	if err = ensureMemberActiveInTenant(ctx, tenantId, in.NewAssignee); err != nil {
 		return err
 	}
@@ -627,7 +631,7 @@ func (s *sSysMonitor) Reassign(ctx context.Context, in *sysin.MonitorReassignInp
 	if eerr != nil {
 		return eerr
 	}
-	if _, rerr := e.WF.GetTaskService().Reassign(ctx, actorFromCtx(ctx, true), strings.TrimSpace(in.TaskId), strconv.FormatInt(in.NewAssignee, 10), strings.TrimSpace(in.Reason)); rerr != nil {
+	if _, rerr := e.WF.GetTaskService().Reassign(ctx, actorFromCtx(ctx, true), strings.TrimSpace(in.TaskId), strconv.FormatInt(in.NewAssignee, 10), reason); rerr != nil {
 		return gerror.Wrap(rerr, "强制改派任务失败")
 	}
 	return nil
@@ -641,6 +645,10 @@ func (s *sSysMonitor) Assign(ctx context.Context, in *sysin.MonitorAssignInp) (e
 	if in == nil || strings.TrimSpace(in.TaskId) == "" {
 		return gerror.New("任务ID不能为空")
 	}
+	reason := strings.TrimSpace(in.Reason)
+	if reason == "" {
+		return gerror.New("指派原因不能为空")
+	}
 	if err = ensureMemberActiveInTenant(ctx, tenantId, in.Assignee); err != nil {
 		return err
 	}
@@ -648,8 +656,14 @@ func (s *sSysMonitor) Assign(ctx context.Context, in *sysin.MonitorAssignInp) (e
 	if eerr != nil {
 		return eerr
 	}
-	if aerr := e.WF.GetTaskService().SetAssignee(ctx, actorFromCtx(ctx, true), strings.TrimSpace(in.TaskId), strconv.FormatInt(in.Assignee, 10)); aerr != nil {
+	adminActor := actorFromCtx(ctx, true)
+	taskId := strings.TrimSpace(in.TaskId)
+	if aerr := e.WF.GetTaskService().SetAssignee(ctx, adminActor, taskId, strconv.FormatInt(in.Assignee, 10)); aerr != nil {
 		return gerror.Wrap(aerr, "直接指派任务失败")
+	}
+	// 将管理员填写的指派原因落盘留痕，确保与 Reassign / ProxyAudit 审计可追溯性一致。
+	if _, cerr := e.WF.GetTaskService().AddTaskComment(ctx, adminActor, taskId, "[管理员直接指派] "+reason); cerr != nil {
+		g.Log().Warningf(ctx, "直接指派审计留痕写入失败 task=%s err=%v", taskId, cerr)
 	}
 	return nil
 }

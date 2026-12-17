@@ -37,6 +37,9 @@
           <n-alert v-if="detail.delegateSource" type="warning" :bordered="false" class="detail-delegate-tip">
             {{ detail.delegateSource }}
           </n-alert>
+          <n-alert v-if="detail.fallbackNotice" type="warning" :bordered="false" class="detail-delegate-tip">
+            {{ detail.fallbackNotice }}
+          </n-alert>
 
           <n-tabs v-model:value="activeTab" type="line" class="detail-tabs">
             <n-tab-pane name="info" tab="审批信息">
@@ -56,6 +59,7 @@
                   :schema="detail.formSchemaJson"
                   :model-value="detail.variables || {}"
                   :form-permissions="formPermissions"
+                  :user-options="memberOptions"
                   mode="readonly"
                 />
               </template>
@@ -67,6 +71,48 @@
                     <span class="variable-value">{{ item.value }}</span>
                   </div>
                 </div>
+              </template>
+              <template v-if="(detail.formSnapshots || []).length > 1">
+                <n-divider>表单修改历史（共 {{ detail.formSnapshots.length }} 版）</n-divider>
+                <n-collapse class="snapshot-collapse">
+                  <n-collapse-item
+                    :title="`表单修改历史（共 ${detail.formSnapshots.length} 版）`"
+                    name="snapshots"
+                  >
+                    <div class="snapshot-list">
+                      <div
+                        v-for="snap in detail.formSnapshots"
+                        :key="snap.versionNo"
+                        class="snapshot-item"
+                      >
+                        <div class="snapshot-head">
+                          <n-tag size="small" :bordered="false" type="info">
+                            第 {{ snap.versionNo }} 版
+                          </n-tag>
+                          <span class="snapshot-meta">{{ submitTypeLabel(snap.submitType) }}</span>
+                          <span class="snapshot-meta">{{ snap.submitterName || '-' }}</span>
+                          <span class="snapshot-meta">{{ snap.createdAt || '-' }}</span>
+                          <span v-if="snap.comment" class="snapshot-comment">{{ snap.comment }}</span>
+                        </div>
+                        <div v-if="(snap.diff || []).length" class="snapshot-diffs">
+                          <div
+                            v-for="d in snap.diff"
+                            :key="d.field"
+                            class="snapshot-diff-row"
+                          >
+                            <span class="snapshot-diff-label">{{ d.label || d.field }}：</span>
+                            <span class="snapshot-diff-before">{{ formatDiff(d, 'before') }}</span>
+                            <span class="snapshot-diff-arrow">→</span>
+                            <span class="snapshot-diff-after">{{ formatDiff(d, 'after') }}</span>
+                          </div>
+                        </div>
+                        <div v-else class="snapshot-no-diff">
+                          {{ snap.versionNo === 1 || snap.submitType === 'initial' ? '初版提交' : '本版无字段变更' }}
+                        </div>
+                      </div>
+                    </div>
+                  </n-collapse-item>
+                </n-collapse>
               </template>
             </n-tab-pane>
 
@@ -95,6 +141,23 @@
                       <div v-for="(t, idx) in item.trail" :key="idx" class="timeline-trail-item">{{ t }}</div>
                     </div>
                     <div v-if="item.comment" class="timeline-comment">{{ item.comment }}</div>
+                    <div v-if="item.attachments && item.attachments.length" class="timeline-attachments">
+                      <a
+                        v-for="att in item.attachments"
+                        :key="att.id || att.fileUrl"
+                        :href="safeAttachmentUrl(att.fileUrl)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="timeline-attachment"
+                      >
+                        <n-tag size="small" :bordered="false" type="info">
+                          {{ att.fileName || '附件' }}
+                        </n-tag>
+                        <span v-if="att.fileSize > 0" class="timeline-attachment-size">
+                          {{ formatFileSize(att.fileSize) }}
+                        </span>
+                      </a>
+                    </div>
                   </n-timeline-item>
                 </n-timeline>
               </div>
@@ -221,6 +284,13 @@
             >
               评论
             </n-button>
+            <n-button
+              v-if="detail.canResubmit"
+              type="primary"
+              @click="openResubmitDrawer"
+            >
+              修改并重新提交
+            </n-button>
             <n-dropdown
               v-if="moreActions.length > 0"
               trigger="click"
@@ -234,6 +304,29 @@
       </template>
       <n-result v-else status="info" title="请选择左侧审批单查看详情" />
     </n-spin>
+
+    <n-drawer v-model:show="resubmitVisible" :width="resubmitWidth" placement="right">
+      <n-drawer-content title="修改并重新提交" closable :native-scrollbar="false">
+        <n-alert type="info" :bordered="false" class="resubmit-tip">
+          请修改表单后重新提交，系统将保留历史表单快照并记录字段修改前后对比。
+        </n-alert>
+        <FormRenderer
+          :schema="formSchema"
+          :model-value="resubmitModel"
+          :user-options="memberOptions"
+          mode="edit"
+          @update:model-value="handleResubmitModel"
+        />
+        <template #footer>
+          <n-space>
+            <n-button @click="resubmitVisible = false">取消</n-button>
+            <n-button type="primary" :loading="resubmitLoading" @click="submitResubmit">
+              提交修改
+            </n-button>
+          </n-space>
+        </template>
+      </n-drawer-content>
+    </n-drawer>
   </div>
 </template>
 
@@ -243,12 +336,20 @@
   import { useMessage } from 'naive-ui';
   // @ts-ignore print-js 无官方类型声明
   import printJS from 'print-js';
-  import { InstanceDetail } from '@/api/addons/approval';
+  import { InstanceDetail, ApplyResubmit } from '@/api/addons/approval';
+  import { adaModalWidth } from '@/utils/hotgo';
   import { useDictStore } from '@/store/modules/dict';
   import UserAvatar from '@/components/UserAvatar/index.vue';
   import FormRenderer from '../form/FormRenderer.vue';
   import { parseFormSchema } from '../form/model';
-  import { flattenExecutions, isActionVisible } from '../policy';
+  import {
+    flattenExecutions,
+    isActionVisible,
+    formatSnapshotDiffValue,
+    stripReservedVariables,
+    validateFormValues,
+    type ApprovalSnapshotDiff,
+  } from '../policy';
 
   const props = defineProps<{
     instanceId: string;
@@ -258,6 +359,7 @@
   const emit = defineEmits<{
     (e: 'action', action: string, payload?: Record<string, any>): void;
     (e: 'loaded', detail: Record<string, any>): void;
+    (e: 'resubmitted', instanceId: string): void;
   }>();
 
   const router = useRouter();
@@ -267,6 +369,80 @@
   const actionLoading = ref(false);
   const detail = ref<Record<string, any> | null>(null);
   const activeTab = ref('info');
+  const resubmitVisible = ref(false);
+  const resubmitLoading = ref(false);
+  const resubmitModel = ref<Record<string, any>>({});
+  const resubmitWidth = computed(() => adaModalWidth(720));
+
+  function submitTypeLabel(type: string) {
+    const map: Record<string, string> = {
+      initial: '初版提交',
+      draft_activate: '草稿激活提交',
+      resubmit: '修改重提',
+    };
+    return map[type] || type || '-';
+  }
+
+  function formatDiff(d: ApprovalSnapshotDiff, side: 'before' | 'after') {
+    return formatSnapshotDiffValue(d, side);
+  }
+
+  const memberOptions = computed(() =>
+    Object.entries(props.members || {}).map(([id, m]) => ({
+      id,
+      name: m?.realName || m?.name || m?.username || id,
+      username: m?.username || '',
+    }))
+  );
+
+  function openResubmitDrawer() {
+    const snapshots = detail.value?.formSnapshots || [];
+    let data: Record<string, any> = {};
+    if (snapshots.length > 0 && snapshots[0]?.formDataJson) {
+      try {
+        const parsed = JSON.parse(snapshots[0].formDataJson);
+        if (parsed && typeof parsed === 'object') data = parsed;
+      } catch {
+        data = {};
+      }
+    }
+    if (Object.keys(data).length === 0) {
+      data = { ...(detail.value?.variables || {}) };
+    }
+    resubmitModel.value = stripReservedVariables(data);
+    resubmitVisible.value = true;
+  }
+
+  function handleResubmitModel(value: Record<string, any>) {
+    resubmitModel.value = value || {};
+  }
+
+  function submitResubmit() {
+    const instanceId = detail.value?.instanceId;
+    if (!instanceId) return;
+    const schemaFields = parseFormSchema(detail.value?.formSchemaJson);
+    const errMsg = validateFormValues(schemaFields, resubmitModel.value);
+    if (errMsg) {
+      message.warning(errMsg);
+      return;
+    }
+    resubmitLoading.value = true;
+    ApplyResubmit({
+      instanceId,
+      variables: stripReservedVariables(resubmitModel.value),
+      comment: '修改并重新提交',
+    })
+      .then((res: any) => {
+        message.success('重新提交成功');
+        resubmitVisible.value = false;
+        const newId = String(res?.instanceId || instanceId);
+        emit('resubmitted', newId);
+        if (newId === instanceId) loadDetail();
+      })
+      .finally(() => {
+        resubmitLoading.value = false;
+      });
+  }
 
   const formSchema = computed(() => detail.value?.formSchemaJson || '[]');
   const hasFormFields = computed(() => parseFormSchema(formSchema.value).length > 0);
@@ -281,6 +457,38 @@
         typeof vars[key] === 'object' ? JSON.stringify(vars[key]) : String(vars[key] ?? ''),
     }));
   });
+  const attachmentsByTask = computed<Record<string, Array<Record<string, any>>>>(() => {
+    const map: Record<string, Array<Record<string, any>>> = {};
+    for (const att of detail.value?.attachments || []) {
+      if (att && att.taskId) {
+        if (!map[att.taskId]) map[att.taskId] = [];
+        map[att.taskId].push(att);
+      }
+    }
+    for (const item of detail.value?.history || []) {
+      if (item && item.taskId && Array.isArray(item.attachments) && item.attachments.length && !map[item.taskId]) {
+        map[item.taskId] = item.attachments;
+      }
+    }
+    return map;
+  });
+
+  function safeAttachmentUrl(raw: any): string {
+    const url = String(raw || '').trim();
+    if (!url) return '#';
+    const lower = url.toLowerCase();
+    if (lower.startsWith('http://') || lower.startsWith('https://')) return url;
+    if (url.startsWith('/') && !url.startsWith('//')) return url;
+    return '#';
+  }
+
+  function formatFileSize(size: any): string {
+    const n = Number(size || 0);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  }
 
   const statusTagType = computed(() => {
     const type = dict.getType('approvalInstanceStatus', detail.value?.status) as any;
@@ -375,6 +583,7 @@
           actionLabel: actionLabelOf(ex.status, ex.endReason),
           trail,
           comment: ex.comment || '',
+          attachments: attachmentsByTask.value[ex.taskId] || [],
         });
       });
     }
@@ -401,6 +610,7 @@
           actionLabel: actionLabelOf(mapType, item.action),
           trail: [],
           comment: item.comment || '',
+          attachments: item.attachments || attachmentsByTask.value[item.taskId] || [],
         });
       });
     }
@@ -570,6 +780,88 @@
     margin-bottom: 8px;
   }
 
+  .resubmit-tip {
+    margin-bottom: 12px;
+  }
+
+  .snapshot-collapse {
+    margin-bottom: 8px;
+  }
+
+  .snapshot-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .snapshot-item {
+    padding: 10px 12px;
+    border: 1px solid #efeff5;
+    border-radius: 6px;
+    background: #fafafa;
+  }
+
+  .snapshot-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .snapshot-meta {
+    font-size: 12px;
+    color: #8c8c8c;
+  }
+
+  .snapshot-comment {
+    font-size: 12px;
+    color: #595959;
+  }
+
+  .snapshot-diffs {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .snapshot-diff-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+  }
+
+  .snapshot-diff-label {
+    color: #333;
+    font-weight: 500;
+  }
+
+  .snapshot-diff-before {
+    color: #8c8c8c;
+    text-decoration: line-through;
+    background: #f5f5f5;
+    padding: 1px 6px;
+    border-radius: 3px;
+  }
+
+  .snapshot-diff-arrow {
+    color: #bfbfbf;
+  }
+
+  .snapshot-diff-after {
+    color: #18a058;
+    background: #eefaf2;
+    padding: 1px 6px;
+    border-radius: 3px;
+  }
+
+  .snapshot-no-diff {
+    font-size: 12px;
+    color: #8c8c8c;
+  }
+
   .detail-tabs {
     margin-top: 6px;
   }
@@ -634,6 +926,26 @@
     padding: 6px 10px;
     background: #fafafa;
     border-radius: 4px;
+  }
+
+  .timeline-attachments {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  .timeline-attachment {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    text-decoration: none;
+  }
+
+  .timeline-attachment-size {
+    font-size: 12px;
+    color: #8c8c8c;
   }
 
   .upcoming-list,
