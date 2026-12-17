@@ -41,6 +41,8 @@ type FlowListModel struct {
 	Version        int         `json:"version"        dc:"版本"`
 	Status         int         `json:"status"         dc:"状态"`
 	Sort           int         `json:"sort"           dc:"排序"`
+	InstanceCount  int         `json:"instanceCount"  dc:"历史总审批单数"`
+	ActiveCount    int         `json:"activeCount"    dc:"在途审批单数（active/suspended/draft）"`
 	CreatedAt      *gtime.Time `json:"createdAt"      dc:"创建时间"`
 	UpdatedAt      *gtime.Time `json:"updatedAt"      dc:"更新时间"`
 }
@@ -245,23 +247,43 @@ type InstanceNodeProgress struct {
 
 type InstanceDetailModel struct {
 	InstanceListModel
-	BizTypeLabel            string                          `json:"bizTypeLabel"            dc:"业务模块展示名称（优先取标准注册元数据）"`
-	ActionableTaskId        string                          `json:"actionableTaskId"        dc:"当前用户可处理的任务ID（含已分配与角色候选池待认领任务）"`
-	Nodes                   []*InstanceNodeProgress         `json:"nodes"                   dc:"节点进度"`
-	History                 []*sysin.BizApprovalHistoryItem `json:"history"                 dc:"审批历史时间线"`
-	EngineDetail            interface{}                     `json:"engineDetail"            dc:"gflow-engine 原生实例详情"`
-	ActionPermissions       map[string]interface{}          `json:"actionPermissions"       dc:"当前用户可执行动作权限"`
-	ReturnableNodes         interface{}                     `json:"returnableNodes"         dc:"可回退节点"`
-	CurrentUserActivityTask interface{}                     `json:"currentUserActivityTask" dc:"当前用户活动任务"`
-	FormSchemaJson          string                          `json:"formSchemaJson"          dc:"表单 Schema JSON"`
-	Variables               map[string]interface{}          `json:"variables"               dc:"流程变量/表单数据"`
-	Upcoming                interface{}                     `json:"upcoming"                dc:"后续待审节点预测"`
-	Comments                []*TaskCommentModel             `json:"comments"                dc:"任务评论列表"`
-	DelegateSource          string                          `json:"delegateSource"          dc:"离岗代审来源提示"`
-	FallbackNotice          string                          `json:"fallbackNotice"          dc:"空审批人兜底留痕提示"`
-	Attachments             []*TaskAttachmentModel          `json:"attachments"             dc:"审批意见附件列表"`
-	FormSnapshots           []*FormSnapshotModel            `json:"formSnapshots"           dc:"表单历史快照（按版本倒序）"`
-	CanResubmit             bool                            `json:"canResubmit"             dc:"当前用户是否可修改并重新提交"`
+	BizTypeLabel            string                               `json:"bizTypeLabel"            dc:"业务模块展示名称（优先取标准注册元数据）"`
+	ActionableTaskId        string                               `json:"actionableTaskId"        dc:"当前用户可处理的任务ID（含已分配与角色候选池待认领任务）"`
+	Nodes                   []*InstanceNodeProgress              `json:"nodes"                   dc:"节点进度"`
+	History                 []*sysin.BizApprovalHistoryItem      `json:"history"                 dc:"审批历史时间线"`
+	EngineDetail            interface{}                          `json:"engineDetail"            dc:"gflow-engine 原生实例详情"`
+	ActionPermissions       map[string]interface{}               `json:"actionPermissions"       dc:"当前用户可执行动作权限"`
+	ReturnableNodes         interface{}                          `json:"returnableNodes"         dc:"可回退节点"`
+	CurrentUserActivityTask interface{}                          `json:"currentUserActivityTask" dc:"当前用户活动任务"`
+	FormSchemaJson          string                               `json:"formSchemaJson"          dc:"表单 Schema JSON"`
+	Variables               map[string]interface{}               `json:"variables"               dc:"流程变量/表单数据"`
+	Upcoming                interface{}                          `json:"upcoming"                dc:"后续待审节点预测"`
+	Comments                []*TaskCommentModel                  `json:"comments"                dc:"任务评论列表"`
+	DelegateSource          string                               `json:"delegateSource"          dc:"离岗代审来源提示"`
+	FallbackNotice          string                               `json:"fallbackNotice"          dc:"空审批人兜底留痕提示"`
+	Attachments             []*TaskAttachmentModel               `json:"attachments"             dc:"审批意见附件列表"`
+	FormSnapshots           []*FormSnapshotModel                 `json:"formSnapshots"           dc:"表单历史快照（按版本倒序）"`
+	CanResubmit             bool                                 `json:"canResubmit"             dc:"当前用户是否可修改并重新提交"`
+	FlowStatus              int                                  `json:"flowStatus"              dc:"流程定义状态：1启用 2已停用"`
+	TreeJson                string                               `json:"treeJson"                dc:"流程树形配置 JSON（只读运行时）"`
+	NodeRuntimeStates       map[string]*InstanceNodeRuntimeState `json:"nodeRuntimeStates" dc:"各节点实时运行态"`
+	MatchedBranchKeys       []string                             `json:"matchedBranchKeys"       dc:"已实际走过的条件分支 key 列表"`
+}
+
+type InstanceNodeRuntimeState struct {
+	Status      string                       `json:"status"      dc:"current/completed/rejected/pending"`
+	Assignees   []string                     `json:"assignees"   dc:"当前待办人姓名列表"`
+	StayMinutes int64                        `json:"stayMinutes" dc:"当前进行中节点停留分钟数"`
+	Records     []*InstanceNodeRuntimeRecord `json:"records"     dc:"节点办理记录"`
+}
+
+type InstanceNodeRuntimeRecord struct {
+	TaskId   string      `json:"taskId"   dc:"任务ID"`
+	UserId   string      `json:"userId"   dc:"办理人ID"`
+	UserName string      `json:"userName" dc:"办理人姓名"`
+	Action   string      `json:"action"   dc:"动作：approved/rejected/pending/canceled"`
+	Time     *gtime.Time `json:"time"     dc:"办理时间"`
+	Comment  string      `json:"comment"  dc:"意见摘要"`
 }
 
 type InstanceCancelInp struct {

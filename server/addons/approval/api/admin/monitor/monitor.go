@@ -100,3 +100,12 @@ type TaskProxyAuditReq struct {
 	sysin.MonitorProxyAuditInp
 }
 type TaskProxyAuditRes struct{}
+
+type DeleteLogsReq struct {
+	g.Meta `path:"/monitor/deleteLogs" method:"get" tags:"流程监控" summary:"在途流程删除留痕列表"`
+	sysin.MonitorDeleteLogListInp
+}
+type DeleteLogsRes struct {
+	form.PageRes
+	List []*sysin.MonitorDeleteLogModel `json:"list"`
+}

@@ -2,7 +2,7 @@
   <!-- 情况 A：条件分支组（钉钉式水平分叉 + 底部汇合） -->
   <div v-if="node.type === 'conditionGroup'" class="flow-branch-wrap">
     <div class="branch-box-inner">
-      <button type="button" class="add-branch-btn" @click.stop="emit('addBranch', node.id)">
+      <button v-if="!readonly" type="button" class="add-branch-btn" @click.stop="emit('addBranch', node.id)">
         添加条件
       </button>
 
@@ -11,6 +11,7 @@
           v-for="(branch, bIdx) in node.branches || []"
           :key="branch.key"
           class="branch-col"
+          :class="{ 'branch-col-matched': isBranchMatched(branch) }"
         >
           <!-- 顶部横线遮罩（最左/最右分支隐藏外侧横线） -->
           <div class="top-left-cover-line"></div>
@@ -19,11 +20,15 @@
           <!-- 顶部下箭头连线 -->
           <div class="branch-top-line"></div>
 
-          <!-- 条件卡片（点击滑出 BranchConfigDrawer） -->
+          <!-- 条件卡片（编辑态点击滑出 BranchConfigDrawer；只读态仅标示已走分支） -->
           <div
             class="cond-card"
-            :class="{ 'cond-card-active': selectedBranchKey === `${node.id}::${branch.key}` }"
-            @click.stop="emit('selectBranch', node.id, branch)"
+            :class="{
+              'cond-card-readonly': readonly,
+              'cond-card-active': !readonly && selectedBranchKey === `${node.id}::${branch.key}`,
+              'cond-card-matched': isBranchMatched(branch),
+            }"
+            @click.stop="!readonly && emit('selectBranch', node.id, branch)"
           >
             <div class="cond-card-head">
               <span class="cond-card-title" :class="{ 'cond-card-default': branch.isDefault }">
@@ -32,7 +37,7 @@
               <div class="cond-card-meta">
                 <span class="cond-priority">优先级{{ bIdx + 1 }}</span>
                 <button
-                  v-if="!branch.isDefault && nonDefaultBranchCount > 1"
+                  v-if="!readonly && !branch.isDefault && nonDefaultBranchCount > 1"
                   type="button"
                   class="card-close-btn"
                   title="删除条件分支"
@@ -46,13 +51,13 @@
               <span class="cond-card-text" :class="{ 'cond-card-placeholder': !branch.isDefault && !branch.expression }">
                 {{ formatBranchExpr(branch) }}
               </span>
-              <n-icon class="card-chevron"><RightOutlined /></n-icon>
+              <n-icon v-if="!readonly" class="card-chevron"><RightOutlined /></n-icon>
             </div>
           </div>
 
-          <!-- 条件卡片下方：蓝色 + 按钮（在该分支顶部插入节点） -->
-          <div class="connector-slot">
-            <n-popover trigger="click" placement="right" :show-arrow="true">
+          <!-- 条件卡片下方：竖向连线 + 蓝色 + 按钮（只读态保留连线，仅隐藏 + 按钮） -->
+          <div class="connector-slot" :class="{ 'connector-readonly': readonly }">
+            <n-popover v-if="!readonly" trigger="click" placement="right" :show-arrow="true">
               <template #trigger>
                 <button type="button" class="add-node-btn" title="添加节点" @click.stop>
                   <n-icon><PlusOutlined /></n-icon>
@@ -86,6 +91,9 @@
               :users="users"
               :roles="roles"
               :depts="depts"
+              :readonly="readonly"
+              :node-states="nodeStates"
+              :matched-branch-keys="matchedBranchKeys"
               @select="(n) => emit('select', n)"
               @remove="(id) => emit('remove', id)"
               @add-after="(id, type) => emit('addAfter', id, type)"
@@ -104,9 +112,9 @@
       </div>
     </div>
 
-    <!-- 条件分支组汇合后的连线 + 蓝色 + 按钮（可删除整个条件组或在汇合后追加节点） -->
-    <div class="connector-slot connector-after-branch">
-      <n-popover trigger="click" placement="right" :show-arrow="true">
+    <!-- 条件分支组汇合后的连线 + 蓝色 + 按钮（只读态保留连线，仅隐藏 + 按钮） -->
+    <div class="connector-slot connector-after-branch" :class="{ 'connector-readonly': readonly }">
+      <n-popover v-if="!readonly" trigger="click" placement="right" :show-arrow="true">
         <template #trigger>
           <button type="button" class="add-node-btn" title="在条件汇合后添加节点" @click.stop>
             <n-icon><PlusOutlined /></n-icon>
@@ -145,6 +153,9 @@
         :users="users"
         :roles="roles"
         :depts="depts"
+        :readonly="readonly"
+        :node-states="nodeStates"
+        :matched-branch-keys="matchedBranchKeys"
         @select="(n) => emit('select', n)"
         @remove="(id) => emit('remove', id)"
         @add-after="(id, type) => emit('addAfter', id, type)"
@@ -161,11 +172,16 @@
     <div class="node-arrow-tip"></div>
     <div
       class="flow-card"
-      :class="{
-        'flow-card-active': selectedId === node.id,
-        'flow-card-empty': isNodeUnconfigured,
-      }"
-      @click.stop="emit('select', node)"
+      :class="[
+        {
+          'flow-card-readonly': readonly,
+          'flow-card-active': !readonly && selectedId === node.id,
+          'flow-card-empty': isNodeUnconfigured && !readonly,
+        },
+        readonly ? runtimeBadge.className : '',
+      ]"
+      :data-runtime-status="readonly ? runtimeBadge.status : undefined"
+      @click.stop="!readonly && emit('select', node)"
     >
       <div
         class="flow-card-head"
@@ -182,8 +198,12 @@
           </n-icon>
           <span class="flow-card-title">{{ node.name || node.id }}</span>
         </div>
+        <div v-if="readonly" class="rt-badge" :class="`rt-badge-${runtimeBadge.status}`">
+          <span class="rt-badge-mark">{{ runtimeBadge.mark }}</span>
+          <span class="rt-badge-text">{{ runtimeBadge.label }}</span>
+        </div>
         <button
-          v-if="node.type !== 'start'"
+          v-else-if="node.type !== 'start'"
           type="button"
           class="card-close-btn card-close-light"
           title="删除节点"
@@ -192,17 +212,31 @@
           <n-icon><CloseOutlined /></n-icon>
         </button>
       </div>
-      <div class="flow-card-body">
-        <span class="flow-card-summary" :class="{ 'flow-card-placeholder': isNodeUnconfigured }">
-          {{ readableSummary }}
-        </span>
-        <n-icon class="card-chevron"><RightOutlined /></n-icon>
+      <div class="flow-card-body" :class="{ 'flow-card-body-runtime': readonly }">
+        <div class="flow-card-body-main">
+          <span class="flow-card-summary" :class="{ 'flow-card-placeholder': isNodeUnconfigured && !readonly }">
+            {{ readableSummary }}
+          </span>
+          <template v-if="readonly">
+            <div v-if="runtimeBadge.status === 'current'" class="rt-meta rt-meta-current">
+              <span class="rt-meta-line rt-meta-assignees">待办：{{ currentAssigneeText }}</span>
+              <span class="rt-meta-line rt-meta-stay">已停留 {{ formatStayDuration(runtimeState.stayMinutes) }}</span>
+            </div>
+            <div v-else-if="runtimeBadge.status === 'completed'" class="rt-meta rt-meta-completed">
+              <span class="rt-meta-line">{{ completedRecordText }}</span>
+            </div>
+            <div v-else-if="runtimeBadge.status === 'rejected'" class="rt-meta rt-meta-rejected">
+              <span class="rt-meta-line">{{ rejectedRecordText }}</span>
+            </div>
+          </template>
+        </div>
+        <n-icon v-if="!readonly" class="card-chevron"><RightOutlined /></n-icon>
       </div>
     </div>
 
-    <!-- 节点下方垂直连线 + 蓝色 + 按钮 -->
-    <div class="connector-slot">
-      <n-popover trigger="click" placement="right" :show-arrow="true">
+    <!-- 节点下方垂直连线 + 蓝色 + 按钮（只读态保留连线，仅隐藏 + 按钮） -->
+    <div class="connector-slot" :class="{ 'connector-readonly': readonly }">
+      <n-popover v-if="!readonly" trigger="click" placement="right" :show-arrow="true">
         <template #trigger>
           <button type="button" class="add-node-btn" title="添加后续节点" @click.stop>
             <n-icon><PlusOutlined /></n-icon>
@@ -236,6 +270,9 @@
         :users="users"
         :roles="roles"
         :depts="depts"
+        :readonly="readonly"
+        :node-states="nodeStates"
+        :matched-branch-keys="matchedBranchKeys"
         @select="(n) => emit('select', n)"
         @remove="(id) => emit('remove', id)"
         @add-after="(id, type) => emit('addAfter', id, type)"
@@ -260,7 +297,13 @@
     UserOutlined,
   } from '@vicons/antd';
   import { useDictStore } from '@/store/modules/dict';
-  import type { ConditionBranch, FlowTreeNode } from '../policy';
+  import {
+    formatStayDuration,
+    resolveNodeRuntimeBadge,
+    type ConditionBranch,
+    type FlowTreeNode,
+    type RuntimeNodeState,
+  } from '../policy';
 
   defineOptions({ name: 'TreeCanvasNode' });
 
@@ -271,6 +314,9 @@
     users?: Array<Record<string, any>>;
     roles?: Array<Record<string, any>>;
     depts?: Array<Record<string, any>>;
+    readonly?: boolean;
+    nodeStates?: Record<string, RuntimeNodeState>;
+    matchedBranchKeys?: string[];
   }>();
 
   const emit = defineEmits<{
@@ -288,6 +334,38 @@
   const nonDefaultBranchCount = computed(
     () => (props.node.branches || []).filter((b) => !b.isDefault).length
   );
+
+  const runtimeState = computed<RuntimeNodeState>(() => {
+    const found = props.nodeStates?.[props.node.id];
+    return found || { status: 'pending', assignees: [], stayMinutes: 0, records: [] };
+  });
+  const runtimeBadge = computed(() => resolveNodeRuntimeBadge(runtimeState.value));
+  const currentAssigneeText = computed(() => {
+    const names = (runtimeState.value.assignees || []).filter(Boolean);
+    return names.length > 0 ? names.join('、') : '待认领';
+  });
+  const completedRecordText = computed(() => {
+    const records = runtimeState.value.records || [];
+    const rec =
+      [...records].reverse().find((r) => r && (r.action === 'approved' || r.action === 'completed')) ||
+      [...records].reverse()[0];
+    if (!rec) return '已通过';
+    const name = rec.userName || rec.userId || '-';
+    return `办理：${name}${rec.time ? ` · ${rec.time}` : ''}`;
+  });
+  const rejectedRecordText = computed(() => {
+    const records = runtimeState.value.records || [];
+    const rec = [...records].reverse().find((r) => r && r.action === 'rejected') || [...records].reverse()[0];
+    if (!rec) return '已驳回';
+    const name = rec.userName || rec.userId || '-';
+    const comment = rec.comment ? ` · ${rec.comment}` : '';
+    return `驳回：${name}${comment}`;
+  });
+  function isBranchMatched(branch: ConditionBranch): boolean {
+    if (!props.readonly) return false;
+    const keys = props.matchedBranchKeys || [];
+    return keys.includes(branch.key) || keys.includes(`${props.node.id}::${branch.key}`);
+  }
 
   function mapIds(ids: string[] | undefined, list: Array<Record<string, any>> | undefined): string[] {
     if (!ids || ids.length === 0) return [];
@@ -406,6 +484,15 @@
     border-color: #91caff;
   }
 
+  .flow-card-readonly {
+    cursor: default;
+  }
+
+  .flow-card-readonly:hover {
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    border-color: #e4e7ed;
+  }
+
   .flow-card-active {
     border-color: #2080f0;
     box-shadow: 0 0 0 3px rgba(32, 128, 240, 0.16);
@@ -466,6 +553,149 @@
     color: #1f2329;
   }
 
+  .flow-card-body-runtime {
+    align-items: flex-start;
+  }
+
+  .flow-card-body-main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+  }
+
+  /* ==================== 只读运行态视觉标注 ==================== */
+  .flow-card.rt-node-current {
+    position: relative;
+    z-index: 3;
+    border: 2px solid #1668d9;
+    outline: 3px solid rgba(32, 128, 240, 0.35);
+    outline-offset: 2px;
+    background: #f4f9ff;
+    animation: rt-current-pulse 1.6s ease-in-out infinite;
+  }
+
+  .flow-card.rt-node-current:hover {
+    border-color: #1668d9;
+  }
+
+  .flow-card.rt-node-completed {
+    border-color: #18a058;
+  }
+
+  .flow-card.rt-node-completed .flow-card-head {
+    background: linear-gradient(90deg, #0f8a4a 0%, #18a058 100%);
+  }
+
+  .flow-card.rt-node-rejected {
+    border-color: #d03050;
+  }
+
+  .flow-card.rt-node-rejected .flow-card-head {
+    background: linear-gradient(90deg, #c92a45 0%, #e8455f 100%);
+  }
+
+  .flow-card.rt-node-pending {
+    opacity: 0.62;
+    filter: grayscale(0.35);
+  }
+
+  @keyframes rt-current-pulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 3px rgba(32, 128, 240, 0.25), 0 0 14px rgba(32, 128, 240, 0.35);
+    }
+    50% {
+      box-shadow: 0 0 0 7px rgba(32, 128, 240, 0.12), 0 0 26px rgba(32, 128, 240, 0.75);
+    }
+  }
+
+  .rt-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    padding: 1px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+    white-space: nowrap;
+  }
+
+  .rt-badge-current {
+    background: #ffffff;
+    color: #1668d9;
+    box-shadow: 0 0 0 1px rgba(22, 104, 217, 0.35);
+  }
+
+  .rt-badge-current .rt-badge-mark {
+    display: inline-block;
+    animation: rt-badge-blink 1s ease-in-out infinite;
+  }
+
+  .rt-badge-completed {
+    background: rgba(255, 255, 255, 0.92);
+    color: #0f8a4a;
+  }
+
+  .rt-badge-rejected {
+    background: rgba(255, 255, 255, 0.92);
+    color: #c92a45;
+  }
+
+  .rt-badge-pending {
+    background: rgba(255, 255, 255, 0.85);
+    color: #8c8c8c;
+  }
+
+  @keyframes rt-badge-blink {
+    0%,
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.35;
+      transform: scale(1.35);
+    }
+  }
+
+  .rt-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .rt-meta-line {
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  .rt-meta-current {
+    color: #1668d9;
+  }
+
+  .rt-meta-assignees {
+    font-weight: 600;
+  }
+
+  .rt-meta-stay {
+    color: #4e5969;
+  }
+
+  .rt-meta-completed {
+    color: #0f8a4a;
+  }
+
+  .rt-meta-rejected {
+    color: #c92a45;
+  }
+
   .flow-card-summary {
     flex: 1 1 auto;
     min-width: 0;
@@ -520,6 +750,10 @@
     justify-content: center;
     width: 240px;
     height: 62px;
+  }
+
+  .connector-slot.connector-readonly {
+    height: 32px;
   }
 
   .connector-slot::before {
@@ -697,9 +931,25 @@
     box-shadow: 0 4px 12px rgba(24, 160, 88, 0.14);
   }
 
+  .cond-card-readonly {
+    cursor: default;
+  }
+
+  .cond-card-readonly:hover {
+    border-color: #e4e7ed;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  }
+
   .cond-card-active {
     border-color: #18a058;
     box-shadow: 0 0 0 3px rgba(24, 160, 88, 0.16);
+  }
+
+  .cond-card-matched,
+  .branch-col-matched .cond-card {
+    border: 2px solid #18a058;
+    box-shadow: 0 0 0 3px rgba(24, 160, 88, 0.18);
+    background: #f2fbf6;
   }
 
   .cond-card-head {
@@ -771,6 +1021,10 @@
 
   .connector-after-branch {
     height: 62px;
+  }
+
+  .connector-after-branch.connector-readonly {
+    height: 32px;
   }
 
   /* 弹出插入菜单 */

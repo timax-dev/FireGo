@@ -2,9 +2,11 @@ package sys
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
@@ -17,7 +19,10 @@ import (
 	"hotgo/addons/approval/engine"
 	"hotgo/addons/approval/model/input/sysin"
 	"hotgo/addons/approval/service"
+	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/hgorm/handler"
+	mainsysin "hotgo/internal/model/input/sysin"
+	isc "hotgo/internal/service"
 )
 
 type sSysMonitor struct{}
@@ -277,8 +282,48 @@ func (s *sSysMonitor) Terminate(ctx context.Context, in *sysin.MonitorActionInp)
 	return nil
 }
 
+func isInFlightApprovalStatus(status string) bool {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case consts.InstanceStatusActive, string(enums.InstanceStatusSuspended), string(enums.InstanceStatusDraft):
+		return true
+	default:
+		return false
+	}
+}
+
+func isTerminalApprovalStatus(status string) bool {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case consts.InstanceStatusApproved, consts.InstanceStatusRejected, consts.InstanceStatusCanceled,
+		"completed", "terminated", "cancelled", "deleted", "failed", "withdrawn":
+		return true
+	default:
+		return false
+	}
+}
+
+const finishedInstanceDeleteDeniedMsg = "已完结审批单不可在系统界面删除，如需清理请联系数据库管理员"
+
+func currentOperatorName(ctx context.Context) string {
+	u := contexts.GetUser(ctx)
+	if u == nil {
+		return ""
+	}
+	if name := strings.TrimSpace(u.RealName); name != "" {
+		return name
+	}
+	return strings.TrimSpace(u.Username)
+}
+
+func truncateRunes(s string, maxLen int) string {
+	s = strings.TrimSpace(s)
+	if maxLen <= 0 || utf8.RuneCountInString(s) <= maxLen {
+		return s
+	}
+	return string([]rune(s)[:maxLen])
+}
+
 func (s *sSysMonitor) Delete(ctx context.Context, in *sysin.MonitorActionInp) (err error) {
-	tenantId, _, err := requireMonitorScope(ctx)
+	tenantId, operatorId, err := requireMonitorScope(ctx)
 	if err != nil {
 		return
 	}
@@ -289,20 +334,158 @@ func (s *sSysMonitor) Delete(ctx context.Context, in *sysin.MonitorActionInp) (e
 	if reason == "" {
 		return gerror.New("删除原因不能为空")
 	}
+	if utf8.RuneCountInString(reason) > 500 {
+		return gerror.New("删除原因不能超过500个字符")
+	}
 	instanceId := strings.TrimSpace(in.InstanceId)
+	sysCtx := systemTenantCtx(tenantId, "approval-monitor-delete")
+	rec, rerr := engine.FindBizRecordByInstance(sysCtx, tenantId, instanceId)
+	if rerr != nil {
+		return gerror.Wrap(rerr, "读取审批台账失败")
+	}
 	e, eerr := engine.EnsureEngine(ctx)
 	if eerr != nil {
 		return eerr
 	}
-	if err = e.WF.GetRuntimeService().DeleteProcessInstance(ctx, actorFromCtx(ctx, true), instanceId, reason); err != nil {
+	actor := actorFromCtx(ctx, true)
+	recStatus := ""
+	if rec != nil {
+		recStatus = strings.ToLower(strings.TrimSpace(rec.Status))
+	}
+	// 防误删守卫：已完结台账先拒绝。
+	if isTerminalApprovalStatus(recStatus) {
+		return gerror.New(finishedInstanceDeleteDeniedMsg)
+	}
+	inst, ierr := e.WF.GetRuntimeService().GetProcessInstance(ctx, actor, instanceId)
+	// fail-closed：引擎实例不存在或读取异常时严禁仅凭台账继续删除，防止已删除归档实例重复落审计。
+	if ierr != nil || inst == nil {
+		return gerror.New("审批实例不存在或已归档删除")
+	}
+	engineStatus := strings.ToLower(strings.TrimSpace(inst.Status))
+	if isTerminalApprovalStatus(engineStatus) {
+		return gerror.New(finishedInstanceDeleteDeniedMsg)
+	}
+	if !isInFlightApprovalStatus(engineStatus) {
+		return gerror.New("仅允许删除在途审批单")
+	}
+	currentNode := ""
+	if inst.CurrentActivityName != "" {
+		currentNode = inst.CurrentActivityName
+	} else if inst.CurrentActivity != nil {
+		currentNode = strings.TrimSpace(*inst.CurrentActivity)
+	}
+	instName := strings.TrimSpace(inst.Name)
+	vars := map[string]interface{}{}
+	if inst.Variables != nil && strings.TrimSpace(*inst.Variables) != "" {
+		_ = json.Unmarshal([]byte(*inst.Variables), &vars)
+	}
+	// 删除前采集完整单据台账与变量快照，供审计留痕追溯。
+	if rec != nil && strings.TrimSpace(rec.CurrentNode) != "" {
+		currentNode = rec.CurrentNode
+	}
+	snapshotRaw, _ := json.Marshal(map[string]interface{}{
+		"instanceId":   instanceId,
+		"engineStatus": engineStatus,
+		"record":       rec,
+		"variables":    vars,
+	})
+	if err = e.WF.GetRuntimeService().DeleteProcessInstance(ctx, actor, instanceId, reason); err != nil {
 		return gerror.Wrap(err, "删除流程实例失败")
 	}
-	if rec, rerr := engine.FindBizRecordByInstance(systemTenantCtx(tenantId, "approval-monitor"), tenantId, instanceId); rerr == nil && rec != nil {
-		_, _ = approvalRecordModel(systemTenantCtx(tenantId, "approval-monitor")).Where("id", rec.Id).Data(g.Map{
-			"status": consts.InstanceStatusCanceled, "finished_at": gtime.Now(), "last_comment": reason, "updated_at": gtime.Now(),
-		}).Update()
+	operatorName := currentOperatorName(ctx)
+	logRow := g.Map{
+		"tenant_id":     tenantId,
+		"instance_id":   truncateRunes(instanceId, 64),
+		"status_before": truncateRunes(engineStatus, 32),
+		"current_node":  truncateRunes(currentNode, 200),
+		"reason":        truncateRunes(reason, 500),
+		"operator_id":   operatorId,
+		"operator_name": truncateRunes(operatorName, 64),
+		"snapshot_json": string(snapshotRaw),
+		"deleted_at":    gtime.Now(),
+	}
+	if rec != nil {
+		logRow["flow_key"] = truncateRunes(rec.FlowKey, 100)
+		logRow["flow_name"] = truncateRunes(rec.FlowName, 200)
+		logRow["biz_type"] = truncateRunes(rec.BizType, 100)
+		logRow["biz_id"] = rec.BizId
+		logRow["biz_title"] = truncateRunes(rec.BizTitle, 300)
+		logRow["submitter_id"] = rec.SubmitterId
+		logRow["submitter_name"] = truncateRunes(rec.SubmitterName, 100)
+	} else {
+		logRow["biz_title"] = truncateRunes(instName, 300)
+	}
+	if _, lerr := handler.Model(g.DB().Model(consts.TableInstanceDeleteLog).Ctx(ctx), &handler.Option{FilterAuth: false}).
+		Data(logRow).Insert(); lerr != nil {
+		return gerror.Wrap(lerr, "写入流程删除审计留痕失败")
+	}
+	if rec != nil {
+		if _, uerr := approvalRecordModel(sysCtx).Where("id", rec.Id).Data(g.Map{
+			"status": consts.InstanceStatusCanceled, "finished_at": gtime.Now(), "last_comment": truncateRunes(reason, 500), "updated_at": gtime.Now(),
+		}).Update(); uerr != nil {
+			g.Log().Warningf(ctx, "删除在途实例后更新台账状态失败 instance=%s err=%v", instanceId, uerr)
+		}
+		// DeleteProcessInstance 不触发 gflow TaskEvent：若为外部业务单据（如 CMS 文章），
+		// 主动派发 canceled 回调解除外部业务 pending 锁，避免业务单据永久死锁。
+		if rec.BizType != "" && rec.BizType != consts.BizTypeApprovalForm {
+			if cb := isc.GetBizApprovalCallback(rec.BizType); cb != nil {
+				if cerr := cb.OnApprovalEvent(sysCtx, &mainsysin.BizApprovalEvent{
+					TenantId:   tenantId,
+					InstanceId: instanceId,
+					FlowKey:    rec.FlowKey,
+					FlowName:   rec.FlowName,
+					BizType:    rec.BizType,
+					BizId:      rec.BizId,
+					EventType:  mainsysin.BizApprovalEventCanceled,
+					NodeName:   currentNode,
+					OperatorId: operatorId,
+					Operator:   operatorName,
+					Comment:    "[管理员删除在途流程] " + reason,
+					Status:     consts.InstanceStatusCanceled,
+					OccurredAt: gtime.Now(),
+				}); cerr != nil {
+					g.Log().Warningf(ctx, "删除在途实例派发外部业务取消回调失败 bizType=%s bizId=%d err=%v", rec.BizType, rec.BizId, cerr)
+				}
+			}
+		}
 	}
 	return nil
+}
+
+func (s *sSysMonitor) DeleteLogs(ctx context.Context, in *sysin.MonitorDeleteLogListInp) (list []*sysin.MonitorDeleteLogModel, totalCount int, err error) {
+	tenantId, _, err := requireMonitorScope(ctx)
+	if err != nil {
+		return
+	}
+	if in == nil {
+		in = &sysin.MonitorDeleteLogListInp{}
+	}
+	page := in.Page
+	if page <= 0 {
+		page = 1
+	}
+	perPage := in.PerPage
+	if perPage <= 0 {
+		perPage = 20
+	}
+	if perPage > 100 {
+		perPage = 100
+	}
+	// deleted_at 为审计删除时间（非软删除标记），必须 Unscoped 避免被 GoFrame 自动追加 deleted_at IS NULL。
+	mod := handler.Model(g.DB().Model(consts.TableInstanceDeleteLog).Ctx(ctx).Unscoped(), &handler.Option{FilterAuth: false}).
+		Where("tenant_id", tenantId)
+	if fk := strings.TrimSpace(in.FlowKey); fk != "" {
+		mod = mod.Where("flow_key", fk)
+	}
+	if kw := strings.TrimSpace(in.Keyword); kw != "" {
+		like := "%" + kw + "%"
+		mod = mod.Where("(biz_title LIKE ? OR reason LIKE ? OR operator_name LIKE ?)", like, like, like)
+	}
+	if err = mod.Page(page, perPage).OrderDesc("deleted_at").OrderDesc("id").ScanAndCount(&list, &totalCount, false); err != nil {
+		err = gerror.Wrap(err, "查询流程删除留痕失败")
+		return
+	}
+	return
 }
 
 func (s *sSysMonitor) Variables(ctx context.Context, in *sysin.MonitorVariablesInp) (res *sysin.MonitorVariablesModel, err error) {

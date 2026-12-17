@@ -158,7 +158,7 @@ disabled: !hasPermission(['/xxxModule/switch'])
 |----------|----------------|
 | `web/src/views/addons/approval/form/FormDesignerCore.vue` | 三栏所见即所得表单设计器（16+ 种分组控件、拖拽排序、选中悬浮条、30 步撤销重做、静态/字典/受控数据源三选一、字段标识 `validateFieldName` 实时校验、12 栅格 `colSpan` 宽度 100%/1/2/1/3/1/4、`subtable` 子列/合计行/回写配置、金额小数/大写配置、试填预览、JSON 导入导出）；通过 `v-model` 绑定 `FormFieldSchema[]`，支持 `#toolbar-left` / `#toolbar-right` 插槽 |
 | `web/src/views/addons/approval/form/FormRenderer.vue` | 动态表单渲染器（支持 `edit`/`readonly`/`preview` 三态、`formPermissions` 的 `w`/`r`/`h` 字段级读写隐藏过滤、12 栅格宽度、金额自动中文大写、自动按字段 `dictType` 加载字典、受控数据源 `dataSourceKey` 自动查询与只读翻译、`dept` 部门树选择器（`n-tree-select`，支持 `multiple`）、`subtable` 明细子表（增删行、合计行 `showSummary`、`sumColumn` + `bindTotalField` 自动回写顶层字段，参与条件表达式/摘要）、只读附件展示） |
-| `web/src/views/addons/approval/flow/TreeCanvas.vue` + `TreeCanvasNode.vue` | GFlow / 钉钉风格居中树形流程图画布（点阵底 + `75%`～`125%` 缩放 + 彩色顶条卡片 + 居中 `+` 气泡菜单 + 水平并排分叉/汇合条件分支树 + 终点卡片） |
+| `web/src/views/addons/approval/flow/TreeCanvas.vue` + `TreeCanvasNode.vue` | GFlow / 钉钉风格居中树形流程图画布（编辑态：点阵底 + `75%`～`125%` 缩放 + 彩色顶条卡片 + 居中 `+` 气泡菜单 + 水平并排分叉/汇合条件分支树 + 终点卡片；只读运行态：传 `readonly` + `nodeStates` + `matchedBranchKeys` + `starterName` + `startedAt`，自动隐藏全部编辑按钮、左侧展示状态图例、当前节点呼吸脉冲双边框高亮并展示待办人与停留时长、已通过/已驳回终态色标与已走分支高亮，供审批工作台「流程图」Tab 复用） |
 | `web/src/views/addons/approval/flow/NodeConfigDrawer.vue` + `BranchConfigDrawer.vue` | 节点配置抽屉（行内改名、三段式切页、Radio 策略说明）与条件分支快捷构造器（自动读取表单字段或外部业务模块声明的 `msg.<field>` 变量） |
 
 ### 9.2 Naive UI 高频防坑铁律

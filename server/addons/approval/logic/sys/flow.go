@@ -113,6 +113,29 @@ func (s *sSysFlow) List(ctx context.Context, in *sysin.FlowListInp) (list []*sys
 		return
 	}
 	names, _ := loadCategoryMaps(ctx)
+	// 单次按流程标识分组聚合历史总审批单数与在途单数（active/suspended/draft），避免逐流程 N+1 查询。
+	type flowRecordStat struct {
+		FlowKey       string `orm:"flow_key"`
+		InstanceCount int    `orm:"instance_count"`
+		ActiveCount   int    `orm:"active_count"`
+	}
+	statMap := make(map[string]*flowRecordStat, len(rows))
+	if len(rows) > 0 {
+		var stats []*flowRecordStat
+		tenantId, _, _ := requireTenantIdentity(ctx)
+		if serr := approvalRecordModel(ctx).
+			Where("tenant_id", tenantId).
+			Fields("flow_key, COUNT(*) AS instance_count, SUM(CASE WHEN status IN ('active','suspended','draft') THEN 1 ELSE 0 END) AS active_count").
+			Group("flow_key").Scan(&stats); serr != nil {
+			err = gerror.Wrap(serr, "统计审批流审批单数量失败")
+			return
+		}
+		for _, st := range stats {
+			if st != nil {
+				statMap[st.FlowKey] = st
+			}
+		}
+	}
 	list = make([]*sysin.FlowListModel, 0, len(rows))
 	for _, row := range rows {
 		m := toFlowModel(row)
@@ -121,6 +144,10 @@ func (s *sSysFlow) List(ctx context.Context, in *sysin.FlowListInp) (list []*sys
 				m.CategoryName = name
 			} else {
 				m.CategoryName = m.Category
+			}
+			if st := statMap[row.FlowKey]; st != nil {
+				m.InstanceCount = st.InstanceCount
+				m.ActiveCount = st.ActiveCount
 			}
 		}
 		list = append(list, m)
@@ -546,6 +573,14 @@ func (s *sSysFlow) Delete(ctx context.Context, in *sysin.FlowDeleteInp) (err err
 	row, err := loadFlowDefByID(ctx, in.Id)
 	if err != nil {
 		return err
+	}
+	// 防误删守卫：凡已产生过审批单（任意状态）的流程一律禁止删除，只能停用，保障审计留痕完整。
+	recordCount, cerr := approvalRecordModel(ctx).Where("tenant_id", tenantId).Where("flow_key", row.FlowKey).Count()
+	if cerr != nil {
+		return gerror.Wrap(cerr, "校验审批流审批记录失败")
+	}
+	if recordCount > 0 {
+		return gerror.Newf("该流程已产生 %d 条审批记录，为保障审计追溯不可删除，请改为「停用」", recordCount)
 	}
 	now := gtime.Now()
 	if _, err = flowDefModel(ctx).Where("id", in.Id).Data(g.Map{

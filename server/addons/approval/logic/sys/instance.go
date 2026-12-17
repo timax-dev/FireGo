@@ -234,6 +234,15 @@ func (s *sSysInstance) Detail(ctx context.Context, in *sysin.InstanceDetailInp) 
 			Status:   step.Status,
 		})
 	}
+	// 加载流程定义只读快照：即使流程已停用（status=2）仍可读取 tree_json 与状态，绝不影响存量单据查看与在途办理。
+	var flowDef *FlowDefRow
+	if d, lerr := loadFlowDefByKey(ctx, rec.FlowKey); lerr == nil && d != nil {
+		flowDef = d
+		res.FlowStatus = d.Status
+		res.TreeJson = runtimeTreeJSONFromDef(d)
+	}
+	var runtimeExecs []dto.ExecutionInfo
+	var runtimeUpcoming []dto.UpcomingNode
 	// 整合 gflow-engine 原生实例详情（executions/upcoming/actionPermissions/returnableNodes/formPermissions/comments）
 	// 严格 fail-closed：非参与人且非租户管理员不得借台账绕过引擎可见性校验，租户管理员开启 WorkflowAdmin 以支持监控详情查看。
 	if e, eerr := engine.EnsureEngine(ctx); eerr == nil && e.WF != nil {
@@ -303,6 +312,8 @@ func (s *sSysInstance) Detail(ctx context.Context, in *sysin.InstanceDetailInp) 
 				}
 			}
 			res.Upcoming = detail.Upcoming
+			runtimeExecs = detail.Executions
+			runtimeUpcoming = detail.Upcoming
 			if strings.TrimSpace(detail.FormSchemaJSON) != "" && detail.FormSchemaJSON != "{}" {
 				res.FormSchemaJson = detail.FormSchemaJSON
 			}
@@ -393,6 +404,18 @@ func (s *sSysInstance) Detail(ctx context.Context, in *sysin.InstanceDetailInp) 
 	}
 	if res.FallbackNotice == "" {
 		res.FallbackNotice = buildFallbackNotice(ctx, tenantId, res.Variables)
+	}
+	// 流程图运行态：聚合任务/历史/执行轨迹/后续节点，精准标注当前节点、待办人、停留时长与已走分支。
+	if res.TreeJson != "" {
+		res.NodeRuntimeStates, res.MatchedBranchKeys = buildNodeRuntimeStates(
+			ctx, tenantId, res.TreeJson, tasks, history, runtimeExecs, runtimeUpcoming,
+		)
+	} else {
+		res.NodeRuntimeStates = map[string]*sysin.InstanceNodeRuntimeState{}
+		res.MatchedBranchKeys = make([]string, 0)
+	}
+	if res.TreeJson == "" && flowDef != nil {
+		res.FlowStatus = flowDef.Status
 	}
 	snapshots, serr := loadFormSnapshots(ctx, tenantId, instanceId)
 	if serr != nil {

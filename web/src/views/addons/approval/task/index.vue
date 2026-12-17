@@ -1,29 +1,26 @@
 <template>
-  <div>
+  <div class="approval-workbench-page">
     <n-card :bordered="false" class="proCard workbench-card">
-      <div class="view-tabs">
-        <button
-          v-for="tab in inboxTabs"
-          :key="tab.key"
-          type="button"
-          class="view-tab"
-          :class="{ 'view-tab-active': activeTab === tab.key }"
-          @click="switchTab(tab.key)"
-        >
-          <span>{{ tab.label }}</span>
-          <n-badge
-            :value="tabCount(tab)"
-            :max="999"
-            :show="tabCount(tab) > 0"
-            type="info"
-          />
-        </button>
-        <div class="view-tabs-right">
-          <n-button size="small" :loading="loading" @click="refreshAll">刷新</n-button>
-        </div>
-      </div>
-
       <div class="wb-body">
+        <div class="wb-nav">
+          <button
+            v-for="tab in inboxTabs"
+            :key="tab.key"
+            type="button"
+            class="wb-nav-item"
+            :class="{ 'wb-nav-item-active': activeTab === tab.key }"
+            @click="switchTab(tab.key)"
+          >
+            <span class="wb-nav-label">{{ tab.label }}</span>
+            <n-badge
+              :value="tabCount(tab)"
+              :max="999"
+              :show="tabCount(tab) > 0"
+              type="info"
+            />
+          </button>
+        </div>
+
         <div class="wb-left">
           <div class="bucket-row">
             <n-tag
@@ -522,49 +519,74 @@
     padding: 0;
   }
 
-  .view-tabs {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    border-bottom: 1px solid #efeff5;
-    padding: 6px 12px 0;
-    overflow-x: auto;
+  .workbench-card :deep(.n-card-content) {
+    padding: 0;
   }
 
-  .view-tab {
-    display: inline-flex;
+  .wb-nav {
+    flex: 0 0 72px;
+    width: 72px;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 6px;
+    box-sizing: border-box;
+    border-right: 1px solid #efeff5;
+    background: #fafafa;
+    overflow-y: auto;
+  }
+
+  .wb-nav-item {
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 6px;
-    padding: 8px 14px;
-    border: none;
-    border-bottom: 2px solid transparent;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    min-height: 58px;
+    padding: 8px 2px;
+    border: 1px solid transparent;
+    border-radius: 8px;
     background: transparent;
     cursor: pointer;
-    font-size: 14px;
     color: #595959;
-    white-space: nowrap;
+    font-size: 14px;
+    transition: all 0.15s ease;
   }
 
-  .view-tab-active {
+  .wb-nav-item:hover {
+    background: #f0f6ff;
     color: #2d8cf0;
-    border-bottom-color: #2d8cf0;
+  }
+
+  .wb-nav-item-active {
+    background: #e8f3ff;
+    border-color: #b7dcff;
+    color: #2d8cf0;
     font-weight: 600;
   }
 
-  .view-tabs-right {
-    margin-left: auto;
-    padding-bottom: 6px;
+  .wb-nav-label {
+    display: block;
+    width: 2em;
+    line-height: 1.35;
+    text-align: center;
+    word-break: break-all;
   }
 
   .wb-body {
     display: flex;
     align-items: stretch;
-    min-height: calc(100vh - 190px);
+    // 顶部导航(64px) + 多页签(44px) + 内容区下边距(10px) + 卡片边框余量合计 124px，确保底栏首屏完整可见。
+    height: calc(100vh - 124px);
+    min-height: 480px;
   }
 
   .wb-left {
     flex: 0 0 360px;
     width: 360px;
+    min-height: 0;
     border-right: 1px solid #efeff5;
     padding: 12px;
     box-sizing: border-box;
@@ -576,9 +598,13 @@
   .wb-right {
     flex: 1 1 auto;
     min-width: 0;
+    min-height: 0;
+    height: 100%;
     padding: 0 0 0 4px;
     background: #fafafa;
-    overflow-y: auto;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
   }
 
   .bucket-row {
@@ -609,8 +635,7 @@
 
   .card-list {
     flex: 1 1 auto;
-    min-height: 260px;
-    max-height: calc(100vh - 380px);
+    min-height: 0;
     overflow-y: auto;
     outline: none;
     display: flex;
@@ -686,6 +711,27 @@
   @media screen and (max-width: 960px) {
     .wb-body {
       flex-direction: column;
+      height: auto;
+      min-height: 0;
+    }
+
+    .wb-right {
+      height: auto;
+      overflow: visible;
+    }
+
+    .wb-nav {
+      flex: 0 0 auto;
+      width: 100%;
+      flex-direction: row;
+      border-right: none;
+      border-bottom: 1px solid #efeff5;
+      padding: 8px;
+    }
+
+    .wb-nav-item {
+      flex: 1 1 0;
+      min-height: 52px;
     }
 
     .wb-left {
@@ -697,6 +743,20 @@
 
     .card-list {
       max-height: 420px;
+    }
+  }
+
+  @media print {
+    .wb-body,
+    .wb-right {
+      height: auto !important;
+      min-height: 0 !important;
+      overflow: visible !important;
+    }
+
+    .wb-nav,
+    .wb-left {
+      display: none !important;
     }
   }
 </style>

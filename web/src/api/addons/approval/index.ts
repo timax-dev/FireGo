@@ -338,3 +338,6 @@ export function MonitorAssign(params: { taskId: string; assignee: number; reason
 export function MonitorProxyAudit(params: { taskId: string; approved: boolean; reason: string }): Promise<unknown> {
   return http.request({ url: '/approval/monitor/task/proxyAudit', method: 'post', params });
 }
+export function MonitorDeleteLogs(params: ListParams): Promise<PageResult> {
+  return http.request({ url: '/approval/monitor/deleteLogs', method: 'get', params });
+}

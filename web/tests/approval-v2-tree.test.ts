@@ -38,7 +38,10 @@ import {
   resolveVisibleActions,
   isActionVisible,
   flattenExecutions,
+  resolveNodeRuntimeBadge,
+  formatStayDuration,
   type FlowTreeNode,
+  type RuntimeNodeState,
 } from '../src/views/addons/approval/policy';
 
 // 1) 树形节点增删与条件分支构建
@@ -324,6 +327,48 @@ assert.equal(
 );
 assert.equal(validateFormValues(subtableSchema, { items: [{ name: '打车', amount: 88 }] }), '');
 
+// 5i) 运行态工具函数：节点徽标与停留时长格式化
+const currentState: RuntimeNodeState = { status: 'current', assignees: ['刘芳', '李明'], stayMinutes: 135 };
+assert.deepEqual(resolveNodeRuntimeBadge(currentState), {
+  status: 'current',
+  mark: '●',
+  label: '当前审批中',
+  className: 'rt-node-current',
+});
+assert.deepEqual(resolveNodeRuntimeBadge({ status: 'completed' }), {
+  status: 'completed',
+  mark: '✓',
+  label: '已通过',
+  className: 'rt-node-completed',
+});
+assert.deepEqual(resolveNodeRuntimeBadge({ status: 'rejected' }), {
+  status: 'rejected',
+  mark: '✕',
+  label: '已驳回',
+  className: 'rt-node-rejected',
+});
+assert.deepEqual(resolveNodeRuntimeBadge({ status: 'pending' }), {
+  status: 'pending',
+  mark: '○',
+  label: '未到达',
+  className: 'rt-node-pending',
+});
+assert.deepEqual(resolveNodeRuntimeBadge(null), {
+  status: 'pending',
+  mark: '○',
+  label: '未到达',
+  className: 'rt-node-pending',
+});
+assert.equal(formatStayDuration(0), '0分钟');
+assert.equal(formatStayDuration(15), '15分钟');
+assert.equal(formatStayDuration(60), '1小时');
+assert.equal(formatStayDuration(135), '2小时15分');
+assert.equal(formatStayDuration(1440), '1天');
+assert.equal(formatStayDuration(1500), '1天1小时');
+assert.equal(formatStayDuration(-5), '0分钟');
+assert.equal(formatStayDuration('abc'), '0分钟');
+console.log('PASS approval v4 runtime badge and stay duration');
+
 // 6) 静态防回归：禁止调用不存在的 dict.getOptions() 及错位字典键 approvalEmptyApprover
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const approvalViewsDir = path.resolve(currentDir, '../src/views/addons/approval');
@@ -340,13 +385,59 @@ for (const file of walkVueTs(approvalViewsDir)) {
   const src = fs.readFileSync(file, 'utf8');
   assert.ok(!src.includes('dict.getOptions('), `found invalid dict.getOptions() in ${file}`);
   assert.ok(!src.includes('approvalEmptyApprover'), `found stale dict key approvalEmptyApprover in ${file}`);
+  assert.ok(!src.includes('n-layout-page-header'), `found forbidden n-layout-page-header in ${file}`);
+  // 前端硬红线：零内联 style（含 :style 绑定）。
+  assert.ok(!/\sstyle\s*=/.test(src), `found inline style attribute in ${file}`);
+  assert.ok(!/\s:style\s*=/.test(src), `found inline :style binding in ${file}`);
   // Naive UI 自闭合 <n-tab-pane tab="..."/> 在无子槽时运行期标签渲染为空，必须使用 #tab 插槽。
-  assert.ok(!/<n-tab-pane[^>]*\btab=[^>]*\/>/.test(src), `self-closing n-tab-pane tab prop without slot in ${file}`);
+  assert.ok(!/<n-tab-pane[^>]*\btab=/.test(src), `n-tab-pane tab prop without #tab slot in ${file}`);
   // Naive UI n-code 必须注入 hljs，否则运行期控制台报 [naive/code]: hljs is not set.
-  for (const line of src.split('\n')) {
-    if (line.includes('<n-code') && line.includes(':code=')) {
-      assert.ok(line.includes(':hljs=') || /<n-code[\s\S]*:hljs=/.test(src), `n-code without hljs in ${file}`);
-    }
+  for (const tag of src.match(/<n-code\b[^>]*>/g) || []) {
+    assert.ok(tag.includes(':hljs='), `n-code without hljs in ${file}: ${tag}`);
   }
 }
+// 6a) TreeCanvas 只读运行态连线防回归：不得在连线容器上直接 v-if="!readonly"，避免连线消失
+const treeCanvasSrc = fs.readFileSync(path.join(approvalViewsDir, 'flow/TreeCanvas.vue'), 'utf8');
+const treeCanvasNodeSrc = fs.readFileSync(path.join(approvalViewsDir, 'flow/TreeCanvasNode.vue'), 'utf8');
+assert.ok(!/<div[^>]*v-if="!readonly"[^>]*class="[^"]*root-connector/.test(treeCanvasSrc), 'TreeCanvas .root-connector must stay rendered in readonly mode');
+assert.ok(!/<div[^>]*v-if="!readonly"[^>]*class="[^"]*connector-slot/.test(treeCanvasNodeSrc), 'TreeCanvasNode .connector-slot must stay rendered in readonly mode');
+assert.ok(treeCanvasSrc.includes('instanceStatus?: string'), 'TreeCanvas must accept instanceStatus prop for accurate canceled/terminated end card');
+// 6b) 审批工作台详情固定底部操作栏布局防回归
+const taskIndexSrc = fs.readFileSync(path.join(approvalViewsDir, 'task/index.vue'), 'utf8');
+const wbHeightMatch = taskIndexSrc.match(/\.wb-body\s*\{[\s\S]*?height:\s*calc\(100vh\s*-\s*(\d+)px\)/);
+assert.ok(wbHeightMatch, 'task/index.vue .wb-body must constrain height with calc(100vh - N px)');
+assert.ok(Number(wbHeightMatch[1]) >= 120, `task/index.vue .wb-body height offset too small (${wbHeightMatch[1]}px), bottom action bar will be pushed below viewport`);
+assert.ok(Number(wbHeightMatch[1]) <= 140, `task/index.vue .wb-body height offset too large (${wbHeightMatch[1]}px), action bar will float above bottom`);
+assert.ok(taskIndexSrc.includes('class="approval-workbench-page"'), 'workbench page lock class missing');
+assert.ok(
+  taskIndexSrc.includes('.workbench-card :deep(.n-card-content)') &&
+    /\.workbench-card\s*:deep\(\.n-card-content\)\s*\{[\s\S]*?padding(-bottom)?:\s*0/.test(taskIndexSrc),
+  'workbench card bottom padding must be 0 so action bar sits flush at bottom'
+);
+const commonLess = fs.readFileSync(path.resolve(currentDir, '../src/styles/common.less'), 'utf8');
+assert.ok(commonLess.includes('html:has(.approval-workbench-page)') && commonLess.includes('overflow: hidden'), 'workbench page must lock outer window scroll');
+// 审批工作台：顶部视图 Tab 已迁移到左侧分类导航，标签每行最多 2 个汉字，且移除顶部刷新按钮。
+assert.ok(taskIndexSrc.includes('class="wb-nav"') && taskIndexSrc.includes('class="wb-nav-item"'), 'left category nav missing');
+assert.ok(/\.wb-nav-label\s*\{[\s\S]*?width:\s*2em;[\s\S]*?word-break:\s*break-all;/.test(taskIndexSrc), 'left tab labels must wrap every 2 Chinese characters');
+assert.ok(!taskIndexSrc.includes('view-tabs-right') && !taskIndexSrc.includes('@click="refreshAll"'), 'workbench top refresh button must be removed');
+const detailPaneSrc = fs.readFileSync(path.join(approvalViewsDir, 'task/ApprovalDetailPane.vue'), 'utf8');
+assert.ok(/\.detail-scroll-zone\s*\{[\s\S]*?flex:\s*1[^;]*;[\s\S]*?min-height:\s*0;[\s\S]*?overflow-y:\s*auto;/.test(detailPaneSrc), 'detail-scroll-zone must be flex:1/min-height:0/overflow-y:auto');
+assert.ok(/\.action-bar\s*\{[\s\S]*?flex-shrink:\s*0;/.test(detailPaneSrc), 'action-bar must be flex-shrink:0 fixed footer');
+assert.ok(/@media print\s*\{[\s\S]*?\.action-bar\s*\{[\s\S]*?display:\s*none\s*!important;/.test(detailPaneSrc), 'action-bar must hide in print media');
+assert.ok(detailPaneSrc.includes(`querySelector('[data-runtime-status="current"]')`) && detailPaneSrc.includes("behavior: 'smooth', block: 'center', inline: 'center'"), 'flow chart tab must auto-scroll current node into center');
+// Naive UI NSpace 会给所有子项包裹固定 key:1 的 div，动态 v-if 子项切换时会累积重复按钮 DOM；固定操作栏禁止使用 n-space，且操作栏必须位于 #approval-print-area 之外以免 print-js 打出按钮。
+const printAreaStart = detailPaneSrc.indexOf('id="approval-print-area"');
+const actionBarMatch = detailPaneSrc.match(/<div[^>]*class="action-bar">/);
+assert.ok(printAreaStart > 0 && actionBarMatch && actionBarMatch.index !== undefined, 'print area and action-bar container must exist');
+const actionBarStart = actionBarMatch.index;
+const actionBarEnd = detailPaneSrc.indexOf('</div>\n        </div>\n      </template>', actionBarStart);
+assert.ok(actionBarEnd > actionBarStart, 'action-bar closing structure missing');
+assert.ok(!detailPaneSrc.slice(actionBarStart, actionBarEnd).includes('<n-space'), 'action-bar must not use n-space around dynamic v-if action buttons');
+assert.ok(detailPaneSrc.includes('class="action-bar-buttons"'), 'action-bar-buttons flex container missing');
+// 6c) 全局固定多页签（TagsView + Layout）防回归：必须使用 position: sticky 并开放祖先 overflow-y: visible
+const tagsViewSrc = fs.readFileSync(path.resolve(currentDir, '../src/layout/components/TagsView/index.vue'), 'utf8');
+const layoutSrc = fs.readFileSync(path.resolve(currentDir, '../src/layout/index.vue'), 'utf8');
+assert.ok(/\.tabs-view-fix\s*\{[\s\S]*?position:\s*sticky;/.test(tagsViewSrc), 'TagsView .tabs-view-fix must use position: sticky');
+assert.ok(!tagsViewSrc.includes("window.addEventListener('scroll', onScroll"), 'TagsView must not attach leaky capture scroll listener');
+assert.ok(layoutSrc.includes('overflow-y: visible;'), 'layout must keep overflow-y: visible on sticky ancestor wrappers');
 console.log('PASS approval v2 hardening (reparent, branch-remove, legacy-tree, no dict.getOptions)');

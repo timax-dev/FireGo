@@ -726,3 +726,55 @@ export function buildApprovalJumpPath(routePath: string, instanceId: string): st
   if (!base) return '';
   return `${base}?instanceId=${encodeURIComponent(String(instanceId || ''))}`;
 }
+
+// ==================== 2.2 流程运行态（只读流程图） ====================
+
+export interface RuntimeNodeRecord {
+  taskId?: string;
+  userId?: string;
+  userName?: string;
+  action?: string;
+  time?: string;
+  comment?: string;
+}
+
+export interface RuntimeNodeState {
+  status: 'current' | 'completed' | 'rejected' | 'pending' | string;
+  assignees?: string[];
+  stayMinutes?: number;
+  records?: RuntimeNodeRecord[];
+}
+
+export interface RuntimeNodeBadge {
+  status: string;
+  mark: string;
+  label: string;
+  className: string;
+}
+
+/** 节点运行态徽标：当前审批中 / 已通过 / 已驳回 / 未到达。 */
+export function resolveNodeRuntimeBadge(state?: RuntimeNodeState | null): RuntimeNodeBadge {
+  const status = String(state?.status || 'pending');
+  if (status === 'current') {
+    return { status, mark: '●', label: '当前审批中', className: 'rt-node-current' };
+  }
+  if (status === 'completed') {
+    return { status, mark: '✓', label: '已通过', className: 'rt-node-completed' };
+  }
+  if (status === 'rejected') {
+    return { status, mark: '✕', label: '已驳回', className: 'rt-node-rejected' };
+  }
+  return { status: 'pending', mark: '○', label: '未到达', className: 'rt-node-pending' };
+}
+
+/** 停留时长格式化：分钟 → 如 2小时15分 / 3天4小时。 */
+export function formatStayDuration(minutes: any): string {
+  const total = Math.max(0, Math.floor(Number(minutes) || 0));
+  if (total < 60) return `${total}分钟`;
+  const hours = Math.floor(total / 60);
+  const mins = total % 60;
+  if (hours < 24) return mins > 0 ? `${hours}小时${mins}分` : `${hours}小时`;
+  const days = Math.floor(hours / 24);
+  const remHours = hours % 24;
+  return remHours > 0 ? `${days}天${remHours}小时` : `${days}天`;
+}

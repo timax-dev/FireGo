@@ -8,6 +8,9 @@
         <n-tab-pane name="task">
           <template #tab>任务监控</template>
         </n-tab-pane>
+        <n-tab-pane name="deleteLog">
+          <template #tab>删除留痕</template>
+        </n-tab-pane>
       </n-tabs>
 
       <template v-if="activeTab === 'instance'">
@@ -55,7 +58,7 @@
         </BasicTable>
       </template>
 
-      <template v-else>
+      <template v-else-if="activeTab === 'task'">
         <div class="task-tabs">
           <n-tag
             v-for="t in taskTabs"
@@ -82,6 +85,25 @@
           :row-key="(row) => row.taskId"
           :actionColumn="taskActionColumn"
           :scroll-x="taskScrollX"
+          :resizeHeightOffset="-10000"
+        />
+      </template>
+
+      <template v-else>
+        <BasicForm
+          ref="deleteLogSearchRef"
+          @register="registerDeleteLog"
+          @submit="reloadDeleteLogs"
+          @reset="reloadDeleteLogs"
+          @keyup.enter="reloadDeleteLogs"
+        />
+        <BasicTable
+          ref="deleteLogActionRef"
+          :columns="monitorDeleteLogColumns"
+          :request="loadDeleteLogs"
+          :row-key="(row) => row.id"
+          :actionColumn="deleteLogActionColumn"
+          :scroll-x="deleteLogScrollX"
           :resizeHeightOffset="-10000"
         />
       </template>
@@ -173,12 +195,25 @@
         </template>
       </n-drawer-content>
     </n-drawer>
+
+    <n-drawer v-model:show="snapshotVisible" :width="snapshotWidth" placement="right">
+      <n-drawer-content title="删除前单据快照 JSON" closable :native-scrollbar="false">
+        <n-code :code="snapshotText" language="json" :hljs="hljs" word-wrap />
+        <template #footer>
+          <n-space justify="end">
+            <n-button @click="snapshotVisible = false">关闭</n-button>
+          </n-space>
+        </template>
+      </n-drawer-content>
+    </n-drawer>
   </div>
 </template>
 
 <script lang="ts" setup>
   import { computed, h, onMounted, reactive, ref } from 'vue';
   import { useRouter } from 'vue-router';
+  import hljs from 'highlight.js/lib/core';
+  import jsonLang from 'highlight.js/lib/languages/json';
   import { useMessage } from 'naive-ui';
   import { BasicTable, TableAction } from '@/components/Table';
   import { BasicForm, useForm } from '@/components/Form/index';
@@ -190,6 +225,7 @@
     MonitorActivate,
     MonitorTerminate,
     MonitorDelete,
+    MonitorDeleteLogs,
     MonitorStuck,
     MonitorRedrive,
     MonitorReassign,
@@ -200,13 +236,17 @@
   import {
     monitorInstanceColumns,
     monitorTaskColumns,
+    monitorDeleteLogColumns,
     monitorInstanceSchemas,
     monitorTaskSchemas,
+    monitorDeleteLogSchemas,
     loadMonitorOptions,
   } from './model';
   import { resolveApprovalRoutePath, buildApprovalJumpPath } from '../policy';
   import VariableDrawer from './VariableDrawer.vue';
   import ProxyAuditDrawer from './ProxyAuditDrawer.vue';
+
+  hljs.registerLanguage('json', jsonLang);
 
   const router = useRouter();
   const message = useMessage();
@@ -218,10 +258,15 @@
   const filterLabel = ref('');
   const instSearchRef = ref<any>({});
   const taskSearchRef = ref<any>({});
+  const deleteLogSearchRef = ref<any>({});
   const instActionRef = ref();
   const taskActionRef = ref();
+  const deleteLogActionRef = ref();
   const variableRef = ref();
   const proxyAuditRef = ref();
+  const snapshotVisible = ref(false);
+  const snapshotText = ref('{}');
+  const snapshotWidth = computed(() => adaModalWidth(720));
 
   const reasonVisible = ref(false);
   const reasonSaving = ref(false);
@@ -294,12 +339,31 @@
             auth: ['/approval/monitor/instance/redrive'],
           },
           {
-            label: '删除实例',
+            label: '删除在途',
             key: 'delete',
+            ifShow: () => ['active', 'suspended', 'draft'].includes(String(record.status || '').toLowerCase()),
             auth: ['/approval/monitor/instance/delete'],
           },
         ],
         select: (key: string) => handleInstSelect(key, record),
+      });
+    },
+  });
+
+  const deleteLogActionColumn = reactive({
+    width: 140,
+    title: '操作',
+    key: 'action',
+    fixed: 'right',
+    render(record: any) {
+      return h(TableAction as any, {
+        style: 'button',
+        actions: [
+          {
+            label: '查看快照',
+            onClick: () => openSnapshotDrawer(record),
+          },
+        ],
       });
     },
   });
@@ -343,6 +407,7 @@
 
   const instScrollX = computed(() => adaTableScrollX(monitorInstanceColumns, instActionColumn.width));
   const taskScrollX = computed(() => adaTableScrollX(monitorTaskColumns, taskActionColumn.width));
+  const deleteLogScrollX = computed(() => adaTableScrollX(monitorDeleteLogColumns, deleteLogActionColumn.width));
 
   const [registerInst] = useForm({
     gridProps: { cols: '1 s:1 m:2 l:3 xl:4 2xl:4' },
@@ -353,6 +418,11 @@
     gridProps: { cols: '1 s:1 m:2 l:3 xl:4 2xl:4' },
     labelWidth: 80,
     schemas: monitorTaskSchemas,
+  });
+  const [registerDeleteLog] = useForm({
+    gridProps: { cols: '1 s:1 m:2 l:3 xl:4 2xl:4' },
+    labelWidth: 80,
+    schemas: monitorDeleteLogSchemas,
   });
 
   const loadInstances = async (res: any) => {
@@ -381,9 +451,22 @@
     taskActionRef.value?.reload({ page: 1 });
   }
 
+  const loadDeleteLogs = async (res: any) => {
+    const params = {
+      ...(deleteLogSearchRef.value?.formModel ?? {}),
+      ...res,
+    };
+    return await MonitorDeleteLogs(params);
+  };
+
+  function reloadDeleteLogs() {
+    deleteLogActionRef.value?.reload({ page: 1 });
+  }
+
   function refreshCurrent() {
     if (activeTab.value === 'instance') reloadInst();
-    else reloadTasks();
+    else if (activeTab.value === 'task') reloadTasks();
+    else reloadDeleteLogs();
   }
 
   function handleTabChange() {
@@ -558,6 +641,20 @@
         refreshCurrent();
       })
       .catch(() => {});
+  }
+
+  function openSnapshotDrawer(record: Record<string, any>) {
+    const raw = String(record?.snapshotJson || '').trim();
+    if (!raw) {
+      snapshotText.value = '{}';
+    } else {
+      try {
+        snapshotText.value = JSON.stringify(JSON.parse(raw), null, 2);
+      } catch {
+        snapshotText.value = raw;
+      }
+    }
+    snapshotVisible.value = true;
   }
 
   function loadMembers() {

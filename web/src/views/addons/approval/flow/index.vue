@@ -56,6 +56,19 @@
 
       <n-gi span="1 m:3 l:3 xl:3 2xl:3">
         <n-card :bordered="false" class="proCard">
+          <n-tabs
+            v-model:value="statusTab"
+            type="line"
+            class="flow-status-tabs"
+            @update:value="handleStatusTabChange"
+          >
+            <n-tab-pane name="enabled">
+              <template #tab>启用中</template>
+            </n-tab-pane>
+            <n-tab-pane name="disabled">
+              <template #tab>已停用</template>
+            </n-tab-pane>
+          </n-tabs>
           <BasicForm
             ref="searchFormRef"
             @register="register"
@@ -104,6 +117,12 @@
 
     <Wizard ref="wizardRef" @reloadTable="handleFlowChanged" />
     <VersionsDrawer v-model:show="versionsVisible" :flow-key="versionsFlowKey" />
+    <ActiveInstancesDrawer
+      v-model:show="activeInstancesVisible"
+      :flow-key="activeInstancesFlowKey"
+      :flow-name="activeInstancesFlowName"
+      @changed="handleFlowChanged"
+    />
     <CategoryDrawer ref="categoryDrawerRef" :tree="categoryTree" @saved="handleCategorySaved" />
     <n-drawer v-model:show="importVisible" :width="importWidth" placement="right">
       <n-drawer-content title="导入流程 JSON" closable :native-scrollbar="false">
@@ -170,6 +189,7 @@
   import Wizard from './wizard.vue';
   import VersionsDrawer from './VersionsDrawer.vue';
   import CategoryDrawer from './CategoryDrawer.vue';
+  import ActiveInstancesDrawer from './ActiveInstancesDrawer.vue';
 
   const dialog = useDialog();
   const message = useMessage();
@@ -180,6 +200,10 @@
   const categoryDrawerRef = ref();
   const versionsVisible = ref(false);
   const versionsFlowKey = ref('');
+  const activeInstancesVisible = ref(false);
+  const activeInstancesFlowKey = ref('');
+  const activeInstancesFlowName = ref('');
+  const statusTab = ref<'enabled' | 'disabled'>('enabled');
   const importVisible = ref(false);
   const importing = ref(false);
   const importData = ref('');
@@ -534,11 +558,43 @@
 
   // ==================== 流程列表 ====================
   const actionColumn = reactive({
-    width: 220,
+    width: 280,
     title: '操作',
     key: 'action',
     fixed: 'right',
     render(record: FlowState) {
+      const activeCount = Number(record.activeCount || 0);
+      const instanceCount = Number(record.instanceCount || 0);
+      const dropDownActions: any[] = [
+        {
+          label: record.status === 1 ? '停用' : '启用',
+          key: 'toggle',
+          auth: ['/approval/flow/status'],
+        },
+        {
+          label: '复制',
+          key: 'copy',
+          auth: ['/approval/flow/copy'],
+        },
+        {
+          label: '版本历史',
+          key: 'versions',
+          auth: ['/approval/flow/versions'],
+        },
+        {
+          label: '导出 JSON',
+          key: 'export',
+          auth: ['/approval/flow/export'],
+        },
+      ];
+      // 凡已产生过审批单（任意状态）的流程严禁删除，只能停用；仅空流程展示删除项。
+      if (instanceCount <= 0) {
+        dropDownActions.push({
+          label: '删除',
+          key: 'delete',
+          auth: ['/approval/flow/delete'],
+        });
+      }
       return h(TableAction as any, {
         style: 'button',
         actions: [
@@ -547,34 +603,14 @@
             onClick: handleEdit.bind(null, record),
             auth: ['/approval/flow/edit'],
           },
-        ],
-        dropDownActions: [
           {
-            label: record.status === 1 ? '停用' : '启用',
-            key: 'toggle',
-            auth: ['/approval/flow/status'],
-          },
-          {
-            label: '复制',
-            key: 'copy',
-            auth: ['/approval/flow/copy'],
-          },
-          {
-            label: '版本历史',
-            key: 'versions',
-            auth: ['/approval/flow/versions'],
-          },
-          {
-            label: '导出 JSON',
-            key: 'export',
-            auth: ['/approval/flow/export'],
-          },
-          {
-            label: '删除',
-            key: 'delete',
-            auth: ['/approval/flow/delete'],
+            label: activeCount > 0 ? `在途(${activeCount})` : '在途流程',
+            type: activeCount > 0 ? 'warning' : 'default',
+            onClick: openActiveInstances.bind(null, record),
+            auth: ['/approval/monitor/instances'],
           },
         ],
+        dropDownActions,
         select: (key: string) => handleDropdownSelect(key, record),
       });
     },
@@ -593,6 +629,7 @@
       ...(searchFormRef.value?.formModel ?? {}),
       ...res,
     };
+    params.status = statusTab.value === 'disabled' ? 2 : 1;
     if (selectedCategoryCode.value) {
       params.category = selectedCategoryCode.value;
     } else {
@@ -603,6 +640,16 @@
 
   function reloadTable() {
     actionRef.value?.reload();
+  }
+
+  function handleStatusTabChange() {
+    reloadTable();
+  }
+
+  function openActiveInstances(record: FlowState) {
+    activeInstancesFlowKey.value = record.flowKey || '';
+    activeInstancesFlowName.value = record.name || record.flowKey || '';
+    activeInstancesVisible.value = true;
   }
 
   function addFlow() {
@@ -618,7 +665,7 @@
       const nextStatus = record.status === 1 ? 2 : 1;
       FlowStatus({ id: record.id, status: nextStatus }).then(() => {
         message.success('操作成功');
-        reloadTable();
+        handleFlowChanged();
       });
     } else if (key === 'copy') {
       FlowCopy({ id: record.id }).then(() => {
@@ -692,6 +739,15 @@
 <style lang="less" scoped>
   .category-card {
     min-height: 580px;
+  }
+
+  .flow-status-tabs {
+    margin-bottom: 8px;
+  }
+
+  :deep(.flow-instance-count-active) {
+    color: #d97706;
+    font-weight: 600;
   }
 
   .category-card-head {

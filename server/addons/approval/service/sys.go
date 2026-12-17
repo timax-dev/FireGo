@@ -101,6 +101,7 @@ type (
 		Reassign(ctx context.Context, in *sysin.MonitorReassignInp) (err error)
 		Assign(ctx context.Context, in *sysin.MonitorAssignInp) (err error)
 		ProxyAudit(ctx context.Context, in *sysin.MonitorProxyAuditInp) (err error)
+		DeleteLogs(ctx context.Context, in *sysin.MonitorDeleteLogListInp) (list []*sysin.MonitorDeleteLogModel, totalCount int, err error)
 	}
 )
 

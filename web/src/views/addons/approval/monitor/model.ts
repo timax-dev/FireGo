@@ -45,6 +45,21 @@ export const monitorTaskSchemas = ref<FormSchema[]>([
   },
 ]);
 
+export const monitorDeleteLogSchemas = ref<FormSchema[]>([
+  {
+    field: 'keyword',
+    component: 'NInput',
+    label: '关键字',
+    componentProps: { placeholder: '单据标题/原因/操作人' },
+  },
+  {
+    field: 'flowKey',
+    component: 'NInput',
+    label: '流程标识',
+    componentProps: { placeholder: '请输入流程标识' },
+  },
+]);
+
 function statusTag(value: string) {
   const type = dict.getType('approvalInstanceStatus', value) as any;
   return h(
@@ -111,6 +126,24 @@ export const monitorTaskColumns = [
   },
   { title: '到期时间', key: 'dueDate', align: 'left', width: 180 },
   { title: '创建时间', key: 'createdAt', align: 'left', width: 180 },
+];
+
+export const monitorDeleteLogColumns = [
+  { title: '单据标题', key: 'bizTitle', align: 'left', width: 180 },
+  { title: '流程标识', key: 'flowKey', align: 'left', width: 150 },
+  {
+    title: '删除前状态',
+    key: 'statusBefore',
+    align: 'left',
+    width: 110,
+    render(row: any) {
+      return statusTag(row.statusBefore);
+    },
+  },
+  { title: '当时节点', key: 'currentNode', align: 'left', width: 140 },
+  { title: '删除原因', key: 'reason', align: 'left', width: 200 },
+  { title: '操作人', key: 'operatorName', align: 'left', width: 100 },
+  { title: '删除时间', key: 'deletedAt', align: 'left', width: 180 },
 ];
 
 export function loadMonitorOptions() {

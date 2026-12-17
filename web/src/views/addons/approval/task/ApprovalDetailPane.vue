@@ -2,23 +2,28 @@
   <div class="detail-pane">
     <n-spin :show="loading" description="请稍候...">
       <template v-if="detail && detail.instanceId">
-        <div id="approval-print-area" class="detail-print">
-          <div class="detail-header">
-            <div class="detail-header-main">
-              <div class="detail-title-row">
-                <h2 class="detail-title">{{ detail.bizTitle || detail.title || '审批单' }}</h2>
-                <n-space>
-                  <n-tag :type="statusTagType" :bordered="false" size="small">
-                    {{ statusLabel }}
-                  </n-tag>
-                  <n-tag :bordered="false" size="small">
-                    {{ dict.getLabel('approvalBizType', detail.bizType) || sourceLabel }}
-                  </n-tag>
-                  <n-tag v-if="detail.currentNode" :bordered="false" size="small" type="info">
-                    当前节点：{{ detail.currentNode }}
-                  </n-tag>
-                </n-space>
-              </div>
+        <div class="detail-layout">
+          <div id="approval-print-area" class="detail-print">
+          <div class="detail-header-zone">
+            <div class="detail-header">
+              <div class="detail-header-main">
+                <div class="detail-title-row">
+                  <h2 class="detail-title">{{ detail.bizTitle || detail.title || '审批单' }}</h2>
+                  <n-space>
+                    <n-tag :type="statusTagType" :bordered="false" size="small">
+                      {{ statusLabel }}
+                    </n-tag>
+                    <n-tag :bordered="false" size="small">
+                      {{ dict.getLabel('approvalBizType', detail.bizType) || sourceLabel }}
+                    </n-tag>
+                    <n-tag v-if="detail.currentNode" :bordered="false" size="small" type="info">
+                      当前节点：{{ detail.currentNode }}
+                    </n-tag>
+                    <n-tag v-if="detail.flowStatus === 2" :bordered="false" size="small" type="default">
+                      流程已停用
+                    </n-tag>
+                  </n-space>
+                </div>
               <div class="detail-meta">
                 <span>编号：{{ detail.instanceId }}</span>
                 <span>流程：{{ detail.flowName || '-' }}</span>
@@ -40,9 +45,12 @@
           <n-alert v-if="detail.fallbackNotice" type="warning" :bordered="false" class="detail-delegate-tip">
             {{ detail.fallbackNotice }}
           </n-alert>
+          </div>
 
+          <div class="detail-scroll-zone">
           <n-tabs v-model:value="activeTab" type="line" class="detail-tabs">
-            <n-tab-pane name="info" tab="审批信息">
+            <n-tab-pane name="info">
+              <template #tab>审批信息</template>
               <n-descriptions bordered :column="2" label-placement="left" size="small" class="detail-info-desc">
                 <n-descriptions-item label="摘要" :span="2">{{ detail.summary || '-' }}</n-descriptions-item>
                 <n-descriptions-item label="流程名称">{{ detail.flowName || '-' }}</n-descriptions-item>
@@ -116,7 +124,27 @@
               </template>
             </n-tab-pane>
 
-            <n-tab-pane name="flow" tab="审批流程">
+            <n-tab-pane name="chart">
+              <template #tab>流程图</template>
+              <div class="flow-chart-pane">
+                <div v-if="hasFlowTree" ref="flowChartRef" class="flow-chart-canvas">
+                  <TreeCanvas
+                    :readonly="true"
+                    :model-value="flowTreeNodes"
+                    :node-states="detail.nodeRuntimeStates || {}"
+                    :matched-branch-keys="detail.matchedBranchKeys || []"
+                    :starter-name="detail.submitterName || ''"
+                    :started-at="detail.createdAt || ''"
+                    :instance-status="detail.status || ''"
+                    :users="memberOptions"
+                  />
+                </div>
+                <n-empty v-else description="该流程暂无流程图配置" />
+              </div>
+            </n-tab-pane>
+
+            <n-tab-pane name="flow">
+              <template #tab>审批记录</template>
               <div class="flow-timeline">
                 <n-empty v-if="timelineItems.length === 0" description="暂无审批轨迹" />
                 <n-timeline v-else>
@@ -211,10 +239,11 @@
               </div>
             </n-tab-pane>
           </n-tabs>
-        </div>
+          </div>
+          </div>
 
-        <div class="action-bar">
-          <n-space>
+          <div v-if="hasAnyAction" class="action-bar">
+            <div class="action-bar-buttons">
             <n-button
               v-if="actionVisible('claim')"
               type="primary"
@@ -299,7 +328,8 @@
             >
               <n-button>更多</n-button>
             </n-dropdown>
-          </n-space>
+            </div>
+          </div>
         </div>
       </template>
       <n-result v-else status="info" title="请选择左侧审批单查看详情" />
@@ -331,7 +361,7 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, ref, watch } from 'vue';
+  import { computed, nextTick, ref, watch } from 'vue';
   import { useRouter } from 'vue-router';
   import { useMessage } from 'naive-ui';
   // @ts-ignore print-js 无官方类型声明
@@ -342,6 +372,8 @@
   import UserAvatar from '@/components/UserAvatar/index.vue';
   import FormRenderer from '../form/FormRenderer.vue';
   import { parseFormSchema } from '../form/model';
+  import TreeCanvas from '../flow/TreeCanvas.vue';
+  import { parseTreeJson } from '../flow/model';
   import {
     flattenExecutions,
     isActionVisible,
@@ -369,6 +401,7 @@
   const actionLoading = ref(false);
   const detail = ref<Record<string, any> | null>(null);
   const activeTab = ref('info');
+  const flowChartRef = ref<HTMLElement | null>(null);
   const resubmitVisible = ref(false);
   const resubmitLoading = ref(false);
   const resubmitModel = ref<Record<string, any>>({});
@@ -446,6 +479,16 @@
 
   const formSchema = computed(() => detail.value?.formSchemaJson || '[]');
   const hasFormFields = computed(() => parseFormSchema(formSchema.value).length > 0);
+  const flowTreeNodes = computed(() => parseTreeJson(detail.value?.treeJson || ''));
+  const hasFlowTree = computed(() => flowTreeNodes.value.length > 0);
+
+  function focusCurrentNode() {
+    nextTick(() => {
+      const container = flowChartRef.value || document.querySelector('#approval-print-area');
+      const el = container?.querySelector('[data-runtime-status="current"]') as HTMLElement | null;
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+    });
+  }
   const formPermissions = computed(
     () => detail.value?.currentUserActivityTask?.formPermissions || {}
   );
@@ -637,6 +680,23 @@
       .map((item) => ({ label: item.label, key: item.key }));
   });
 
+  const hasAnyAction = computed(() => {
+    if (!detail.value) return false;
+    return (
+      actionVisible('claim') ||
+      actionVisible('unclaim') ||
+      actionVisible('approve') ||
+      actionVisible('reject') ||
+      canResolveDelegated.value ||
+      actionVisible('recall') ||
+      actionVisible('withdraw') ||
+      actionVisible('urge') ||
+      actionVisible('addComment') ||
+      Boolean(detail.value.canResubmit) ||
+      moreActions.value.length > 0
+    );
+  });
+
   function handleMoreSelect(key: string) {
     emit('action', key, {
       taskId: currentTaskId.value,
@@ -668,6 +728,9 @@
       .then((res: any) => {
         detail.value = res || null;
         if (detail.value) emit('loaded', detail.value);
+        if (detail.value && activeTab.value === 'chart') {
+          focusCurrentNode();
+        }
       })
       .catch(() => {
         detail.value = null;
@@ -708,6 +771,12 @@
     loadDetail();
   }
 
+  watch(activeTab, (value) => {
+    if (value === 'chart') {
+      focusCurrentNode();
+    }
+  });
+
   watch(
     () => props.instanceId,
     () => {
@@ -723,15 +792,67 @@
 <style lang="less" scoped>
   .detail-pane {
     height: 100%;
-    min-height: 420px;
+    min-height: 0;
     background: #fff;
     border-radius: 4px;
-    padding: 16px;
+    padding: 16px 16px 0;
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .detail-pane :deep(.n-spin-container) {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+  }
+
+  .detail-pane :deep(.n-spin-content) {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+  }
+
+  .detail-layout {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    flex: 1 1 auto;
   }
 
   .detail-print {
-    padding-bottom: 8px;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .detail-header-zone {
+    flex-shrink: 0;
+  }
+
+  .detail-scroll-zone {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+
+  .flow-chart-pane {
+    height: max(460px, calc(100vh - 400px));
+    min-height: 460px;
+  }
+
+  .flow-chart-canvas {
+    width: 100%;
+    height: 100%;
   }
 
   .detail-header {
@@ -1005,11 +1126,41 @@
   }
 
   .action-bar {
-    position: sticky;
-    bottom: 0;
-    padding: 12px 0 4px;
-    margin-top: 12px;
+    flex-shrink: 0;
+    padding: 12px 0;
+    margin-top: 8px;
     border-top: 1px solid #efeff5;
+    box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.04);
     background: #fff;
+  }
+
+  .action-bar-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  @media print {
+    .detail-pane,
+    .detail-layout,
+    .detail-print,
+    .detail-pane :deep(.n-spin-container),
+    .detail-pane :deep(.n-spin-content) {
+      display: block !important;
+      height: auto !important;
+      min-height: 0 !important;
+      overflow: visible !important;
+    }
+
+    .detail-scroll-zone {
+      overflow: visible !important;
+      height: auto !important;
+      max-height: none !important;
+    }
+
+    .action-bar {
+      display: none !important;
+    }
   }
 </style>

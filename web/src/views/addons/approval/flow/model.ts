@@ -34,6 +34,8 @@ export class FlowState {
   public version = 1;
   public status = 1;
   public sort = 0;
+  public instanceCount = 0;
+  public activeCount = 0;
   public createdAt = '';
   public updatedAt = '';
 
@@ -100,16 +102,6 @@ export const flowSchemas = ref<FormSchema[]>([
     label: '关键字',
     componentProps: { placeholder: '流程标识/名称' },
   },
-  {
-    field: 'status',
-    component: 'NSelect',
-    label: '状态',
-    componentProps: {
-      placeholder: '请选择状态',
-      clearable: true,
-      options: dict.getOption('approvalFlowStatus'),
-    },
-  },
 ]);
 
 function tagOf(type: string, value: any) {
@@ -150,6 +142,21 @@ export const flowColumns = [
     },
   },
   { title: '版本', key: 'version', align: 'left', width: 80 },
+  {
+    title: '审批单（总 / 在途）',
+    key: 'instanceCount',
+    align: 'left',
+    width: 160,
+    render(row: FlowState) {
+      const total = Number(row.instanceCount || 0);
+      const active = Number(row.activeCount || 0);
+      return h(
+        'span',
+        { class: active > 0 ? 'flow-instance-count-active' : '' },
+        `${total} / ${active}`
+      );
+    },
+  },
   {
     title: '状态',
     key: 'status',

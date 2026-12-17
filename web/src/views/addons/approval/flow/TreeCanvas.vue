@@ -1,5 +1,13 @@
 <template>
-  <div class="tree-canvas-shell">
+  <div class="tree-canvas-shell" :class="{ 'tree-canvas-readonly': readonly }">
+    <!-- 只读运行态图例 -->
+    <div v-if="readonly" class="runtime-legend">
+      <span class="legend-item legend-current">● 当前审批中</span>
+      <span class="legend-item legend-completed">✓ 已通过</span>
+      <span class="legend-item legend-rejected">✕ 已驳回</span>
+      <span class="legend-item legend-pending">○ 未到达</span>
+    </div>
+
     <!-- 右上角浮动缩放与统计工具条 -->
     <div class="canvas-float-bar">
       <span class="canvas-stat">
@@ -19,20 +27,20 @@
     <div class="tree-canvas-viewport">
       <div class="tree-canvas-stage" :class="`zoom-${zoomLevels[zoomIndex]}`">
         <!-- 发起人起点卡片（对齐 GFlow p32-01） -->
-        <div class="start-card" @click="emit('clickStarter')">
+        <div class="start-card" :class="{ 'start-card-readonly': readonly }" @click="!readonly && emit('clickStarter')">
           <div class="start-card-head">
             <n-icon class="start-icon"><UserOutlined /></n-icon>
             <span>发起人</span>
           </div>
           <div class="start-card-body">
-            <span class="start-card-text">{{ starterSummary || '所有人可发起' }}</span>
-            <n-icon class="start-chevron"><RightOutlined /></n-icon>
+            <span class="start-card-text">{{ starterText }}</span>
+            <n-icon v-if="!readonly" class="start-chevron"><RightOutlined /></n-icon>
           </div>
         </div>
 
-        <!-- 发起人下方连接线 + 蓝色 + 按钮 -->
-        <div class="root-connector">
-          <n-popover trigger="click" placement="right" :show-arrow="true">
+        <!-- 发起人下方连接线 + 蓝色 + 按钮（只读运行态保留连线，仅隐藏 + 按钮） -->
+        <div class="root-connector" :class="{ 'connector-readonly': readonly }">
+          <n-popover v-if="!readonly" trigger="click" placement="right" :show-arrow="true">
             <template #trigger>
               <button type="button" class="root-add-btn" title="添加审批/抄送/条件分支">
                 <n-icon><PlusOutlined /></n-icon>
@@ -66,6 +74,9 @@
             :users="users"
             :roles="roles"
             :depts="depts"
+            :readonly="readonly"
+            :node-states="nodeStates"
+            :matched-branch-keys="matchedBranchKeys"
             @select="(n) => emit('select', n)"
             @remove="(id) => emit('remove', id)"
             @add-after="(id, type) => emit('addAfter', id, type)"
@@ -79,9 +90,12 @@
         <!-- 终点结束卡片（对齐 GFlow p34-01） -->
         <div class="end-wrap">
           <div class="end-arrow"></div>
-          <div class="end-card">
-            <div class="end-card-head">结束</div>
-            <div class="end-card-body">流程结束</div>
+          <div class="end-card" :class="terminalState ? `end-card-${terminalState}` : ''">
+            <div class="end-card-head">
+              <span>结束</span>
+              <span v-if="terminalBadgeText" class="end-card-badge">{{ terminalBadgeText }}</span>
+            </div>
+            <div class="end-card-body">{{ terminalBodyText }}</div>
           </div>
         </div>
       </div>
@@ -100,7 +114,12 @@
     ZoomInOutlined,
     ZoomOutOutlined,
   } from '@vicons/antd';
-  import { countTreeNodes, type ConditionBranch, type FlowTreeNode } from '../policy';
+  import {
+    countTreeNodes,
+    type ConditionBranch,
+    type FlowTreeNode,
+    type RuntimeNodeState,
+  } from '../policy';
   import TreeCanvasNode from './TreeCanvasNode.vue';
 
   const props = defineProps<{
@@ -111,6 +130,12 @@
     users?: Array<Record<string, any>>;
     roles?: Array<Record<string, any>>;
     depts?: Array<Record<string, any>>;
+    readonly?: boolean;
+    nodeStates?: Record<string, RuntimeNodeState>;
+    matchedBranchKeys?: string[];
+    starterName?: string;
+    startedAt?: string;
+    instanceStatus?: string;
   }>();
 
   const emit = defineEmits<{
@@ -129,6 +154,44 @@
   const zoomLevels = [75, 85, 100, 115, 125];
   const zoomIndex = ref(2);
   const counts = computed(() => countTreeNodes(props.modelValue || []));
+  const starterText = computed(() => {
+    if (props.readonly) {
+      const name = props.starterName || '发起人';
+      return props.startedAt ? `${name} · ${props.startedAt}` : name;
+    }
+    return props.starterSummary || '所有人可发起';
+  });
+  const terminalState = computed(() => {
+    if (!props.readonly) return '';
+    const instStatus = String(props.instanceStatus || '').trim().toLowerCase();
+    if (instStatus) {
+      if (instStatus === 'approved' || instStatus === 'completed') return 'completed';
+      if (instStatus === 'rejected') return 'rejected';
+      if (instStatus === 'canceled' || instStatus === 'cancelled' || instStatus === 'terminated') {
+        return 'canceled';
+      }
+      if (instStatus === 'active' || instStatus === 'suspended' || instStatus === 'draft') {
+        return '';
+      }
+    }
+    const states = Object.values(props.nodeStates || {});
+    if (states.some((s) => s && s.status === 'current')) return '';
+    if (states.some((s) => s && s.status === 'rejected')) return 'rejected';
+    if (states.some((s) => s && s.status === 'completed')) return 'completed';
+    return '';
+  });
+  const terminalBadgeText = computed(() => {
+    if (terminalState.value === 'completed') return '✓ 已通过';
+    if (terminalState.value === 'rejected') return '✕ 已驳回';
+    if (terminalState.value === 'canceled') return '⊘ 已终止';
+    return '';
+  });
+  const terminalBodyText = computed(() => {
+    if (terminalState.value === 'completed') return '流程已通过';
+    if (terminalState.value === 'rejected') return '流程已驳回';
+    if (terminalState.value === 'canceled') return '流程已终止/撤回';
+    return '流程结束';
+  });
 </script>
 
 <style lang="less" scoped>
@@ -143,6 +206,65 @@
     background-image: radial-gradient(#d6dce5 1px, transparent 1px);
     background-size: 18px 18px;
     overflow: hidden;
+  }
+
+  .tree-canvas-shell.tree-canvas-readonly {
+    min-height: 460px;
+  }
+
+  .tree-canvas-readonly .tree-canvas-viewport {
+    padding-top: 56px;
+  }
+
+  .runtime-legend {
+    position: absolute;
+    top: 14px;
+    left: 20px;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 6px 12px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid #e4e7ed;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    font-size: 12px;
+    color: #4e5969;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .legend-current {
+    color: #1668d9;
+    font-weight: 600;
+  }
+
+  .legend-completed {
+    color: #18a058;
+  }
+
+  .legend-rejected {
+    color: #d03050;
+  }
+
+  .legend-pending {
+    color: #8c8c8c;
+  }
+
+  .start-card-readonly {
+    cursor: default;
+  }
+
+  .start-card-readonly:hover {
+    border-color: #e4e7ed;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
   }
 
   .canvas-float-bar {
@@ -270,6 +392,10 @@
     height: 62px;
   }
 
+  .root-connector.connector-readonly {
+    height: 32px;
+  }
+
   .root-connector::before {
     content: '';
     position: absolute;
@@ -328,11 +454,32 @@
   }
 
   .end-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     padding: 6px 12px;
     background: #576a95;
     color: #ffffff;
     font-size: 13px;
     font-weight: 600;
+  }
+
+  .end-card-badge {
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .end-card-completed .end-card-head {
+    background: linear-gradient(90deg, #0f8a4a 0%, #18a058 100%);
+  }
+
+  .end-card-rejected .end-card-head {
+    background: linear-gradient(90deg, #c92a45 0%, #e8455f 100%);
+  }
+
+  .end-card-canceled .end-card-head {
+    background: linear-gradient(90deg, #64748b 0%, #94a3b8 100%);
   }
 
   .end-card-body {

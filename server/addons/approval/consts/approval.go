@@ -106,15 +106,16 @@ var ApprovalBizTypeOptions = []*model.Option{
 
 // 表名与字段常量（避免业务代码散落硬编码字段名）。
 const (
-	TableFlowDef        = "hg_approval_flow_def"
-	TableBizRecord      = "hg_approval_biz_record"
-	TableFormDef        = "hg_approval_form_def"
-	TableCategory       = "hg_approval_category"
-	TableDelegate       = "hg_approval_delegate_rule"
-	TableUrgeLog        = "hg_approval_urge_log"
-	TableTaskAttachment = "hg_approval_task_attachment"
-	TableFormSnapshot   = "hg_approval_form_snapshot"
-	TableTimeoutLog     = "hg_approval_timeout_log"
+	TableFlowDef           = "hg_approval_flow_def"
+	TableBizRecord         = "hg_approval_biz_record"
+	TableFormDef           = "hg_approval_form_def"
+	TableCategory          = "hg_approval_category"
+	TableDelegate          = "hg_approval_delegate_rule"
+	TableUrgeLog           = "hg_approval_urge_log"
+	TableTaskAttachment    = "hg_approval_task_attachment"
+	TableFormSnapshot      = "hg_approval_form_snapshot"
+	TableTimeoutLog        = "hg_approval_timeout_log"
+	TableInstanceDeleteLog = "hg_approval_instance_delete_log"
 )
 
 // 审批实例/任务事件键

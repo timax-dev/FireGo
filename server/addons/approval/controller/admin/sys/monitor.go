@@ -116,3 +116,17 @@ func (c *cMonitor) TaskProxyAudit(ctx context.Context, req *monitor.TaskProxyAud
 	err = service.SysMonitor().ProxyAudit(ctx, &req.MonitorProxyAuditInp)
 	return
 }
+
+func (c *cMonitor) DeleteLogs(ctx context.Context, req *monitor.DeleteLogsReq) (res *monitor.DeleteLogsRes, err error) {
+	list, totalCount, err := service.SysMonitor().DeleteLogs(ctx, &req.MonitorDeleteLogListInp)
+	if err != nil {
+		return
+	}
+	if list == nil {
+		list = []*sysin.MonitorDeleteLogModel{}
+	}
+	res = new(monitor.DeleteLogsRes)
+	res.List = list
+	res.PageRes.Pack(req, totalCount)
+	return
+}

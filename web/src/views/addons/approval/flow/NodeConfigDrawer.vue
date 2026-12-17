@@ -62,7 +62,8 @@
           <!-- 审批节点三段式配置（对齐 GFlow p33-01 / p34-01） -->
           <template v-else>
             <n-tabs v-model:value="activeTab" type="segment" animated class="node-tabs">
-              <n-tab-pane name="approver" tab="审批人设置">
+              <n-tab-pane name="approver">
+                <template #tab>审批人设置</template>
                 <!-- 审批人员类型（Radio 卡片区） -->
                 <div class="type-box">
                   <div class="section-title">审批人员类型</div>
@@ -262,7 +263,8 @@
                 </div>
               </n-tab-pane>
 
-              <n-tab-pane name="form" tab="表单权限">
+              <n-tab-pane name="form">
+                <template #tab>表单权限</template>
                 <n-empty v-if="dataFormFields.length === 0" description="当前流程未绑定表单字段" />
                 <div v-else class="form-perm-list">
                   <div class="form-perm-head">
@@ -283,7 +285,8 @@
                 </div>
               </n-tab-pane>
 
-              <n-tab-pane name="actions" tab="操作权限">
+              <n-tab-pane name="actions">
+                <template #tab>操作权限</template>
                 <div class="action-perm-list">
                   <div v-for="item in actionPermissionItems" :key="item.key" class="action-perm-row">
                     <div class="action-perm-info">

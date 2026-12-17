@@ -619,6 +619,36 @@ type MonitorProxyAuditInp struct {
 	Reason   string `json:"reason"   v:"required#代审理由不能为空"`
 }
 
+type MonitorDeleteLogListInp struct {
+	form.PageReq
+	FlowKey string `json:"flowKey" dc:"流程标识"`
+	Keyword string `json:"keyword" dc:"关键字（单据标题/原因/操作人）"`
+}
+
+type MonitorDeleteLogModel struct {
+	Id            int64       `json:"id"            orm:"id"`
+	TenantId      int64       `json:"tenantId"      orm:"tenant_id"`
+	InstanceId    string      `json:"instanceId"    orm:"instance_id"`
+	FlowKey       string      `json:"flowKey"       orm:"flow_key"`
+	FlowName      string      `json:"flowName"      orm:"flow_name"`
+	BizType       string      `json:"bizType"       orm:"biz_type"`
+	BizId         int64       `json:"bizId"         orm:"biz_id"`
+	BizTitle      string      `json:"bizTitle"      orm:"biz_title"`
+	SubmitterId   int64       `json:"submitterId"   orm:"submitter_id"`
+	SubmitterName string      `json:"submitterName" orm:"submitter_name"`
+	StatusBefore  string      `json:"statusBefore"  orm:"status_before"`
+	CurrentNode   string      `json:"currentNode"   orm:"current_node"`
+	Reason        string      `json:"reason"        orm:"reason"`
+	OperatorId    int64       `json:"operatorId"    orm:"operator_id"`
+	OperatorName  string      `json:"operatorName"  orm:"operator_name"`
+	SnapshotJson  string      `json:"snapshotJson"  orm:"snapshot_json"`
+	DeletedAt     *gtime.Time `json:"deletedAt"     orm:"deleted_at"`
+}
+
+type MonitorDeleteLogListModel struct {
+	List []*MonitorDeleteLogModel `json:"list"`
+}
+
 type MonitorBacklogModel struct {
 	List []*MonitorBacklogItem `json:"list"`
 }
