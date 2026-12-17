@@ -8,8 +8,11 @@ import {
   newConditionGroup,
   addConditionBranch,
   removeConditionBranch,
+  updateConditionBranch,
   insertNodeAfter,
+  insertNodeAtRootStart,
   appendNodeToBranch,
+  prependNodeToBranch,
   removeTreeNode,
   buildConditionCases,
   countTreeNodes,
@@ -157,6 +160,15 @@ const approversOnly = collectApproverNodes([
   newCCNode('cc_1', '抄送'),
 ]);
 assert.deepEqual(approversOnly, [{ id: 'ap_1', name: '初审' }]);
+
+// 5b) 根节点顶部插入、分支顶部插入与条件分支更新
+const rootInserted = insertNodeAtRootStart([newApproverNode('r2', '二审')], newApproverNode('r1', '一审'));
+assert.deepEqual(rootInserted.map((n) => n.id), ['r1', 'r2']);
+const updatedGrp = updateConditionBranch(g2, g2.branches![0].key, { name: '小额报销', expression: 'msg.amount < 1000' });
+assert.equal(updatedGrp.branches![0].name, '小额报销');
+assert.equal(updatedGrp.branches![0].expression, 'msg.amount < 1000');
+const prepended = prependNodeToBranch([updatedGrp], 'rg', updatedGrp.branches![0].key, newApproverNode('bp1', '分支首审'));
+assert.equal(prepended[0].branches![0].nodes[0].id, 'bp1');
 
 // 6) 静态防回归：禁止调用不存在的 dict.getOptions()（useDictStore 只有 getOption / getOptionUnRef）
 const currentDir = path.dirname(fileURLToPath(import.meta.url));

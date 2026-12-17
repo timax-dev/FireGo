@@ -180,6 +180,10 @@ func (s *sSysApply) Templates(ctx context.Context, in *sysin.ApplyTemplatesInp) 
 	order := make([]string, 0)
 	kw := strings.ToLower(strings.TrimSpace(in.Keyword))
 	for _, row := range rows {
+		// 已显式绑定外部业务模块的流程由对应业务模块发起（如 CMS 文章发布），不出现在独立「发起申请」页。
+		if extractFlowBizType(row) != "" {
+			continue
+		}
 		if !matchStarterScope(ctx, e, tenantId, userId, row) {
 			continue
 		}

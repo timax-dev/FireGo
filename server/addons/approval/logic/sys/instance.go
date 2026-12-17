@@ -22,6 +22,8 @@ import (
 	"hotgo/addons/approval/service"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/hgorm/handler"
+	mainsysin "hotgo/internal/model/input/sysin"
+	isc "hotgo/internal/service"
 )
 
 type sSysInstance struct{}
@@ -180,11 +182,25 @@ func (s *sSysInstance) Detail(ctx context.Context, in *sysin.InstanceDetailInp) 
 			}
 		}
 	}
+	bizTypeLabel := ""
+	var bizModuleMeta *mainsysin.BizApprovalModuleMeta
+	if rec.BizType != "" {
+		bizModuleMeta = isc.GetBizApprovalModule(rec.BizType)
+		if bizModuleMeta != nil {
+			bizTypeLabel = bizModuleMeta.ModuleLabel
+		}
+	}
 	res = &sysin.InstanceDetailModel{
 		InstanceListModel: *toInstanceModel(rec),
+		BizTypeLabel:      bizTypeLabel,
 		ActionableTaskId:  actionableTaskId,
 		History:           history,
 		Nodes:             make([]*sysin.InstanceNodeProgress, 0),
+	}
+	if bizModuleMeta != nil && len(bizModuleMeta.Fields) > 0 {
+		if rawSchema, merr := json.Marshal(bizModuleMeta.Fields); merr == nil {
+			res.FormSchemaJson = string(rawSchema)
+		}
 	}
 	steps := buildNodeProgress(ctx, rec.FlowKey, history)
 	for _, step := range steps {

@@ -964,6 +964,70 @@ func TestApprovalCenterV2(t *testing.T) {
 		_ = approvalservice.SysFlow().Delete(adminCtx, &approvalin.FlowDeleteInp{Id: draftRes.Id})
 		_ = approvalservice.SysForm().Delete(adminCtx, &approvalin.FormDeleteInp{Id: draftFormId})
 	})
+
+	t.Run("V2-14 外部业务模块标准注册发现与独立发起隔离", func(t *testing.T) {
+		bizType := fmt.Sprintf("demo_contract_%d", time.Now().UnixNano())
+		isc.RegisterBizApprovalModule(&mainsysin.BizApprovalModuleMeta{
+			BizType:     bizType,
+			ModuleLabel: "合同中心 · 合同签署",
+			JumpPath:    "/contract/sign",
+			Fields: []*mainsysin.BizApprovalField{
+				{Name: "contractAmount", Label: "合同金额", Type: "number"},
+			},
+			Events: []string{mainsysin.BizApprovalEventApproved, mainsysin.BizApprovalEventRejected},
+		}, nil)
+
+		opts, oerr := approvalservice.SysFlow().ApproverOptions(adminCtx)
+		if oerr != nil || opts == nil {
+			t.Fatalf("读取 ApproverOptions 失败: %v", oerr)
+		}
+		foundMod := false
+		for _, m := range opts.BizModules {
+			if m != nil && m.BizType == bizType && len(m.Fields) == 1 {
+				foundMod = true
+			}
+		}
+		approvalTenantCheck(t, "V2-14 ApproverOptions 动态下发已注册的外部业务模块及变量", foundMod, bizType)
+
+		// 发布绑定该外部业务模块的免表单流程，应自动从独立「发起申请」页隐藏，但在 IBizApproval 列表可见并携带 BizType
+		extFlowKey := fmt.Sprintf("flow_ext_bind_%d", time.Now().UnixNano())
+		extRes, perr := approvalservice.SysFlow().Publish(adminCtx, &approvalin.FlowSaveInp{
+			FlowKey: extFlowKey, Name: "合同签署审批", Category: "gov", FormId: 0, FormSchemaJson: "[]",
+			TreeJson:     `{"nodes":[{"id":"n_c1","type":"approver","name":"法务初审","approver":{"type":"user","userIds":["8"],"approveMode":"single"}}]}`,
+			AdvancedJson: fmt.Sprintf(`{"starterScope":{"type":"all"},"bizBinding":{"bizType":%q,"moduleLabel":"合同中心 · 合同签署"}}`, bizType),
+			Status:       1, Sort: 1,
+		})
+		if perr != nil || extRes == nil {
+			t.Fatalf("发布外部绑定流程失败: %v", perr)
+		}
+		defer func() {
+			_ = approvalservice.SysFlow().Delete(adminCtx, &approvalin.FlowDeleteInp{Id: extRes.Id})
+		}()
+
+		tpls, terr := approvalservice.SysApply().Templates(user13Ctx, &approvalin.ApplyTemplatesInp{})
+		if terr != nil {
+			t.Fatalf("查询独立发起模板失败: %v", terr)
+		}
+		inIndependent := false
+		for _, it := range tpls.List {
+			if it.FlowKey == extFlowKey {
+				inIndependent = true
+			}
+		}
+		approvalTenantCheck(t, "V2-14 绑定外部业务模块的流程自动从独立「发起申请」页隐藏", !inIndependent, extFlowKey)
+
+		enabledFlows, lerr := isc.BizApproval().ListEnabledFlows(user13Ctx, "")
+		if lerr != nil {
+			t.Fatalf("查询 IBizApproval 启用流程失败: %v", lerr)
+		}
+		bridgeMatched := false
+		for _, f := range enabledFlows {
+			if f.FlowKey == extFlowKey && f.BizType == bizType {
+				bridgeMatched = true
+			}
+		}
+		approvalTenantCheck(t, "V2-14 IBizApproval.ListEnabledFlows 返回绑定流程及 BizType", bridgeMatched, bizType)
+	})
 }
 
 func gtimeFromStd(t time.Time) *gtime.Time { return gtime.New(t) }

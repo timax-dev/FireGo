@@ -297,6 +297,7 @@
     return dict.getLabel('approvalInstanceStatus', detail.value?.status) || map[detail.value?.status] || detail.value?.status || '-';
   });
   const sourceLabel = computed(() => {
+    if (detail.value?.bizTypeLabel) return detail.value.bizTypeLabel;
     const code = detail.value?.bizType || '';
     return dict.getLabel('approvalBizType', code) || code || '-';
   });

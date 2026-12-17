@@ -2,6 +2,7 @@ package sys
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
@@ -216,6 +217,18 @@ func ensureFlowDeployed(ctx context.Context, def *FlowDefRow) error {
 		_, _ = flowDefModel(ctx).Where("id", def.Id).Data(g.Map{"version": deployed.Version, "updated_at": gtime.Now()}).Update()
 	}
 	return nil
+}
+
+// extractFlowBizType 从流程定义 advanced_json 提取绑定的外部业务类型（未绑定返回空串）。
+func extractFlowBizType(row *FlowDefRow) string {
+	if row == nil || strings.TrimSpace(row.AdvancedJson) == "" || strings.TrimSpace(row.AdvancedJson) == "{}" {
+		return ""
+	}
+	var adv engine.AdvancedConfig
+	if err := json.Unmarshal([]byte(row.AdvancedJson), &adv); err != nil || adv.BizBinding == nil {
+		return ""
+	}
+	return strings.TrimSpace(adv.BizBinding.BizType)
 }
 
 // mapEngineStatusToBiz 将 gflow-engine 实例状态映射为业务台账状态。

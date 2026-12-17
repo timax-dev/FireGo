@@ -20,7 +20,30 @@ type BizApprovalFlowOption struct {
 	FlowKey     string `json:"flowKey"     dc:"流程唯一标识"`
 	Name        string `json:"name"        dc:"流程名称"`
 	Category    string `json:"category"    dc:"流程分类"`
+	BizType     string `json:"bizType"     dc:"绑定的外部业务类型（为空表示通用/独立表单流程）"`
 	Description string `json:"description" dc:"流程描述"`
+}
+
+// BizApprovalField 业务模块向审批中心声明的可路由/可展示业务变量字段。
+type BizApprovalField struct {
+	Name        string `json:"name"        dc:"流程变量名（条件表达式通过 msg.<name> 引用）"`
+	Label       string `json:"label"       dc:"字段中文标题"`
+	Type        string `json:"type"        dc:"字段类型：input/number/switch/select/date"`
+	Description string `json:"description" dc:"字段说明"`
+}
+
+// BizApprovalModuleMeta 业务模块向审批中心注册的标准接入契约元数据。
+// 任意垂直插件（CMS、合同、采购等）通过 service.RegisterBizApprovalModule 一次注册，
+// 审批中心设计器/发起页/详情页即可自动发现其模块名称、可用路由变量与回调出口，无需修改审批模块代码。
+type BizApprovalModuleMeta struct {
+	BizType     string              `json:"bizType"     dc:"全局唯一业务类型标识，如 cms_article"`
+	AddonName   string              `json:"addonName"   dc:"所属插件标识（用于运行期启停过滤，主模块留空）"`
+	ModuleLabel string              `json:"moduleLabel" dc:"业务模块展示名称，如 政务CMS · 文章发布"`
+	Description string              `json:"description" dc:"业务接入与审批流转说明"`
+	JumpPath    string              `json:"jumpPath"    dc:"默认业务单据详情跳转路径"`
+	Fields      []*BizApprovalField `json:"fields"      dc:"提交审批时透传的业务变量 Schema"`
+	Events      []string            `json:"events"      dc:"支持回调处理的事件列表"`
+	HasCallback bool                `json:"hasCallback" dc:"是否已注册标准事件回调处理器"`
 }
 
 // BizApprovalSubmitInp 业务模块发起审批入参。

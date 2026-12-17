@@ -58,6 +58,7 @@ func (s *sBizApproval) ListEnabledFlows(ctx context.Context, category string) ([
 			FlowKey:     row.FlowKey,
 			Name:        row.Name,
 			Category:    row.Category,
+			BizType:     extractFlowBizType(row),
 			Description: row.Description,
 		})
 	}

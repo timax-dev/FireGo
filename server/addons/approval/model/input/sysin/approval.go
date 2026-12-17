@@ -122,10 +122,11 @@ type ApproverDictModel struct {
 }
 
 type ApproverOptionsModel struct {
-	Users []*ApproverUserModel `json:"users" dc:"可选审批人"`
-	Roles []*ApproverRoleModel `json:"roles" dc:"可选审批角色"`
-	Depts []*ApproverDeptModel `json:"depts" dc:"可选审批部门"`
-	Dicts []*ApproverDictModel `json:"dicts" dc:"系统字典列表"`
+	Users      []*ApproverUserModel           `json:"users"      dc:"可选审批人"`
+	Roles      []*ApproverRoleModel           `json:"roles"      dc:"可选审批角色"`
+	Depts      []*ApproverDeptModel           `json:"depts"      dc:"可选审批部门"`
+	Dicts      []*ApproverDictModel           `json:"dicts"      dc:"系统字典列表"`
+	BizModules []*sysin.BizApprovalModuleMeta `json:"bizModules" dc:"已注册的外部业务接入模块列表"`
 }
 
 type TransferOptionsModel struct {
@@ -232,6 +233,7 @@ type InstanceNodeProgress struct {
 
 type InstanceDetailModel struct {
 	InstanceListModel
+	BizTypeLabel            string                          `json:"bizTypeLabel"            dc:"业务模块展示名称（优先取标准注册元数据）"`
 	ActionableTaskId        string                          `json:"actionableTaskId"        dc:"当前用户可处理的任务ID（含已分配与角色候选池待认领任务）"`
 	Nodes                   []*InstanceNodeProgress         `json:"nodes"                   dc:"节点进度"`
 	History                 []*sysin.BizApprovalHistoryItem `json:"history"                 dc:"审批历史时间线"`

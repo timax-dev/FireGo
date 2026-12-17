@@ -90,10 +90,18 @@ type ConditionBranch struct {
 	Nodes      []*TreeNode `json:"nodes"`
 }
 
+// BizBindingConfig 流程绑定的外部业务模块配置（外部业务免表单模式使用）。
+type BizBindingConfig struct {
+	BizType     string `json:"bizType,omitempty"`
+	AddonName   string `json:"addonName,omitempty"`
+	ModuleLabel string `json:"moduleLabel,omitempty"`
+}
+
 // AdvancedConfig 流程级高级设置（对应 ruleChain.additionalInfo）。
 type AdvancedConfig struct {
 	StarterScope      map[string]interface{} `json:"starterScope,omitempty"`
 	ActionPermissions map[string]interface{} `json:"actionPermissions,omitempty"`
+	BizBinding        *BizBindingConfig      `json:"bizBinding,omitempty"`
 }
 
 // PreviewNode 审批流程实时预览节点。

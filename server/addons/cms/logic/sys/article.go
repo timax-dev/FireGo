@@ -375,8 +375,13 @@ func (s *sSysArticle) Publish(ctx context.Context, in *sysin.ArticlePublishInp) 
 		Summary:  summary,
 		JumpPath: jumpPath,
 		Variables: map[string]interface{}{
-			"articleId": article.Id,
-			"menuId":    article.MenuId,
+			"articleId":   article.Id,
+			"menuId":      article.MenuId,
+			"title":       article.Title,
+			"author":      article.Author,
+			"source":      article.Source,
+			"isTop":       article.IsTop == 1,
+			"isRecommend": article.IsRecommend == 1,
 		},
 	})
 	if err != nil {

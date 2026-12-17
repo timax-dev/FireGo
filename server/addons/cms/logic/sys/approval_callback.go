@@ -16,7 +16,28 @@ import (
 type cmsApprovalCallback struct{}
 
 func init() {
-	isc.RegisterBizApprovalCallback(consts.ApprovalBizTypeArticle, &cmsApprovalCallback{})
+	isc.RegisterBizApprovalModule(&sysin.BizApprovalModuleMeta{
+		BizType:     consts.ApprovalBizTypeArticle,
+		AddonName:   "cms",
+		ModuleLabel: "政务CMS · 文章发布",
+		Description: "文章提交发布审批时自动透传文章栏目、标题、作者与置顶/推荐标记，审批通过后自动发布，驳回/撤回自动回退状态。",
+		JumpPath:    "/cms/article",
+		Fields: []*sysin.BizApprovalField{
+			{Name: "menuId", Label: "所属栏目ID", Type: "number", Description: "文章所属 CMS 栏目主键"},
+			{Name: "title", Label: "文章标题", Type: "input", Description: "待发布文章标题"},
+			{Name: "author", Label: "作者", Type: "input", Description: "文章作者姓名"},
+			{Name: "source", Label: "文章来源", Type: "input", Description: "文章来源单位或渠道"},
+			{Name: "isTop", Label: "是否置顶", Type: "switch", Description: "置顶文章可路由更高层级复审"},
+			{Name: "isRecommend", Label: "是否推荐", Type: "switch", Description: "首页推荐标记"},
+			{Name: "articleId", Label: "文章ID", Type: "number", Description: "文章主键ID"},
+		},
+		Events: []string{
+			sysin.BizApprovalEventApproved,
+			sysin.BizApprovalEventRejected,
+			sysin.BizApprovalEventCanceled,
+			sysin.BizApprovalEventNodePassed,
+		},
+	}, &cmsApprovalCallback{})
 }
 
 var _ isc.IBizApprovalCallback = (*cmsApprovalCallback)(nil)

@@ -61,7 +61,7 @@
   import { useMessage } from 'naive-ui';
   import { adaModalWidth } from '@/utils/hotgo';
   import { ApplyPreview, ApplySaveDraft, ApplySubmit, FlowApproverOptions } from '@/api/addons/approval';
-  import { parseFormSchema } from '../form/model';
+  import { isLayoutField, parseFormSchema } from '../form/model';
   import FormRenderer from '../form/FormRenderer.vue';
 
   const emit = defineEmits(['submitted']);
@@ -156,7 +156,7 @@
   function submit() {
     const schemaFields = parseFormSchema(template.value?.formSchemaJson);
     for (const f of schemaFields) {
-      if (!f.required) continue;
+      if (!f.required || isLayoutField(f.type)) continue;
       const val = formModel.value?.[f.name];
       const empty =
         val === undefined ||

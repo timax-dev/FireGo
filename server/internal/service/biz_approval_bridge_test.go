@@ -59,15 +59,20 @@ func TestBizApprovalBridge(t *testing.T) {
 	// 保存并恢复全局注册状态，避免污染同包其他用例。
 	origApproval := BizApproval()
 	origCallbacks := map[string]IBizApprovalCallback{}
+	origModules := map[string]*sysin.BizApprovalModuleMeta{}
 	bizApprovalMu.RLock()
 	for k, v := range bizApprovalCallbacks {
 		origCallbacks[k] = v
+	}
+	for k, v := range bizApprovalModules {
+		origModules[k] = v
 	}
 	bizApprovalMu.RUnlock()
 	t.Cleanup(func() {
 		RegisterBizApproval(origApproval)
 		bizApprovalMu.Lock()
 		bizApprovalCallbacks = origCallbacks
+		bizApprovalModules = origModules
 		bizApprovalMu.Unlock()
 	})
 
@@ -77,6 +82,7 @@ func TestBizApprovalBridge(t *testing.T) {
 		RegisterBizApproval(nil)
 		bizApprovalMu.Lock()
 		bizApprovalCallbacks = map[string]IBizApprovalCallback{}
+		bizApprovalModules = map[string]*sysin.BizApprovalModuleMeta{}
 		bizApprovalMu.Unlock()
 
 		if HasBizApproval() {
@@ -174,6 +180,41 @@ func TestBizApprovalBridge(t *testing.T) {
 		wg.Wait()
 		if GetBizApprovalCallback("concurrent") == nil {
 			t.Fatal("并发注册后回调应可读取")
+		}
+	})
+
+	t.Run("标准业务模块元数据与回调一体化注册", func(t *testing.T) {
+		bizApprovalMu.Lock()
+		bizApprovalCallbacks = map[string]IBizApprovalCallback{}
+		bizApprovalModules = map[string]*sysin.BizApprovalModuleMeta{}
+		bizApprovalMu.Unlock()
+
+		cb := &stubBizCallback{bizType: "contract_sign"}
+		RegisterBizApprovalModule(&sysin.BizApprovalModuleMeta{
+			BizType:     "contract_sign",
+			AddonName:   "contract",
+			ModuleLabel: "合同管理 · 合同用印",
+			JumpPath:    "/contract/list",
+			Fields: []*sysin.BizApprovalField{
+				{Name: "contractAmount", Label: "合同金额", Type: "number"},
+			},
+			Events: []string{sysin.BizApprovalEventApproved, sysin.BizApprovalEventRejected},
+		}, cb)
+		// 同时验证旧版仅注册回调的兼容回退
+		RegisterBizApprovalCallback("legacy_order", &stubBizCallback{bizType: "legacy_order"})
+
+		got := GetBizApprovalModule("contract_sign")
+		if got == nil || got.ModuleLabel != "合同管理 · 合同用印" || !got.HasCallback || len(got.Fields) != 1 {
+			t.Fatalf("标准模块元数据读取异常: %+v", got)
+		}
+		// 校验防御性拷贝：修改返回值不污染全局注册表
+		got.Fields[0].Label = "被篡改"
+		if GetBizApprovalModule("contract_sign").Fields[0].Label != "合同金额" {
+			t.Fatal("GetBizApprovalModule 应返回防御性拷贝")
+		}
+		list := ListBizApprovalModules()
+		if len(list) != 2 || list[0].BizType != "contract_sign" || list[1].BizType != "legacy_order" {
+			t.Fatalf("模块列表排序或兼容回退异常: %+v", list)
 		}
 	})
 }

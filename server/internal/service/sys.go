@@ -12,6 +12,8 @@ import (
 	"hotgo/internal/model/entity"
 	"hotgo/internal/model/input/sysin"
 	"hotgo/utility/tree"
+	"sort"
+	"strings"
 	"sync"
 
 	"github.com/gogf/gf/v2/database/gdb"
@@ -904,6 +906,7 @@ var (
 	bizApprovalMu        sync.RWMutex
 	localBizApproval     IBizApproval
 	bizApprovalCallbacks = map[string]IBizApprovalCallback{}
+	bizApprovalModules   = map[string]*sysin.BizApprovalModuleMeta{}
 )
 
 // RegisterBizApproval 注册审批协同实现（由审批中心插件在 init/Start 时调用）。
@@ -927,14 +930,112 @@ func HasBizApproval() bool {
 	return localBizApproval != nil
 }
 
-// RegisterBizApprovalCallback 按业务类型注册审批事件回调。
+// RegisterBizApprovalCallback 按业务类型注册审批事件回调（向后兼容旧注册入口）。
 func RegisterBizApprovalCallback(bizType string, cb IBizApprovalCallback) {
+	bizType = strings.TrimSpace(bizType)
 	if bizType == "" {
 		return
 	}
 	bizApprovalMu.Lock()
 	defer bizApprovalMu.Unlock()
 	bizApprovalCallbacks[bizType] = cb
+}
+
+// RegisterBizApprovalModule 注册外部业务模块的标准审批接入描述与事件回调出口。
+// 审批中心设计器、条件分支构造器与详情页将自动发现该模块，实现零硬编码扩展。
+func RegisterBizApprovalModule(meta *sysin.BizApprovalModuleMeta, cb IBizApprovalCallback) {
+	if meta == nil {
+		return
+	}
+	bizType := strings.TrimSpace(meta.BizType)
+	if bizType == "" {
+		return
+	}
+	cloned := cloneBizApprovalModuleMeta(meta)
+	cloned.BizType = bizType
+	if strings.TrimSpace(cloned.ModuleLabel) == "" {
+		cloned.ModuleLabel = bizType
+	}
+	bizApprovalMu.Lock()
+	defer bizApprovalMu.Unlock()
+	if cb != nil {
+		bizApprovalCallbacks[bizType] = cb
+	}
+	cloned.HasCallback = bizApprovalCallbacks[bizType] != nil
+	bizApprovalModules[bizType] = cloned
+}
+
+// GetBizApprovalModule 按 bizType 获取已注册的业务模块元数据（返回只读副本）。
+func GetBizApprovalModule(bizType string) *sysin.BizApprovalModuleMeta {
+	bizType = strings.TrimSpace(bizType)
+	if bizType == "" {
+		return nil
+	}
+	bizApprovalMu.RLock()
+	defer bizApprovalMu.RUnlock()
+	if meta, ok := bizApprovalModules[bizType]; ok && meta != nil {
+		cp := cloneBizApprovalModuleMeta(meta)
+		cp.HasCallback = bizApprovalCallbacks[bizType] != nil
+		return cp
+	}
+	if _, ok := bizApprovalCallbacks[bizType]; ok {
+		return &sysin.BizApprovalModuleMeta{
+			BizType:     bizType,
+			ModuleLabel: bizType,
+			HasCallback: true,
+		}
+	}
+	return nil
+}
+
+// ListBizApprovalModules 返回所有已注册外部业务模块的标准接入元数据（按 bizType 排序）。
+func ListBizApprovalModules() []*sysin.BizApprovalModuleMeta {
+	bizApprovalMu.RLock()
+	defer bizApprovalMu.RUnlock()
+	seen := map[string]bool{}
+	out := make([]*sysin.BizApprovalModuleMeta, 0, len(bizApprovalModules)+len(bizApprovalCallbacks))
+	for bizType, meta := range bizApprovalModules {
+		if meta == nil {
+			continue
+		}
+		cp := cloneBizApprovalModuleMeta(meta)
+		cp.HasCallback = bizApprovalCallbacks[bizType] != nil
+		out = append(out, cp)
+		seen[bizType] = true
+	}
+	for bizType, cb := range bizApprovalCallbacks {
+		if seen[bizType] {
+			continue
+		}
+		out = append(out, &sysin.BizApprovalModuleMeta{
+			BizType:     bizType,
+			ModuleLabel: bizType,
+			HasCallback: cb != nil,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].BizType < out[j].BizType })
+	return out
+}
+
+func cloneBizApprovalModuleMeta(src *sysin.BizApprovalModuleMeta) *sysin.BizApprovalModuleMeta {
+	if src == nil {
+		return nil
+	}
+	cp := *src
+	if len(src.Fields) > 0 {
+		cp.Fields = make([]*sysin.BizApprovalField, 0, len(src.Fields))
+		for _, f := range src.Fields {
+			if f == nil {
+				continue
+			}
+			fcp := *f
+			cp.Fields = append(cp.Fields, &fcp)
+		}
+	}
+	if len(src.Events) > 0 {
+		cp.Events = append([]string(nil), src.Events...)
+	}
+	return &cp
 }
 
 // GetBizApprovalCallback 按业务类型获取审批事件回调；未注册返回 nil。

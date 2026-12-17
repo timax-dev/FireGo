@@ -53,6 +53,7 @@ export function FlowApproverOptions(): Promise<{
   roles: Array<Recordable>;
   depts?: Array<Recordable>;
   dicts?: Array<Recordable>;
+  bizModules?: Array<Recordable>;
 }> {
   return http.request({ url: '/approval/flow/approverOptions', method: 'get' });
 }

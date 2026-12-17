@@ -21,11 +21,13 @@ import (
 	"hotgo/addons/approval/model/input/sysin"
 	"hotgo/addons/approval/service"
 	mainconsts "hotgo/internal/consts"
+	"hotgo/internal/library/addons"
 	"hotgo/internal/library/contexts"
 	"hotgo/internal/library/dict"
 	"hotgo/internal/library/hgorm/handler"
 	"hotgo/internal/model"
 	mainsysin "hotgo/internal/model/input/sysin"
+	isc "hotgo/internal/service"
 )
 
 type sSysFlow struct{}
@@ -600,7 +602,7 @@ func (s *sSysFlow) ApproverOptions(ctx context.Context) (res *sysin.ApproverOpti
 	}
 	var depts []*sysin.ApproverDeptModel
 	if err = handler.Model(g.DB().Model("hg_admin_dept").Ctx(ctx), &handler.Option{FilterAuth: false}).
-		WhereNull("deleted_at").OrderAsc("sort").OrderAsc("id").
+		OrderAsc("sort").OrderAsc("id").
 		Fields("id,pid,name").Scan(&depts); err != nil {
 		return nil, gerror.Wrap(err, "读取审批部门选项失败")
 	}
@@ -619,6 +621,16 @@ func (s *sSysFlow) ApproverOptions(ctx context.Context) (res *sysin.ApproverOpti
 		res.Dicts = append(res.Dicts, &sysin.ApproverDictModel{
 			Key: item.Key, Label: item.Label, Options: item.Opts,
 		})
+	}
+	res.BizModules = make([]*mainsysin.BizApprovalModuleMeta, 0)
+	for _, m := range isc.ListBizApprovalModules() {
+		if m == nil {
+			continue
+		}
+		if strings.TrimSpace(m.AddonName) != "" && !addons.IsModuleEnabled(ctx, strings.TrimSpace(m.AddonName)) {
+			continue
+		}
+		res.BizModules = append(res.BizModules, m)
 	}
 	return
 }

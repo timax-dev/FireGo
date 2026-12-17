@@ -12,10 +12,17 @@ export interface FormFieldSchema {
   type: string;
   required?: boolean;
   placeholder?: string;
+  description?: string;
   options?: FormFieldOption[];
   dictType?: string;
   defaultValue?: any;
   multiple?: boolean;
+  precision?: number;
+  step?: number;
+  min?: number | null;
+  max?: number | null;
+  showChinese?: boolean;
+  maxNumber?: number;
   [key: string]: any;
 }
 
@@ -273,6 +280,55 @@ export function legacyNodesToTree(nodesJson: any): FlowTreeNode[] {
     result.push(node);
   }
   return result;
+}
+
+/** 在根节点序列最前面（紧接发起人之后）插入新节点。 */
+export function insertNodeAtRootStart(nodes: FlowTreeNode[], newNode: FlowTreeNode): FlowTreeNode[] {
+  return [newNode, ...(nodes || [])];
+}
+
+/** 在指定条件分支的节点列表顶部（紧接条件卡片之后）插入节点。 */
+export function prependNodeToBranch(
+  nodes: FlowTreeNode[],
+  groupId: string,
+  branchKey: string,
+  newNode: FlowTreeNode
+): FlowTreeNode[] {
+  const walk = (list: FlowTreeNode[]): FlowTreeNode[] =>
+    list.map((node) => {
+      const cloned: FlowTreeNode = { ...node };
+      if (cloned.nodes) cloned.nodes = [...cloned.nodes];
+      if (cloned.branches) {
+        cloned.branches = cloned.branches.map((b) => ({ ...b, nodes: [...(b.nodes || [])] }));
+      }
+      if (cloned.type === 'conditionGroup' && cloned.id === groupId && cloned.branches) {
+        cloned.branches = cloned.branches.map((b) =>
+          b.key === branchKey ? { ...b, nodes: [newNode, ...(b.nodes || [])] } : b
+        );
+        return cloned;
+      }
+      if (cloned.nodes && cloned.nodes.length) cloned.nodes = walk(cloned.nodes);
+      if (cloned.branches) {
+        cloned.branches = cloned.branches.map((b) => ({
+          ...b,
+          nodes: b.nodes && b.nodes.length ? walk(b.nodes) : b.nodes,
+        }));
+      }
+      return cloned;
+    });
+  return walk(nodes);
+}
+
+/** 更新条件组中某一条分支的名称/表达式。 */
+export function updateConditionBranch(
+  group: FlowTreeNode,
+  branchKey: string,
+  patch: Partial<Pick<ConditionBranch, 'name' | 'expression'>>
+): FlowTreeNode {
+  const branches = (group.branches || []).map((b) =>
+    b.key === branchKey ? { ...b, ...patch } : b
+  );
+  return { ...group, branches };
 }
 
 /** 生成条件分支 DSL cases（默认分支不生成 case）。 */
