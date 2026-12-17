@@ -12,6 +12,7 @@ import (
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/os/gtime"
+	gflowmodel "github.com/rulego/gflow-engine/model"
 	"github.com/rulego/gflow-engine/types/constants"
 	"github.com/rulego/gflow-engine/types/dto"
 	"github.com/rulego/gflow-engine/types/enums"
@@ -249,6 +250,58 @@ func (s *sSysInstance) Detail(ctx context.Context, in *sysin.InstanceDetailInp) 
 			}
 			res.ReturnableNodes = detail.ReturnableNodes
 			res.CurrentUserActivityTask = detail.CurrentUserActivityTask
+			// gflow-engine v1.4.1 详情接口在运行任务与历史任务并存时会因内部切片别名排序丢失当前激活任务，
+			// 导致审批人详情 actionPermissions 为空；用本模块已查询到的完整用户任务列表补齐当前任务与权限。
+			if strings.TrimSpace(detail.CurrentUserActivityTask.TaskID) == "" && actionableTaskId != "" {
+				var actionable *gflowmodel.WfTask
+				for _, t := range tasks {
+					if t != nil && t.ID == actionableTaskId {
+						actionable = t
+						break
+					}
+				}
+				if actionable == nil {
+					if tk, terr := e.WF.GetTaskService().GetTask(ctx, actor, actionableTaskId); terr == nil && tk != nil {
+						actionable = tk
+					}
+				}
+				if actionable != nil {
+					def, _ := loadFlowDefByKey(ctx, rec.FlowKey)
+					nodeAP, nodeFP := map[string]interface{}{}, map[string]string{}
+					if def != nil {
+						nodeAP, nodeFP = nodePermissionsFromTree(def.TreeJson, actionable.TaskDefKey)
+					}
+					for k, v := range fallbackTaskActionPermissions(actionable, nodeAP, rec.Status == consts.InstanceStatusActive) {
+						res.ActionPermissions[k] = v
+					}
+					fallbackTask := dto.CurrentUserActivityTask{
+						TaskID:          actionable.ID,
+						TaskDefKey:      actionable.TaskDefKey,
+						TaskName:        actionable.Name,
+						FormPermissions: nodeFP,
+						Variables:       parseTaskVariablesSnapshot(actionable.Variables),
+					}
+					res.CurrentUserActivityTask = fallbackTask
+					detail.CurrentUserActivityTask = fallbackTask
+				}
+			}
+			// 管理员代审兜底：任务切片别名问题同样可能漏掉 proxyAudit 按钮位。
+			if isTenantAdmin(ctx) && rec.Status == consts.InstanceStatusActive {
+				if _, ok := res.ActionPermissions["proxyAudit"]; !ok {
+					def, _ := loadFlowDefByKey(ctx, rec.FlowKey)
+					if flowProxyAuditEnabled(def) {
+						for _, t := range tasks {
+							if t == nil || t.TaskType != constants.TaskTypeUserTask || t.Status != string(enums.TaskStatusActive) {
+								continue
+							}
+							if t.Assignee != nil && strings.TrimSpace(*t.Assignee) != "" && (t.Owner == nil || strings.TrimSpace(*t.Owner) == "") {
+								res.ActionPermissions["proxyAudit"] = true
+								break
+							}
+						}
+					}
+				}
+			}
 			res.Upcoming = detail.Upcoming
 			if strings.TrimSpace(detail.FormSchemaJSON) != "" && detail.FormSchemaJSON != "{}" {
 				res.FormSchemaJson = detail.FormSchemaJSON
@@ -256,12 +309,26 @@ func (s *sSysInstance) Detail(ctx context.Context, in *sysin.InstanceDetailInp) 
 			if detail.Variables != nil {
 				res.Variables = detail.Variables
 			}
+			// 引擎 GetProcessInstanceDetail 的 Variables 取自某个任务快照（多任务/重提后可能是旧版）；
+			// 以流程实例行上的 variables 为准，保证重提后详情表单数据与摘要/快照一致。
+			if instRow, ierr := e.WF.GetRuntimeService().GetProcessInstance(ctx, actor, instanceId); ierr == nil && instRow != nil && instRow.Variables != nil && strings.TrimSpace(*instRow.Variables) != "" {
+				var instVars map[string]interface{}
+				if uerr := json.Unmarshal([]byte(*instRow.Variables), &instVars); uerr == nil && len(instVars) > 0 {
+					res.Variables = instVars
+				}
+			}
 			// 离岗代审来源提示
 			if detail.CurrentUserActivityTask.Variables != nil {
 				if reason, ok := detail.CurrentUserActivityTask.Variables[constants.VarsTransferReason].(string); ok && strings.Contains(reason, "[离岗代审]") {
 					res.DelegateSource = reason
 				}
 				if notice := buildFallbackNotice(ctx, tenantId, detail.CurrentUserActivityTask.Variables); notice != "" {
+					res.FallbackNotice = notice
+				}
+			}
+			// 未覆盖 res.Variables 时保留引擎详情变量中的兜底留痕（fallback_* 写在任务变量快照上）。
+			if res.FallbackNotice == "" && detail.Variables != nil {
+				if notice := buildFallbackNotice(ctx, tenantId, detail.Variables); notice != "" {
 					res.FallbackNotice = notice
 				}
 			}

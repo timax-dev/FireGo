@@ -22,6 +22,7 @@
   import { ref, onMounted, unref, reactive, watch } from 'vue';
   import { BasicUpload } from '@/components/Upload';
   import { useGlobSetting } from '@/hooks/setting';
+  import { getPlaneApiPrefix } from '@/utils/plane';
   import { useUserStoreWidthOut } from '@/store/modules/user';
 
   export interface Props {
@@ -31,7 +32,7 @@
   }
 
   const globSetting = useGlobSetting();
-  const urlPrefix = globSetting.urlPrefix || '';
+  const urlPrefix = getPlaneApiPrefix(globSetting.urlPrefix || '');
   const { uploadUrl } = globSetting;
   const useUserStore = useUserStoreWidthOut();
   const uploadHeaders = reactive({

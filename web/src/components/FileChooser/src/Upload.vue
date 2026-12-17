@@ -39,6 +39,7 @@
   import { FileAddOutlined } from '@vicons/antd';
   import { useUserStoreWidthOut } from '@/store/modules/user';
   import { useGlobSetting } from '@/hooks/setting';
+  import { getPlaneApiPrefix } from '@/utils/plane';
   import { NModal, UploadFileInfo, useMessage } from 'naive-ui';
   import componentSetting from '@/settings/componentSetting';
   import { ResultEnum } from '@/enums/httpEnum';
@@ -64,7 +65,7 @@
   const useUserStore = useUserStoreWidthOut();
   const globSetting = useGlobSetting();
   const { uploadUrl } = globSetting;
-  const urlPrefix = globSetting.urlPrefix || '';
+  const urlPrefix = getPlaneApiPrefix(globSetting.urlPrefix || '');
   const uploadHeaders = reactive({
     Authorization: useUserStore.token,
     uploadType: props.uploadType,

@@ -168,6 +168,10 @@ disabled: !hasPermission(['/xxxModule/switch'])
 3. **表格下拉操作**：`TableAction` 的 `dropDownActions` 每项必须提供唯一 `key`，并在 `TableAction` props 传入 `select: (key) => ...`（Naive UI `NDropdown` 不会触发 `option.onClick`）。
 4. **菜单权限字段长度**：`hg_admin_menu.permissions` 为 `VARCHAR(512)`，设计单菜单权限串须控制在 512 字符内，非管理员可访问的成员下拉优先复用轻量接口（如 `/approval/task/transferOptions`）。
 5. **表单组件扩展字段**：`subtable` 字段使用 `columns`（`key`/`label`/`type`: `input|number|money|select`/`width`/`required`）描述明细列，`showSummary` 控制合计行，`sumColumn` + `bindTotalField` 将列合计自动回写到顶层表单变量（可无缝参与 `msg.total_amount >= 1000` 条件分支与动态摘要）；`dept` 字段支持 `multiple`，运行态自动绑定受控数据源 `tenant_depts`。受控数据源查询统一走 `FormDataSourceQuery`（`/approval/form/dataSourceQuery`），禁止在前端直连外部 URL。
+6. **Naive UI 标签页与代码块组件**：
+   - `<n-tab-pane>` 禁止自闭合写法 `<n-tab-pane name="..." tab="..." />`（无子节点时运行期标签标题会渲染为空、无法切换），必须使用 `<template #tab>标题</template>` 插槽；
+   - `<n-code :code="..." language="json">` 必须按需注册 `highlight.js/lib/core` 对应语言并显式传入 `:hljs="hljs"`，否则运行期控制台报 `[naive/code]: hljs is not set.`；
+   - 文件/图片上传组件的 API 前缀必须经 `getPlaneApiPrefix(globSetting.urlPrefix || '')` 解析，确保租户面走 `/tenant/upload/file`、平台面走 `/platform/upload/file`，严禁退回旧 `/admin/upload/file`。
 
 ## 10. 新增 CRUD 页面检查清单
 

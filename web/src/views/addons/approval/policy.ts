@@ -276,6 +276,31 @@ export function excludeCategorySubtree(
   return walk(nodes || []);
 }
 
+/** 新建子分类成功后确保父分类处于展开态，避免新节点因父级折叠而不可见。 */
+export function ensureCategoryParentExpanded(
+  nodes: ApprovalCategoryNode[] = [],
+  expandedKeys: any[] = [],
+  parentId: number
+): any[] {
+  const keys = Array.isArray(expandedKeys) ? [...expandedKeys] : [];
+  if (!parentId) return keys;
+  const findNode = (list: ApprovalCategoryNode[]): ApprovalCategoryNode | null => {
+    for (const node of list || []) {
+      if (!node) continue;
+      if (Number(node.id) === Number(parentId)) return node;
+      const found = findNode(node.children || []);
+      if (found) return found;
+    }
+    return null;
+  };
+  const parent = findNode(nodes || []);
+  if (!parent || !Array.isArray(parent.children) || parent.children.length === 0) return keys;
+  if (!keys.some((k) => Number(k) === Number(parentId))) {
+    keys.push(Number(parentId));
+  }
+  return keys;
+}
+
 export interface ApproverSpec {
   type: string;
   userIds?: string[];

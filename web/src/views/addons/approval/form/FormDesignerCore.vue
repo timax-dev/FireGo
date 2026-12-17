@@ -586,7 +586,7 @@
           @update:model-value="(v) => (previewFormModel = v)"
         />
         <n-divider>实时表单数据 JSON</n-divider>
-        <n-code :code="JSON.stringify(previewFormModel, null, 2)" language="json" word-wrap />
+        <n-code :code="JSON.stringify(previewFormModel, null, 2)" language="json" :hljs="hljs" word-wrap />
         <template #footer>
           <n-space justify="end">
             <n-button @click="previewFormModel = {}">重置填写</n-button>
@@ -618,6 +618,8 @@
 
 <script lang="ts" setup>
   import { computed, onMounted, ref, watch } from 'vue';
+  import hljs from 'highlight.js/lib/core';
+  import jsonLang from 'highlight.js/lib/languages/json';
   import { useMessage } from 'naive-ui';
   import Draggable from 'vuedraggable';
   import {
@@ -663,6 +665,8 @@
   } from '../policy';
   import { fieldGroups, isLayoutField, newField } from './model';
   import FormRenderer from './FormRenderer.vue';
+
+  hljs.registerLanguage('json', jsonLang);
 
   type DesignerField = FormFieldSchema & { _uid?: string };
 

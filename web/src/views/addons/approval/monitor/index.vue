@@ -2,8 +2,12 @@
   <div>
     <n-card :bordered="false" class="proCard">
       <n-tabs v-model:value="activeTab" type="line" @update:value="handleTabChange">
-        <n-tab-pane name="instance" tab="流程实例" />
-        <n-tab-pane name="task" tab="任务监控" />
+        <n-tab-pane name="instance">
+          <template #tab>流程实例</template>
+        </n-tab-pane>
+        <n-tab-pane name="task">
+          <template #tab>任务监控</template>
+        </n-tab-pane>
       </n-tabs>
 
       <template v-if="activeTab === 'instance'">

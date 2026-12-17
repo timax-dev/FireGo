@@ -157,6 +157,7 @@
   } from '@/api/addons/approval';
   import { adaModalWidth, adaTableScrollX } from '@/utils/hotgo';
   import {
+    ensureCategoryParentExpanded,
     filterCategoryTree,
     type ApprovalCategoryNode,
   } from '../policy';
@@ -195,6 +196,7 @@
   const categoryExpandedKeys = ref<any[]>([]);
   const categorySelectedId = ref(0);
   const categorySorting = ref(false);
+  const lastCreateParentId = ref(0);
   let categoryExpandInitialized = false;
 
   const categoryIdMap = computed(() => {
@@ -436,9 +438,9 @@
       categoryDrawerRef.value?.openCreate(0);
     } else if (key === 'add-child') {
       if (id > 0) {
-        if (!categoryExpandedKeys.value.map((k) => Number(k)).includes(id)) {
-          categoryExpandedKeys.value = [...categoryExpandedKeys.value, id];
-        }
+        // 父分类当前可能还是叶子节点，此时提前写入展开键会被 n-tree 动画状态机丢弃并卡住渲染；
+        // 等子分类保存成功、父节点有 children 后再由 handleCategorySaved 展开。
+        lastCreateParentId.value = id;
         categoryDrawerRef.value?.openCreate(id);
       }
     } else if (key === 'edit') {
@@ -512,8 +514,16 @@
     });
   }
 
-  function handleCategorySaved() {
-    loadCategories();
+  async function handleCategorySaved() {
+    await loadCategories();
+    if (lastCreateParentId.value) {
+      categoryExpandedKeys.value = ensureCategoryParentExpanded(
+        categoryTree.value,
+        categoryExpandedKeys.value,
+        lastCreateParentId.value
+      );
+      lastCreateParentId.value = 0;
+    }
     reloadTable();
   }
 

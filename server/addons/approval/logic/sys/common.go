@@ -220,15 +220,25 @@ func ensureFlowDeployed(ctx context.Context, def *FlowDefRow) error {
 }
 
 // extractFlowBizType 从流程定义 advanced_json 提取绑定的外部业务类型（未绑定返回空串）。
+// 兼容两种存储格式：标准 bizBinding.bizType 与历史种子使用的顶层 bizType。
 func extractFlowBizType(row *FlowDefRow) string {
 	if row == nil || strings.TrimSpace(row.AdvancedJson) == "" || strings.TrimSpace(row.AdvancedJson) == "{}" {
 		return ""
 	}
 	var adv engine.AdvancedConfig
-	if err := json.Unmarshal([]byte(row.AdvancedJson), &adv); err != nil || adv.BizBinding == nil {
+	if err := json.Unmarshal([]byte(row.AdvancedJson), &adv); err != nil {
 		return ""
 	}
-	return strings.TrimSpace(adv.BizBinding.BizType)
+	if adv.BizBinding != nil && strings.TrimSpace(adv.BizBinding.BizType) != "" {
+		return strings.TrimSpace(adv.BizBinding.BizType)
+	}
+	var legacy struct {
+		BizType string `json:"bizType"`
+	}
+	if err := json.Unmarshal([]byte(row.AdvancedJson), &legacy); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(legacy.BizType)
 }
 
 // mapEngineStatusToBiz 将 gflow-engine 实例状态映射为业务台账状态。

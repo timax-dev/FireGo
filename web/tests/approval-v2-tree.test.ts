@@ -26,6 +26,7 @@ import {
   fieldSpanClass,
   filterCategoryTree,
   excludeCategorySubtree,
+  ensureCategoryParentExpanded,
   validateFieldName,
   sumSubtableColumn,
   formatSnapshotDiff,
@@ -233,6 +234,13 @@ assert.deepEqual(excludedChild.map((n) => n.id), [1, 4]);
 assert.deepEqual(excludedChild[0].children?.map((n) => n.id), [3]);
 assert.deepEqual(excludeCategorySubtree(categoryTreeForTest, 0).map((n) => n.id), [1, 4]);
 
+// 5d-2) 新建子分类后自动展开父分类
+assert.deepEqual(ensureCategoryParentExpanded(categoryTreeForTest, [0], 1), [0, 1]);
+assert.deepEqual(ensureCategoryParentExpanded(categoryTreeForTest, [0, 1], 1), [0, 1]);
+assert.deepEqual(ensureCategoryParentExpanded(categoryTreeForTest, [0], 4), [0]);
+assert.deepEqual(ensureCategoryParentExpanded(categoryTreeForTest, [0], 999), [0]);
+assert.deepEqual(ensureCategoryParentExpanded(categoryTreeForTest, [0], 0), [0]);
+
 // 5e) 字段标识校验 validateFieldName
 const fieldListForName = [
   { name: 'amount', type: 'money' },
@@ -332,5 +340,13 @@ for (const file of walkVueTs(approvalViewsDir)) {
   const src = fs.readFileSync(file, 'utf8');
   assert.ok(!src.includes('dict.getOptions('), `found invalid dict.getOptions() in ${file}`);
   assert.ok(!src.includes('approvalEmptyApprover'), `found stale dict key approvalEmptyApprover in ${file}`);
+  // Naive UI 自闭合 <n-tab-pane tab="..."/> 在无子槽时运行期标签渲染为空，必须使用 #tab 插槽。
+  assert.ok(!/<n-tab-pane[^>]*\btab=[^>]*\/>/.test(src), `self-closing n-tab-pane tab prop without slot in ${file}`);
+  // Naive UI n-code 必须注入 hljs，否则运行期控制台报 [naive/code]: hljs is not set.
+  for (const line of src.split('\n')) {
+    if (line.includes('<n-code') && line.includes(':code=')) {
+      assert.ok(line.includes(':hljs=') || /<n-code[\s\S]*:hljs=/.test(src), `n-code without hljs in ${file}`);
+    }
+  }
 }
 console.log('PASS approval v2 hardening (reparent, branch-remove, legacy-tree, no dict.getOptions)');
