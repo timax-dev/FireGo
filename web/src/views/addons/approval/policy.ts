@@ -224,6 +224,8 @@ export interface ApprovalCategoryNode {
   name: string;
   code: string;
   sort?: number;
+  isExternal?: boolean;
+  effectiveExternal?: boolean;
   flowCount?: number;
   totalFlowCount?: number;
   children?: ApprovalCategoryNode[];

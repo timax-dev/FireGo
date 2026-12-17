@@ -19,17 +19,18 @@ import (
 
 // ApprovalCategoryRow hg_approval_category 行结构。
 type ApprovalCategoryRow struct {
-	Id        int64       `json:"id"         orm:"id"`
-	TenantId  int64       `json:"tenant_id"  orm:"tenant_id"`
-	Pid       int64       `json:"pid"        orm:"pid"`
-	Name      string      `json:"name"       orm:"name"`
-	Code      string      `json:"code"       orm:"code"`
-	Sort      int         `json:"sort"       orm:"sort"`
-	CreatedBy int64       `json:"created_by" orm:"created_by"`
-	UpdatedBy int64       `json:"updated_by" orm:"updated_by"`
-	CreatedAt *gtime.Time `json:"created_at" orm:"created_at"`
-	UpdatedAt *gtime.Time `json:"updated_at" orm:"updated_at"`
-	DeletedAt *gtime.Time `json:"deleted_at" orm:"deleted_at"`
+	Id         int64       `json:"id"          orm:"id"`
+	TenantId   int64       `json:"tenant_id"   orm:"tenant_id"`
+	Pid        int64       `json:"pid"         orm:"pid"`
+	Name       string      `json:"name"        orm:"name"`
+	Code       string      `json:"code"        orm:"code"`
+	Sort       int         `json:"sort"        orm:"sort"`
+	IsExternal int         `json:"is_external" orm:"is_external"`
+	CreatedBy  int64       `json:"created_by"  orm:"created_by"`
+	UpdatedBy  int64       `json:"updated_by"  orm:"updated_by"`
+	CreatedAt  *gtime.Time `json:"created_at"  orm:"created_at"`
+	UpdatedAt  *gtime.Time `json:"updated_at"  orm:"updated_at"`
+	DeletedAt  *gtime.Time `json:"deleted_at"  orm:"deleted_at"`
 }
 
 var categoryCodePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -129,6 +130,7 @@ func buildCategoryTree(rows []*ApprovalCategoryRow, flowCount map[string]int) (f
 		}
 		node := &sysin.FlowCategoryModel{
 			Id: row.Id, Pid: row.Pid, Name: row.Name, Code: row.Code, Sort: row.Sort,
+			IsExternal: row.IsExternal == 1, EffectiveExternal: row.IsExternal == 1,
 			FlowCount: flowCount[row.Code], CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		}
 		treeById[row.Id] = node
@@ -149,26 +151,45 @@ func buildCategoryTree(rows []*ApprovalCategoryRow, flowCount map[string]int) (f
 		}
 		tree = append(tree, node)
 	}
-	var calcTotal func(node *sysin.FlowCategoryModel, seen map[int64]bool) int
-	calcTotal = func(node *sysin.FlowCategoryModel, seen map[int64]bool) int {
+	var calcTotal func(node *sysin.FlowCategoryModel, parentExternal bool, seen map[int64]bool) int
+	calcTotal = func(node *sysin.FlowCategoryModel, parentExternal bool, seen map[int64]bool) int {
 		if node == nil || seen[node.Id] {
 			return 0
 		}
 		seen[node.Id] = true
+		effExternal := parentExternal || node.IsExternal
+		node.EffectiveExternal = effExternal
 		total := node.FlowCount
 		for _, child := range node.Children {
-			total += calcTotal(child, seen)
+			total += calcTotal(child, effExternal, seen)
 		}
 		node.TotalFlowCount = total
 		if flatNode, ok := flatById[node.Id]; ok {
 			flatNode.TotalFlowCount = total
+			flatNode.EffectiveExternal = effExternal
 		}
 		return total
 	}
 	for _, root := range tree {
-		calcTotal(root, map[int64]bool{})
+		calcTotal(root, false, map[int64]bool{})
 	}
 	return flat, tree
+}
+
+// loadExternalCategoryCodes 返回当前租户所有标记为外部业务（含继承上级外部业务）的分类编码集合。
+func loadExternalCategoryCodes(ctx context.Context) map[string]bool {
+	out := map[string]bool{}
+	rows, err := loadAllCategories(ctx)
+	if err != nil || len(rows) == 0 {
+		return out
+	}
+	flat, _ := buildCategoryTree(rows, map[string]int{})
+	for _, item := range flat {
+		if item != nil && item.EffectiveExternal && strings.TrimSpace(item.Code) != "" {
+			out[strings.TrimSpace(item.Code)] = true
+		}
+	}
+	return out
 }
 
 // Categories 返回当前租户的流程分类树与扁平列表（含各分类流程数量）。
@@ -290,10 +311,14 @@ func (s *sSysFlow) CategoryEdit(ctx context.Context, in *sysin.FlowCategoryEditI
 			}
 		}
 	}
+	isExternalVal := 0
+	if in.IsExternal {
+		isExternalVal = 1
+	}
 	now := gtime.Now()
 	if in.Id > 0 {
 		if _, uerr := categoryModel(ctx).Where("id", in.Id).Data(g.Map{
-			"pid": pid, "name": name, "sort": in.Sort,
+			"pid": pid, "name": name, "sort": in.Sort, "is_external": isExternalVal,
 			"updated_by": userId, "updated_at": now,
 		}).Update(); uerr != nil {
 			return gerror.Wrap(uerr, "更新分类失败")
@@ -301,7 +326,7 @@ func (s *sSysFlow) CategoryEdit(ctx context.Context, in *sysin.FlowCategoryEditI
 		return nil
 	}
 	if _, ierr := categoryModel(ctx).Data(g.Map{
-		"tenant_id": tenantId, "pid": pid, "name": name, "code": code, "sort": in.Sort,
+		"tenant_id": tenantId, "pid": pid, "name": name, "code": code, "sort": in.Sort, "is_external": isExternalVal,
 		"created_by": userId, "updated_by": userId, "created_at": now, "updated_at": now,
 	}).InsertAndGetId(); ierr != nil {
 		return gerror.Wrap(ierr, "创建分类失败")

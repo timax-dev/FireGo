@@ -389,6 +389,7 @@ func (s *sSysApply) Templates(ctx context.Context, in *sysin.ApplyTemplatesInp) 
 	}
 	res = &sysin.ApplyTemplatesModel{Groups: make([]*sysin.ApplyTemplateGroup, 0), List: make([]*sysin.ApplyTemplateModel, 0)}
 	catNames, catSorts := loadCategoryMaps(ctx)
+	externalCatCodes := loadExternalCategoryCodes(ctx)
 	labelOf := func(cat string) string {
 		if name := catNames[cat]; name != "" {
 			return name
@@ -399,8 +400,8 @@ func (s *sSysApply) Templates(ctx context.Context, in *sysin.ApplyTemplatesInp) 
 	order := make([]string, 0)
 	kw := strings.ToLower(strings.TrimSpace(in.Keyword))
 	for _, row := range rows {
-		// 已显式绑定外部业务模块的流程由对应业务模块发起（如 CMS 文章发布），不出现在独立「发起申请」页。
-		if extractFlowBizType(row) != "" {
+		// 外部业务分类（含继承父分类）或显式绑定外部业务模块的流程由对应业务模块触发，不出现在独立「发起申请」页。
+		if externalCatCodes[strings.TrimSpace(row.Category)] || extractFlowBizType(row) != "" {
 			continue
 		}
 		if !matchStarterScope(ctx, e, tenantId, userId, row) {

@@ -33,6 +33,12 @@
         <n-form-item label="排序" path="sort">
           <n-input-number v-model:value="formValue.sort" :min="0" :max="9999" class="category-form-full" />
         </n-form-item>
+        <n-form-item label="外部业务分类" path="isExternal">
+          <n-switch v-model:value="formValue.isExternal" />
+        </n-form-item>
+        <div class="category-form-hint">
+          开启后，该分类及其子分类下的流程仅由外部业务模块触发，分类树将标注「外部」标签，且自动在「发起申请」页隐藏。
+        </div>
       </n-form>
       <template #footer>
         <n-space justify="end">
@@ -68,6 +74,7 @@
     name: '',
     code: '',
     sort: 10,
+    isExternal: false,
   });
 
   const rules = {
@@ -110,6 +117,7 @@
       name: String(record?.name || ''),
       code: String(record?.code || ''),
       sort: Number(record?.sort ?? 10),
+      isExternal: Boolean(record?.isExternal),
     });
   }
 
@@ -133,6 +141,7 @@
         name: String(formValue.name).trim(),
         code: String(formValue.code).trim(),
         sort: Number(formValue.sort || 0),
+        isExternal: Boolean(formValue.isExternal),
       })
         .then(() => {
           message.success(formValue.id > 0 ? '分类更新成功' : '分类创建成功');

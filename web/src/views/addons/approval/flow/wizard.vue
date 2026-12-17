@@ -106,7 +106,7 @@
                 <n-radio-group v-model:value="formMode" size="small">
                   <n-radio-button value="embedded">在线设计表单（内嵌）</n-radio-button>
                   <n-radio-button value="existing">引用已有表单模板</n-radio-button>
-                  <n-radio-button value="external">外部业务免表单（如 CMS）</n-radio-button>
+                  <n-radio-button value="external">外部业务免表单</n-radio-button>
                 </n-radio-group>
                 <n-button size="small" type="primary" @click="step = 2">下一步：流程设计</n-button>
               </div>
@@ -150,7 +150,7 @@
               <div v-else class="step-existing-wrap">
                 <div class="step-existing-card">
                   <n-alert type="info" :bordered="false" title="外部业务免表单模式" class="biz-alert">
-                    业务单据表单由外部业务插件提供，流程通过主模块标准注册契约（<code>RegisterBizApprovalModule</code>）与业务模块解耦协同：发起时透传业务变量、审批流转后自动回调驱动业务状态。
+                    业务单据表单由外部业务模块提供，不在「发起申请」页单独展示；业务侧发起时自动透传字段变量，审批通过或驳回后自动回调驱动业务单据状态。
                   </n-alert>
 
                   <n-form label-placement="left" :label-width="116" class="biz-select-form">

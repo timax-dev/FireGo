@@ -95,16 +95,18 @@ type FormDataSourceQueryModel struct {
 // ==================== 流程分类树 ====================
 
 type FlowCategoryModel struct {
-	Id             int64                `json:"id"             dc:"分类ID"`
-	Pid            int64                `json:"pid"            dc:"父分类ID"`
-	Name           string               `json:"name"           dc:"分类名称"`
-	Code           string               `json:"code"           dc:"分类编码"`
-	Sort           int                  `json:"sort"           dc:"排序"`
-	FlowCount      int                  `json:"flowCount"      dc:"直属流程数"`
-	TotalFlowCount int                  `json:"totalFlowCount" dc:"含子分类流程总数"`
-	Children       []*FlowCategoryModel `json:"children,omitempty" dc:"子分类"`
-	CreatedAt      *gtime.Time          `json:"createdAt"      dc:"创建时间"`
-	UpdatedAt      *gtime.Time          `json:"updatedAt"      dc:"更新时间"`
+	Id                int64                `json:"id"                dc:"分类ID"`
+	Pid               int64                `json:"pid"               dc:"父分类ID"`
+	Name              string               `json:"name"              dc:"分类名称"`
+	Code              string               `json:"code"              dc:"分类编码"`
+	Sort              int                  `json:"sort"              dc:"排序"`
+	IsExternal        bool                 `json:"isExternal"        dc:"是否外部业务分类"`
+	EffectiveExternal bool                 `json:"effectiveExternal" dc:"实际外部业务态（自身或任意上级为外部业务分类）"`
+	FlowCount         int                  `json:"flowCount"         dc:"直属流程数"`
+	TotalFlowCount    int                  `json:"totalFlowCount"    dc:"含子分类流程总数"`
+	Children          []*FlowCategoryModel `json:"children,omitempty" dc:"子分类"`
+	CreatedAt         *gtime.Time          `json:"createdAt"         dc:"创建时间"`
+	UpdatedAt         *gtime.Time          `json:"updatedAt"         dc:"更新时间"`
 }
 
 type FlowCategoryListModel struct {
@@ -113,11 +115,12 @@ type FlowCategoryListModel struct {
 }
 
 type FlowCategoryEditInp struct {
-	Id   int64  `json:"id"   dc:"分类ID（大于0为编辑）"`
-	Pid  int64  `json:"pid"  dc:"父分类ID（0为顶级）"`
-	Name string `json:"name" v:"required#分类名称不能为空" dc:"分类名称"`
-	Code string `json:"code" dc:"分类编码"`
-	Sort int    `json:"sort" dc:"排序"`
+	Id         int64  `json:"id"         dc:"分类ID（大于0为编辑）"`
+	Pid        int64  `json:"pid"        dc:"父分类ID（0为顶级）"`
+	Name       string `json:"name"       v:"required#分类名称不能为空" dc:"分类名称"`
+	Code       string `json:"code"       dc:"分类编码"`
+	Sort       int    `json:"sort"       dc:"排序"`
+	IsExternal bool   `json:"isExternal" dc:"是否外部业务分类（不在发起申请页展示）"`
 }
 
 type FlowCategoryDeleteInp struct {

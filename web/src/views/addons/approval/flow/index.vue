@@ -362,6 +362,20 @@
 
   function renderCategorySuffix({ option }: { option: any }) {
     const items: any[] = [];
+    if (Number(option?.id) > 0 && (option?.isExternal || option?.effectiveExternal)) {
+      items.push(
+        h(
+          NTag as any,
+          {
+            size: 'tiny',
+            bordered: false,
+            type: 'warning',
+            title: '外部业务分类：该分类及子分类下流程不出现在「发起申请」页',
+          },
+          { default: () => '外部' }
+        )
+      );
+    }
     const count = Number(option?.totalFlowCount ?? 0);
     if (Number.isFinite(count) && (count > 0 || Number(option?.id) === 0)) {
       items.push(
@@ -461,6 +475,7 @@
           name: item.node.name,
           code: item.node.code,
           sort: item.sort,
+          isExternal: Boolean(item.node.isExternal),
         });
       }
       message.success('分类排序已更新');

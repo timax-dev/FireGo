@@ -9825,3 +9825,42 @@ SELECT setval(pg_get_serial_sequence('hg_sys_cron', 'id'), (SELECT COALESCE(MAX(
 
 -- 恢复默认 search_path（public 优先，后续迁移/记录写入 public 基准表）
 SET search_path TO public, biz;
+
+
+-- ============================================================
+-- biz_approval_005_category_external_pgsql.sql（审批分类外部业务标记 + 归口预置 CMS 流程）
+-- ============================================================
+CREATE SCHEMA IF NOT EXISTS biz;
+DO $$
+BEGIN
+    EXECUTE 'ALTER DATABASE ' || quote_ident(current_database()) || ' SET search_path TO public, biz';
+END $$;
+SET search_path TO biz, public;
+
+ALTER TABLE hg_approval_category ADD COLUMN IF NOT EXISTS is_external SMALLINT NOT NULL DEFAULT 0;
+COMMENT ON COLUMN hg_approval_category.is_external IS '是否外部业务分类（1是 0否，开启后该分类及子分类下流程不在发起申请页展示）';
+
+INSERT INTO hg_approval_category (tenant_id, pid, name, code, sort, is_external, created_by, updated_by, created_at, updated_at)
+SELECT 8, 0, '外部业务', 'external_biz', 60, 1, 8, 8, now(), now()
+WHERE NOT EXISTS (
+    SELECT 1 FROM hg_approval_category WHERE tenant_id = 8 AND code = 'external_biz' AND deleted_at IS NULL
+);
+
+UPDATE hg_approval_category
+SET is_external = 1, updated_at = now()
+WHERE tenant_id = 8 AND code = 'external_biz' AND deleted_at IS NULL AND is_external <> 1;
+
+UPDATE hg_approval_flow_def
+SET category = 'external_biz',
+    advanced_json = CASE
+        WHEN COALESCE(TRIM(advanced_json), '') IN ('', '{}') THEN '{"bizType":"cms_article"}'
+        WHEN advanced_json LIKE '%"bizType"%' THEN advanced_json
+        ELSE (advanced_json::jsonb || '{"bizType":"cms_article"}'::jsonb)::text
+    END,
+    updated_at = now()
+WHERE tenant_id = 8
+  AND flow_key IN ('gov_single_publish', 'gov_two_level_publish')
+  AND deleted_at IS NULL
+  AND (category = 'gov' OR advanced_json NOT LIKE '%"bizType"%');
+
+SET search_path TO public, biz;

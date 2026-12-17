@@ -159,6 +159,71 @@ func TestApprovalCategoryTree(t *testing.T) {
 	err = approvalservice.SysFlow().CategoryDelete(tenantBCtx, &approvalin.FlowCategoryDeleteInp{Id: root.Id})
 	approvalTenantCheck(t, "跨租户删除分类被拒绝", err != nil, fmt.Sprintf("%v", err))
 
+	// 6b) 外部业务分类标记、子分类继承与发起申请页自动隐藏
+	if err = approvalservice.SysFlow().CategoryEdit(adminCtx, &approvalin.FlowCategoryEditInp{
+		Id: root.Id, Pid: 0, Name: root.Name, Code: root.Code, Sort: root.Sort, IsExternal: true,
+	}); err != nil {
+		t.Fatalf("设置根分类为外部业务分类失败: %v", err)
+	}
+	extCats, err := approvalservice.SysFlow().Categories(adminCtx)
+	if err != nil {
+		t.Fatalf("读取外部业务分类失败: %v", err)
+	}
+	var rootAfter, childAfter *approvalin.FlowCategoryModel
+	for _, item := range extCats.List {
+		if item == nil {
+			continue
+		}
+		if item.Id == root.Id {
+			rootAfter = item
+		} else if item.Id == child.Id {
+			childAfter = item
+		}
+	}
+	approvalTenantCheck(t, "外部业务分类标记及子分类级联继承",
+		rootAfter != nil && rootAfter.IsExternal && rootAfter.EffectiveExternal &&
+			childAfter != nil && !childAfter.IsExternal && childAfter.EffectiveExternal,
+		fmt.Sprintf("root=%+v child=%+v", rootAfter, childAfter))
+
+	tplHidden, err := approvalservice.SysApply().Templates(adminCtx, &approvalin.ApplyTemplatesInp{})
+	if err != nil {
+		t.Fatalf("读取发起申请模板失败: %v", err)
+	}
+	childFlowFound := false
+	govFlowFound := false
+	for _, item := range tplHidden.List {
+		if item == nil {
+			continue
+		}
+		if item.FlowKey == flowKey {
+			childFlowFound = true
+		}
+		if item.FlowKey == "gov_single_publish" || item.FlowKey == "gov_two_level_publish" {
+			govFlowFound = true
+		}
+	}
+	approvalTenantCheck(t, "外部业务分类（含子分类）与归口后的CMS发布流自动隐藏于发起申请页",
+		!childFlowFound && !govFlowFound,
+		fmt.Sprintf("childFlowFound=%v govFlowFound=%v", childFlowFound, govFlowFound))
+
+	// 切回普通 OA 分类后重新可见
+	if err = approvalservice.SysFlow().CategoryEdit(adminCtx, &approvalin.FlowCategoryEditInp{
+		Id: root.Id, Pid: 0, Name: root.Name, Code: root.Code, Sort: root.Sort, IsExternal: false,
+	}); err != nil {
+		t.Fatalf("恢复普通分类失败: %v", err)
+	}
+	tplVisible, err := approvalservice.SysApply().Templates(adminCtx, &approvalin.ApplyTemplatesInp{})
+	if err != nil {
+		t.Fatalf("恢复普通分类后读取发起申请模板失败: %v", err)
+	}
+	restored := false
+	for _, item := range tplVisible.List {
+		if item != nil && item.FlowKey == flowKey {
+			restored = true
+		}
+	}
+	approvalTenantCheck(t, "取消外部业务标记后流程重新出现在发起申请页", restored, flowKey)
+
 	// 7) 清理引用后删除子分类与根分类成功
 	if err = approvalservice.SysFlow().Delete(adminCtx, &approvalin.FlowDeleteInp{Id: flowRes.Id}); err != nil {
 		t.Fatalf("清理测试流程失败: %v", err)
